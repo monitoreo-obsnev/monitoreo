@@ -3936,7 +3936,7 @@ def area_by_class(region, variable=None, sensor=None, start=None, end=None, metr
 	the features with the same name are numbered. The answer has also 'step', 'season', 'summary' (the first, lowest, highest
 	and last step of each class and the changes between them: monitoreo.classes.summary) and 'partial_steps' (those of
 	low_coverage or without data, as in time_series) and 'empty_steps' (why those without hectares have none:
-	monitoreo.classes.empty_steps); a change of the summary with small_base starts from almost no hectares: give it in ha, not in %; the summary leaves out the partial and the low_coverage ones; CHART is a line of the hectares per class. PROGRESS(done, total): the steps computed. Without a STEP, a
+	monitoreo.classes.empty_steps); give the changes of the summary in ha and in %; the summary leaves out the partial and the low_coverage ones; CHART is a line of the hectares per class. PROGRESS(done, total): the steps computed. Without a STEP, a
 	single table of the whole period.
 	With BREAKS or TREND, each row also has coverage: the fraction of the area of the feature (what where and
 	exclude_landcover keep) that has data. Below classes.MIN_COVERAGE a warning says so, since the hectares are only those

@@ -138,12 +138,13 @@ def test_the_key_line_of_the_water_of_each_year():
 	assert assistant.key_figures({**item, 'result': RESULT}) is None  # a single period has nothing to compare
 
 
-def test_the_key_line_has_no_percent_from_a_base_close_to_zero():
+def test_the_key_line_has_the_percent_also_from_a_base_close_to_zero():
 	res = by_years()
 	for s in res['summary']:
-		s['changes']['lowest_last'].update(percent=57654.0, small_base=True)
+		s['changes']['lowest_last'].update(ha=9308.7, percent=57818.0)
+		s['changes']['first_last'].update(ha=5.0, percent=None)
 	line = assistant.area_figures({'result': res, 'args': {}})
-	assert '57' not in line.split('from the lowest')[1] and '%' in line and '%' not in line.split('from the lowest')[1]
+	assert '+9,308.7 ha (+57,818.0 %)' in line and 'From the first to the last, +5.0 ha;' in line  # from 0 ha, no percent
 
 
 def test_the_model_gets_the_hectares_of_every_year():

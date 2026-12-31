@@ -148,27 +148,23 @@ def test_the_steps_that_are_not_whole():
 
 def test_a_change_that_the_clouds_could_turn_round():
 	row = lambda ha, hidden: {'ha': ha, 'no_data_ha': hidden}  # noqa: E731
-	assert classes.change(row(300, 0), row(200, 20)) == {'ha': -100, 'percent': pytest.approx(-100 / 3), 'unsure': False,
-	                                                     'small_base': False}
+	assert classes.change(row(300, 0), row(200, 20)) == {'ha': -100, 'percent': pytest.approx(-100 / 3), 'unsure': False}
 	assert classes.change(row(300, 0), row(200, 150))['unsure']  # the 150 ha not seen could all be water
 	assert classes.change(row(300, 160), row(200, 150))['unsure']  # also where every step lacks the same: it may be the clouds
 	assert classes.change(row(200, 150), row(300, 0))['unsure'] and not classes.change(row(200, 0), row(300, 150))['unsure']
 	assert classes.change(row(0, 0), row(5, 0))['percent'] is None  # from 0: the hectares, not a percent
 
 
-def test_no_percent_from_a_base_close_to_zero():
-	"""«+57654.0% from the lowest», from 16.1 to 9,324.8 ha: the hectares instead, and the raw percent stays in the answer."""
-	def row(ha, day='2020', area=11472.0, hidden=0.0):
-		return {'region': 'a', 'class': 1, 'label': '0.6 or more', 'date': f'{day}-07-15', 'ha': ha, 'percent': 100 * ha / (area - hidden),
-		        'coverage': 1 - hidden / area, 'no_data_ha': hidden}
-	c = classes.change(row(16.1), row(9324.8))
-	assert c['small_base'] and c['percent'] == pytest.approx(57818, abs=1) and classes.change_text(c) == '+9,308.7 ha'
-	assert classes.change(row(114), row(100))['small_base'] and not classes.change(row(116), row(100))['small_base']  # 1 % of 11,472
-	assert classes.change(row(60, hidden=6000.0), row(100))['small_base']  # 1.1 % of what is seen, 0.5 % of the region
-	assert classes.change(row(800), row(9000))['small_base'] and not classes.change(row(900), row(9000))['small_base']  # 1,025 and 900 %
-	assert classes.change(row(0), row(5))['small_base'] and classes.change(row(0), row(5))['percent'] is None
+def test_a_change_is_always_in_hectares_and_in_percent():
+	def row(ha, day='2020'):
+		return {'region': 'a', 'class': 1, 'label': '0.6 or more', 'date': f'{day}-07-15', 'ha': ha, 'percent': 100 * ha / 11472,
+		        'coverage': 1, 'no_data_ha': 0.0}
+	said = lambda a, b: classes.change_text(classes.change(row(a), row(b)))  # noqa: E731
+	assert said(100, 50) == '-50.0 ha (-50.0%)'  # a reservoir under 1 % of its municipality that loses half of its water
+	assert said(16.1, 9324.8) == '+9,308.7 ha (+57,818.0%)'  # from almost nothing: the hectares show it
+	assert said(0, 5) == '+5.0 ha' and said(5, 0) == '-5.0 ha (-100.0%)'  # from 0 there is no percent
 	text = classes.summary_text(classes.summary([row(9102.0, '2010'), row(16.1, '2012'), row(9324.8, '2014')], 'annual')[0])
-	assert '[-99.8% from the first]' in text and '[+9,308.7 ha from the lowest]' in text and '57' not in text.split('last')[1]
+	assert '[-9,085.9 ha (-99.8%) from the first]' in text and '[+9,308.7 ha (+57,818.0%) from the lowest]' in text
 
 
 def test_why_a_step_is_empty():
@@ -243,7 +239,7 @@ def test_the_command_line_and_the_mcp_server_pass_the_step(reservoir, monkeypatc
 	        '--end', '2023-12-31', '--season', *SEPTEMBER, '--breaks', '0', '--step', 'annual']
 	cli.main(line)
 	out = capsys.readouterr().out
-	assert 'lowest 120.0 ha (2023) [-60.0% from the first]' in out and '90.0' in out
+	assert 'lowest 120.0 ha (2023) [-180.0 ha (-60.0%) from the first]' in out and '90.0' in out
 	mcp_server = pytest.importorskip('monitoreo.mcp_server')
 	monkeypatch.setattr(mcp_server, 'OUTPUT', str(tmp_path))
 	monkeypatch.setattr(mcp_server, '_ready', lambda: None)
@@ -481,10 +477,10 @@ def test_the_panel_of_the_app():
 		('below 0', 6, 0), ('0 or more', 6, 0)]  # a chart per class, every step, from 0
 	assert [c['options']['colors'][0] for c in charted] == [f'#{c}' for c in classes.break_colours([0], catalog.find('NDWI', 'Sentinel-2'))]
 	key = next(t for t in out['texts'] if t.startswith('0 or more'))
-	assert '120 ha (2023) [-60 %' in key and '300 ha (2018)' in key and '90' not in key  # not the September half seen
+	assert '120 ha (2023) [-180 ha (-60 %) from the first]' in key and '300 ha (2018)' in key and '90' not in key  # not the September half seen
 	assert any('Hollow' in t or 'hollow' in t for t in out['texts']), out['texts']
 	key = next(t for t in out['again'] if t.startswith('0 or more'))
-	assert '[+295 ha from the first]' in key and '%' not in key  # 5 ha of 1000: no percent of them
+	assert '[+295 ha (+5900 %) from the first]' in key  # from 5 ha of 1000: the percent too
 	assert '2020: no images in the season' in out['again'], out['again']  # Sentinel-2: nothing about Landsat 7
 	table = next(c for c in out['charts'] if c['type'] == 'Table')
 	assert table['rows'] == 13  # its header and the two classes of the six years

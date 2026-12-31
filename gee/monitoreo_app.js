@@ -25417,12 +25417,9 @@ var MonitorEO = (function () {
 
 	// classes.change and classes.summary: the first, lowest, highest and last step of each region and class of ROWS, and the
 	// changes between them, without those marked partial or low_coverage
-	// small_base: the hectares of the first one are less than 1 % of the area of the region, or the change is over 1000 %: said in ha
 	function areaChange(a, b) {
 		var d = b.ha - a.ha, hidden = [a, b].map(function (r) { return r.no_data_ha || 0; });
-		var percent = a.ha ? 100 * d / a.ha : null, area = a.ha && a.percent ? 100 * a.ha / a.percent + hidden[0] : null;
-		return {ha: d, percent: percent,
-			small_base: percent === null || Math.abs(percent) > 1000 || (area !== null && a.ha < 0.01 * area),
+		return {ha: d, percent: a.ha ? 100 * d / a.ha : null,
 			unsure: d > 0 ? hidden[0] >= d : d < 0 ? hidden[1] >= -d : Math.max(hidden[0], hidden[1]) > 0};
 	}
 	function areaSummary(rows, step, season) {
@@ -34062,8 +34059,9 @@ var MonitorEO = (function () {
 				var of = function (r) { return num(r.ha, 4) + ' ha (' + r.name + ')'; };
 				var by = function (c, key) {
 					if (!k.changes || !k.changes[c].ha) return '';
-					var ch = k.changes[c], v = ch.small_base ? ch.ha : ch.percent;  // in hectares from a base close to zero
-					return ' [' + fmt(t(key), (v > 0 ? '+' : '') + num(v, ch.small_base ? 4 : 3) + (ch.small_base ? ' ha' : ' %')) +
+					var ch = k.changes[c], sign = ch.ha > 0 ? '+' : '';  // always both; from 0 ha there is no %
+					return ' [' + fmt(t(key), sign + num(ch.ha, 4) + ' ha' +
+						(ch.percent === null ? '' : ' (' + sign + num(ch.percent, 3) + ' %)')) +
 						(ch.unsure ? '; ' + t('areaUnsure') : '') + ']';
 				};
 				return ui.Label(fmt(t('areaKey'), named(k), of(k.first), of(k.lowest) + by('first_lowest', 'areaFrom1'), of(k.highest),

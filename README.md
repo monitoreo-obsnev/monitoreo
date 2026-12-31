@@ -104,6 +104,9 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
+### Unreleased
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app**: The key figures of the area by class give every change in hectares and in %, «-50.0 ha (-50.0%) from the first», for losses and increases. Before, a class of less than 1 % of the region, or a change over 1,000 %, had only its hectares. From 0 ha there is no percent.
+
 ### [v0.3.165](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.165) · 2026-12-31 · package 0.3.175
 - **Assistant** (fix): The answer no longer waits for the map of the result, which can take longer than the values: the map is prepared apart and comes when it is ready. After 3 minutes a notice says so, with the button **Try again**, and the map is still shown if it comes later; Stop and New request stop it too.
 - **Assistant** (fix): For a crop («the hectares of rice»), the assistant with a cloud model looks first for its class in the land cover maps (CORINE: rice fields, olive groves, vineyards...) and for the months when it is green, and says that the result is the green crop in those fields, not a crop census.

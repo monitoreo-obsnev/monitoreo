@@ -5553,12 +5553,9 @@ var MonitorEO = (function () {
 
 	// classes.change and classes.summary: the first, lowest, highest and last step of each region and class of ROWS, and the
 	// changes between them, without those marked partial or low_coverage
-	// small_base: the hectares of the first one are less than 1 % of the area of the region, or the change is over 1000 %: said in ha
 	function areaChange(a, b) {
 		var d = b.ha - a.ha, hidden = [a, b].map(function (r) { return r.no_data_ha || 0; });
-		var percent = a.ha ? 100 * d / a.ha : null, area = a.ha && a.percent ? 100 * a.ha / a.percent + hidden[0] : null;
-		return {ha: d, percent: percent,
-			small_base: percent === null || Math.abs(percent) > 1000 || (area !== null && a.ha < 0.01 * area),
+		return {ha: d, percent: a.ha ? 100 * d / a.ha : null,
 			unsure: d > 0 ? hidden[0] >= d : d < 0 ? hidden[1] >= -d : Math.max(hidden[0], hidden[1]) > 0};
 	}
 	function areaSummary(rows, step, season) {

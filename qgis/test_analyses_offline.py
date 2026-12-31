@@ -546,7 +546,7 @@ headers = [table.horizontalHeaderItem(i).text() for i in range(table.columnCount
 assert headers[:3] == ['Region', 'Date', 'Class'] and 'Hectares without data' in headers and table.rowCount() == 6, headers
 from qgis.PyQt.QtWidgets import QLabel  # noqa: E402
 key = dlg.findChild(QLabel, 'areas_summary').text()
-assert 'lowest 10.0 ha (2022) [-66.7% from the first]' in key and '[+100.0% from the lowest]' in key, key
+assert 'lowest 10.0 ha (2022) [-20.0 ha (-66.7%) from the first]' in key and '[+10.0 ha (+100.0%) from the lowest]' in key, key
 assert dock.series[-1]['call']['parameters']['step'] == 'annual', dock.series[-1]['call']
 print('areas through time:', key.splitlines()[-1])
 dock.area_step.setCurrentIndex(0)

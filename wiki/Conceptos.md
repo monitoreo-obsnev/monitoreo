@@ -2916,9 +2916,10 @@ su CSV con el README.
 
 Con **cortes** y un **paso** (cada año, mes o 16 días), las hectáreas de cada clase en **cada paso** en vez de las de todo el
 periodo: una fila por región, paso y clase, un gráfico en el tiempo (un panel por clase, con su propio eje desde 0) y las
-**cifras clave** de cada clase: su primer paso, el menor, el mayor y el último, con sus fechas y los cambios entre ellos, en %. Desde
-una base casi cero (menos del 1 % de la superficie de la región) o si pasa del 1000 %, los textos dan el cambio en hectáreas: de
-16,1 a 9324,8 ha es «+9308,7 ha», no «+57.818 %». El `percent` sigue en la respuesta (vacío desde 0 ha, donde no lo hay). Cada
+**cifras clave** de cada clase: su primer paso, el menor, el mayor y el último, con sus fechas y los cambios entre ellos, siempre en
+hectáreas y en %: «-50,0 ha (-50,0 %)». **Lee los dos juntos**: desde unas pocas hectáreas el % puede ser enorme y decir poco (de
+16,1 a 9324,8 ha, «+9308,7 ha (+57.818,0 %)»), y unos pocos píxeles mal clasificados pueden dar un % grande sin un cambio real.
+Desde 0 ha no hay %, solo las hectáreas (`percent` está vacío en la respuesta). Cada
 paso es la métrica temporal de sus propias imágenes (por defecto, la mediana) cortada en esos valores, solo de los días de la
 **temporada**, si se da; la agregación temporal y la métrica entre años son las de un solo mapa, así que no van con un paso. En
 la tendencia, el paso es el de la tendencia; un mapa de usos del suelo o una capa categórica no tienen pasos, y las

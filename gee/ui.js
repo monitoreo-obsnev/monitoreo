@@ -3554,8 +3554,9 @@
 				var of = function (r) { return num(r.ha, 4) + ' ha (' + r.name + ')'; };
 				var by = function (c, key) {
 					if (!k.changes || !k.changes[c].ha) return '';
-					var ch = k.changes[c], v = ch.small_base ? ch.ha : ch.percent;  // in hectares from a base close to zero
-					return ' [' + fmt(t(key), (v > 0 ? '+' : '') + num(v, ch.small_base ? 4 : 3) + (ch.small_base ? ' ha' : ' %')) +
+					var ch = k.changes[c], sign = ch.ha > 0 ? '+' : '';  // always both; from 0 ha there is no %
+					return ' [' + fmt(t(key), sign + num(ch.ha, 4) + ' ha' +
+						(ch.percent === null ? '' : ' (' + sign + num(ch.percent, 3) + ' %)')) +
 						(ch.unsure ? '; ' + t('areaUnsure') : '') + ']';
 				};
 				return ui.Label(fmt(t('areaKey'), named(k), of(k.first), of(k.lowest) + by('first_lowest', 'areaFrom1'), of(k.highest),
