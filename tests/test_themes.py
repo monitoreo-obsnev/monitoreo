@@ -1207,7 +1207,8 @@ def test_the_panel_of_the_app_computes_the_data_of_earth_engine():
 	                                   'Level-2A (SR)) start on 2017-03-28: the period asked for begins on 2015-01-01, '
 	                                   'so its first 2 years have no data.')
 	assert late['map']['texts'][1] == 'NDVI Sentinel-2 · Map view · Median · 2015-01-01/2025-12-31'
-	assert late['map']['texts'][-1] == 'Data: COPERNICUS/S2_SR_HARMONIZED (Harmonized Sentinel-2 MSI, Level-2A (SR))'
+	assert late['map']['texts'][-2] == 'Data: COPERNICUS/S2_SR_HARMONIZED (Harmonized Sentinel-2 MSI, Level-2A (SR))'
+	assert late['map']['texts'][-1].startswith('Disclaimer: ')  # monitoreo.about.DISCLAIMER
 	assert late['after'] == late['map']
 	assert any(t.startswith('Earth Engine has no image or collection projects/someone/assets/slow, or this app cannot')
 	           for t in late['controls'])

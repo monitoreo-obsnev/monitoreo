@@ -41,7 +41,7 @@ from monitoreo import control as ring_control  # noqa: E402
 from monitoreo import variable as variables  # noqa: E402
 from monitoreo.publish import filtered, period_text  # noqa: E402
 
-from .helptexts import HELP, MANUAL, data_help, data_summary, data_use, esc, filters_help, variable_help  # noqa: E402
+from .helptexts import HELP, MANUAL, data_help, data_summary, data_use, disclaimer_html, esc, filters_help, variable_help  # noqa: E402
 from .results import KINDS_TIP, MAP_KINDS, parameters_text  # noqa: E402
 from . import sendlogs, theme  # noqa: E402
 from .i18n import lang, tr  # noqa: E402
@@ -3239,6 +3239,7 @@ class MonitorEODock(QDockWidget):
 		for text in (about.DESCRIPTION[lang()], about.ACKNOWLEDGEMENTS[lang()],
 		             f"<b>{about.HOW_TO_CITE[lang()]}:</b> " + about.CITATION.replace(doi, f'<a href="{doi}">{doi}</a>'),
 		             f"{about.CITE_ALSO[lang()]}: " + about.EARTH_ENGINE.replace(gee, f'<a href="{gee}">{gee}</a>'),
+		             disclaimer_html(),
 		             f'<a href="{MANUAL}">Manual</a> · <a href="{about.REPOSITORY}">Code</a>'):
 			label = QLabel(text)
 			label.setWordWrap(True)

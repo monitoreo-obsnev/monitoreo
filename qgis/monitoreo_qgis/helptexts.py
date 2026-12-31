@@ -40,6 +40,14 @@ def cite_html(refs, credits=(), title='References'):
 	return f'<p><b>{title}</b></p><ul>{items}</ul>' + (f"<p>{esc(' · '.join(credits))}</p>" if credits else '')
 
 
+def disclaimer_html():
+	"""The disclaimer of every tool of MonitorEO (monitoreo.about.DISCLAIMER) as rich text, in the language of the
+	plugin, with the link to its section of the manual."""
+	from .i18n import lang
+	return f'<b>{esc(about.DISCLAIMER_TITLE[lang()])}:</b> {esc(about.DISCLAIMER[lang()])} ' \
+	       f'<a href="{esc(about.LIMITATIONS[lang()])}">Manual</a>'
+
+
 def method_references(name):
 	"""The references of a method of the catalog (trends, burn_severity, rbr)."""
 	from monitoreo import catalog

@@ -31,6 +31,31 @@ DESCRIPTION = {
 	      'decisiones.',
 }
 
+# The disclaimer that every tool shows, next to its results or at the foot of its window or page, and that goes with
+# the files (README) and the reports; LIMITATIONS is the section of the manual that explains it
+DISCLAIMER_TITLE = {'en': 'Disclaimer', 'es': 'Aviso'}
+DISCLAIMER = {
+	'en': 'The input data (satellite images, models and maps) and the algorithms of MonitorEO are subject to '
+	      'errors and under continuous revision, so the results may change from one version to another. The '
+	      'statistical tests can give false positives (a change that is not real) and false negatives (a real '
+	      'change that goes undetected). Check the results with field data or other independent sources before '
+	      'making decisions with them.',
+	'es': 'Tanto los datos de entrada (imágenes de satélite, modelos y mapas) como los algoritmos de MonitorEO '
+	      'están sujetos a errores y en continua revisión, por lo que los resultados pueden cambiar de una '
+	      'versión a otra. Los tests estadísticos pueden dar falsos positivos (un cambio que no es real) y '
+	      'falsos negativos (un cambio real que no se detecta). Contrasta los resultados con datos de campo u '
+	      'otras fuentes independientes antes de tomar decisiones con ellos.',
+}
+# in one sentence, where there is little room: the window of the assistant (unfolded, the whole of it), the message of the
+# R package when it is attached and the foot of the pages of the wiki
+DISCLAIMER_SHORT = {
+	'en': 'The input data and the algorithms are subject to errors and under continuous revision, and the statistical '
+	      'tests can give false positives or negatives.',
+	'es': 'Los datos de entrada y los algoritmos están sujetos a errores y en continua revisión, y los tests '
+	      'estadísticos pueden dar falsos positivos o negativos.',
+}
+LIMITATIONS = {'en': MANUAL + '/Concepts#limitations-and-errors', 'es': MANUAL + '/Conceptos#limitaciones-y-errores'}
+
 ACKNOWLEDGEMENTS = {
 	'en': 'MonitorEO is an output of the EVEREST Project (PID2023-151939OB-I00), funded by MICIU/AEI '
 	      '10.13039/501100011033, and co-funded by ERDF – European Union, as well as of the NevadEO Project '
@@ -120,17 +145,20 @@ def feedback(tool, version=None):
 
 def about(lang='en'):
 	"""{'name', 'description', 'acknowledgements', 'citation', 'doi', 'earth_engine' (the citation of Google Earth
-	Engine, where it computes), 'cite_also', 'logos' (paths of PNG/JPEG files), 'manual' (its home page in LANG),
-	'repository'} in LANG ('en' or 'es')."""
+	Engine, where it computes), 'cite_also', 'disclaimer' (the data and the algorithms have errors, and the tests false
+	positives and negatives), 'limitations' (the section of the manual that explains it), 'logos' (paths of PNG/JPEG
+	files), 'manual' (its home page in LANG), 'repository'} in LANG ('en' or 'es')."""
 	lang = lang if lang in DESCRIPTION else 'en'
 	return {'name': 'MonitorEO-OBSNEV', 'description': DESCRIPTION[lang], 'acknowledgements': ACKNOWLEDGEMENTS[lang],
 	        'citation': CITATION, 'doi': DOI, 'earth_engine': EARTH_ENGINE, 'cite_also': CITE_ALSO[lang],
+	        'disclaimer': DISCLAIMER[lang], 'limitations': LIMITATIONS[lang],
 	        'logos': [p for p in LOGOS if os.path.exists(p)], 'manual': MANUAL + HOME[lang], 'repository': REPOSITORY}
 
 
 def text(lang='en'):
-	"""The description, the acknowledgements and the citation as plain text."""
+	"""The description, the acknowledgements, the citation and the disclaimer as plain text."""
 	a = about(lang)
 	lang = lang if lang in HOW_TO_CITE else 'en'
 	return (f"{a['name']}\n\n{a['description']}\n\n{a['acknowledgements']}\n\n{HOW_TO_CITE[lang]}: {a['citation']}\n"
-	        f"{a['cite_also']}: {a['earth_engine']}\n\n{a['manual']}\n{a['repository']}")
+	        f"{a['cite_also']}: {a['earth_engine']}\n\n"
+	        f"{DISCLAIMER_TITLE[lang]}: {a['disclaimer']}\n{a['limitations']}\n\n{a['manual']}\n{a['repository']}")
