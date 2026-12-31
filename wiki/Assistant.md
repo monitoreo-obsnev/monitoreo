@@ -377,6 +377,11 @@ table; the language model does not see those figures. Sen's slope is the median 
 Mann-Kendall test (see [Concepts](Concepts#seasonal-trends-mann-kendall-and-sen)). "Not significant" means that the test does not detect a trend with
 those years, not that there is none.
 
+**Does the trend depend on the elevation, or on the land cover?** Ask it in those words: the assistant computes the trend of
+each band and the trend of the yearly difference between them, and the page writes under the answer whether they differ. That
+one band is significant and another is not does not show it, and the page also says so under the trends of several areas (see
+[Concepts](Concepts#trends-by-zones-does-the-trend-depend-on-the-elevation)).
+
 A comparison of two periods has its key line too, with the mean of each period, their difference and the years of each:
 *"Result 2: 0.460 (2018-2020, 3 years) to 0.383 (2021-2025, 5 years), difference -0.077 (-16.7 %)"*. The percentage is of
 the first period, and is left out in units without a true zero (°C, days of the year). The line describes the change; it

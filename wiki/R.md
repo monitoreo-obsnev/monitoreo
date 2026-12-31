@@ -443,6 +443,17 @@ Solo agosto y septiembre tienen una tendencia significativa (p < 0,05): unas +0,
 `attr(tr, "yearly")` tiene los valores de cada año y `mo_trend_table(..., chart = "tendencias.png")` dibuja la gráfica
 de cada mes con su recta de Sen.
 
+Con `zones`, una tendencia por franja de altitud o uso del suelo y, en `attr(tr, "zone_differences")`, si cada par es distinto
+(ver [Conceptos](Conceptos#tendencias-por-zonas-depende-la-tendencia-de-la-altitud)):
+
+```r
+tr <- mo_trend_table(list(wdpa_id = 196014), "SMOD", "Modis", "2000-10-01", "2026-06-30", metric = "melt",
+                     season = c("10-01", "06-30"),
+                     zones = list(variable = "ELEVATION", sensor = "Copernicus", breaks = c(2000, 2400)))
+attr(tr, "zone_differences")  # la tendencia de la diferencia de cada año de cada par
+attr(tr, "zones_note")        # lo que dejan decir
+```
+
 Con `test = "hamed-rao"` o `test = "tfpw"`, el test se corrige por la autocorrelación de los valores anuales
 (columnas `n_ratio` o `r1`; ver [Conceptos](Conceptos#valores-anuales-autocorrelacionados-hamed-rao-y-tfpw)); también
 en `mo_trend_map()`, `mo_download_trend()` y `mo_area_by_class(trend = TRUE)`. En `mo_trend_map()` y

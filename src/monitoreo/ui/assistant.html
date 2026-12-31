@@ -692,7 +692,8 @@ const PATTERNS = [
   [/^I have stopped: too many steps for a single message\. Ask for it in a more concrete way, in parts\.$/,
    'Me he parado: demasiados pasos para un solo mensaje. Pídelo de forma más concreta, por partes.'],
   [/^Result (\d+):$/, 'Resultado $1:'], [/^Download (GeoTIFF|[A-Z0-9]+)$/, 'Descargar $1'],
-  [/^Download CSV \((steps|episodes)\)$/, (m, what) => `Descargar CSV (${what === 'steps' ? 'pasos' : 'episodios'})`],
+  [/^Download CSV \((steps|episodes|zones|differences)\)$/, (m, what) =>
+    `Descargar CSV (${{steps: 'pasos', episodes: 'episodios', zones: 'zonas', differences: 'diferencias'}[what]})`],
   [/^(\S+) \(free\)$/, '$1 (gratis)'],
   [/^Significant pixels only \(FDR q = (\S+)\)$/, (m, q) => `Solo píxeles significativos (FDR q = ${q.replace('.', ',')})`],
   [/^✓ ready: first the model of MonitorEO; if it does not answer, GLM \((.+?)\)(, which needs a key)?; then the model on this computer, if it is downloaded\. The conversation goes to the company of the model that answers: Google or Anthropic, Z\.ai with GLM$/,
@@ -778,6 +779,8 @@ Object.assign(ES, {  // the headers of the tables of the results (report.TABLES)
   'DIT (years)': 'DIT (años)', 'RRT (years)': 'RRT (años)', 'RET (years)': 'RET (años)', 'Recovered (%)': 'Recuperado (%)',
   'Step of the year': 'Paso del año', 'Day of the year': 'Día del año', 'Unit': 'Unidad', 'Years': 'Años',
   "Sen's slope": 'Pendiente de Sen', "Kendall's τ": 'τ de Kendall', 'p-value': 'Valor p', 'Significant': 'Significativa',
+  "Sen's slope of the difference": 'Pendiente de Sen de la diferencia', 'Holm-corrected p-value': 'Valor p corregido de Holm',
+  'Significant difference': 'Diferencia significativa', 'Other zone': 'Otra zona',
   'Reference period': 'Periodo de referencia', 'Other period': 'Otro periodo', 'Difference': 'Diferencia',
   'Std. dev. between years (reference)': 'Desv. típica entre años (referencia)',
   'Std. dev. between years (other)': 'Desv. típica entre años (otro)',
@@ -822,12 +825,13 @@ function learnTitles(o) {  // those of O, an event or an answer of the assistant
     if (lg) learn(lg.metric, lg.metric_es);
     if (lg && lg.stretch) learn('Colours ' + lg.stretch, lg.stretch_es && 'Colores: ' + lg.stretch_es);
   }
+  if (o.differences) learn(o.differences.caption, o.differences.caption_es);
   learnTitles(o.main);
   if (o.type === 'map') Object.values(o.cache || {}).forEach(learnTitles);  // the maps that come with a trend
 }
 const UNIT_WORDS = [['per year', 'por año'], ['day of year', 'día del año'], ['days', 'días'], ['day', 'día'],
                     ['months', 'meses'], ['month', 'mes'], ['years', 'años'], ['year', 'año']];  // publish.UNIT_WORDS_ES
-const HEADER = /^(Value|Reference mean|S95|Minimum effect|Sen's slope|Reference period|Other period|Difference|Mean|From|To) \((?!.* against )([^()]+)\)$/;
+const HEADER = /^(Value|Reference mean|S95|Minimum effect|Sen's slope|Sen's slope of the difference|Reference period|Other period|Difference|Mean|From|To) \((?!.* against )([^()]+)\)$/;
 const SKIP = 'script, style, code, .msg, [translate="no"]';  // what is never translated
 const SKIP_TEXT = 'textarea, ' + SKIP;  // nor what the user writes (but the placeholder of its box is)
 let uiLang = 'en';
@@ -1603,6 +1607,7 @@ function resultCard(e) {
   if (e.under) card.append(el('div', {class: 'legend'}, ...legendItems(e.under)));  // a view over the true colour
   if (e.episodes) card.append(table(e.episodes));  // of the anomalies: before their steps
   if (e.table) card.append(table(e.table));
+  if (e.differences) card.append(table(e.differences));  // of a trend by zones: whether they differ
   if (e.map) card.append(mapButton(e.id));
   if (e.no_map) card.append(el('p', {class: 'muted', text: e.no_map}));  // the map box still shows that of another result
   card.append(facts(e.facts, false));

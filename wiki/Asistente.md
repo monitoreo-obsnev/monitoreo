@@ -380,6 +380,11 @@ años)"*. La escribe MonitorEO a partir de la tabla; el modelo de lenguaje no ve
 mediana del cambio por año, y p es el de la prueba de Mann-Kendall (ver [Conceptos](Conceptos#tendencias-estacionales-mann-kendall-y-sen)). «No
 significativa» quiere decir que la prueba no detecta una tendencia con esos años, no que no la haya.
 
+**¿Depende la tendencia de la altitud, o del uso del suelo?** Pregúntalo con esas palabras: el asistente calcula la tendencia de
+cada franja y la de la diferencia de cada año entre ellas, y la página escribe debajo de la respuesta si son distintas. Que
+una franja sea significativa y otra no, no lo demuestra, y la página lo dice también bajo las tendencias de varias áreas (ver
+[Conceptos](Conceptos#tendencias-por-zonas-depende-la-tendencia-de-la-altitud)).
+
 Una comparación de dos periodos tiene también su línea clave, con la media de cada periodo, su diferencia y los años de
 cada uno: *"Resultado 2: 0,460 (2018-2020, 3 años) a 0,383 (2021-2025, 5 años), diferencia -0,077 (-16,7 %)"*. El
 porcentaje es respecto al primer periodo, y no aparece en unidades sin un cero verdadero (°C, días del año). La línea

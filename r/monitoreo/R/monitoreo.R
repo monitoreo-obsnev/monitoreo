@@ -2902,8 +2902,7 @@ mo_region_stats <- function(region, variable = NULL, sensor = NULL, start = NULL
                             zones = NULL, csv = NULL, chart = NULL) {
   check_data(variable, sensor, collection, image, band, band_scale, band_offset, unit, terrain,
              band_reducer = band_reducer, categorical = categorical)
-  if (!is.null(zones$breaks)) zones$breaks <- as.list(as.numeric(zones$breaks))
-  if (!is.null(zones$classes)) zones$classes <- as.list(zones$classes)
+  zones <- as_zones(zones)
   res <- services()$region_stats(region, variable, sensor, start, end, metric, temporal, interannual = interannual,
                                  season = season, quality = quality,
                                  stats = if (is.null(stats)) NULL else as.list(stats), scale = scale,
@@ -2918,6 +2917,13 @@ mo_region_stats <- function(region, variable = NULL, sensor = NULL, start = NULL
   attr(df, "scale") <- res$scale
   if (!is.null(res$empty_zones)) attr(df, "empty_zones") <- rows_df(res$empty_zones)
   cited(df, res)
+}
+
+# the zones of mo_region_stats() and mo_trend_table() as Python takes them: a single break or class is a list too
+as_zones <- function(zones) {
+  if (!is.null(zones$breaks)) zones$breaks <- as.list(as.numeric(zones$breaks))
+  if (!is.null(zones$classes)) zones$classes <- as.list(zones$classes)
+  zones
 }
 
 #' Profile of a variable along a line, with the elevation
@@ -3296,6 +3302,15 @@ mo_download_variables <- function(recipe, area, folder, layer = NULL, only = NUL
 #'   autocorrelation of the yearly values, Hamed & Rao 1998) or \code{"tfpw"} (trend-free pre-whitening, Yue et al.
 #'   2002). Yearly values that depend on those of the years before make the Mann-Kendall test find significant trends
 #'   too often.
+#' @param zones the trend of each zone of each feature instead, to know whether it depends on the elevation, the land
+#'   cover..., as in \code{mo_region_stats()}: the bands of a variable, e.g.
+#'   \code{list(variable = "ELEVATION", sensor = "Copernicus", breaks = c(2000, 2400))}, the classes of a categorical
+#'   layer or the land covers of a map, \code{list(landcover = "CORINE", year = 2018)}. A row per zone (with the columns
+#'   feature, zone, zone_label, zone_from and zone_to; region: the feature and its zone), and the attribute
+#'   zone_differences: the trend of the yearly difference between each pair of zones (zone minus other_zone), with its
+#'   p-value corrected for the number of pairs (p_adjusted, Holm 1979). Only there can be read whether the trends differ
+#'   (significant: p_adjusted < \code{alpha}): a zone with a significant trend and another without one is no evidence of
+#'   it (Gelman & Stern 2006).
 #' @return A data.frame (region, part (the part of the year as a number: the month, the 16-day period or 0 for
 #'   the year; that of \code{part} of the trend maps), key, label, n, tau, z, p_value, significant, slope (per year), intercept, first_year,
 #'   last_year, n_ratio (n/n* of hamed-rao), r1 (the lag-1 autocorrelation removed by tfpw)) with the attributes yearly (the yearly values), chart and the attributes title, unit, ylabel (title of
@@ -3307,12 +3322,24 @@ mo_download_variables <- function(recipe, area, folder, layer = NULL, only = NUL
 #'   (p_corrected < alpha), and the homogeneity test of van Belle & Hughes (1984), whether the series share the trend:
 #'   chi2_homogeneity, p_homogeneity (independent series), p_homogeneity_corrected (with their covariance) and
 #'   homogeneous (FALSE, with a warning, if they differ at alpha: read the trend of each one, not the common one).
+#'   With \code{zones}, also zone_differences (instead of regional), zones_note (what they let say) and
+#'   differences_csv (with \code{csv}, their file).
 #' @section References: The result carries its references (with DOI): those of the formula or algorithm of the variable,
 #'   of its Earth Engine datasets (cited as their pages of the Earth Engine catalog suggest), of the pixel filters, of
 #'   the method, of the region, of Google Earth Engine and of MonitorEO, and the credits that the terms of use of the
 #'   data ask for. \code{mo_references()} prints them. The files that it writes have a README next to them (attribute or
 #'   element \code{readme}): what each column or band is, with its unit, how it was computed and how to cite it.
-#' @references Mann, H. B. (1945). Nonparametric tests against trend. Econometrica, 13(3), 245--259.
+#' @references Gelman, A., & Stern, H. (2006). The difference between "significant" and "not significant" is not itself
+#'   statistically significant. The American Statistician, 60(4), 328--331. \doi{10.1198/000313006X152649}
+#'
+#' Holm, S. (1979). A simple sequentially rejective multiple test procedure. Scandinavian Journal of Statistics, 6(2),
+#'   65--70. \url{https://www.jstor.org/stable/4615733}
+#'
+#' Santer, B. D., Wigley, T. M. L., Boyle, J. S., Gaffen, D. J., Hnilo, J. J., Nychka, D., Parker, D. E., & Taylor, K. E.
+#'   (2000). Statistical significance of trends and trend differences in layer-average atmospheric temperature time
+#'   series. Journal of Geophysical Research: Atmospheres, 105(D6), 7337--7356. \doi{10.1029/1999JD901105}
+#'
+#' Mann, H. B. (1945). Nonparametric tests against trend. Econometrica, 13(3), 245--259.
 #'   \doi{10.2307/1907187}
 #'
 #' Kendall, M. G. (1938). A new measure of rank correlation. Biometrika, 30(1--2), 81--93.
@@ -3337,23 +3364,30 @@ mo_download_variables <- function(recipe, area, folder, layer = NULL, only = NUL
 #' # any collection of images of Earth Engine by its ID: the annual precipitation of TerraClimate
 #' mo_trend_table(mo_wdpa(389011), collection = "IDAHO_EPSCOR/TERRACLIMATE", band = "pr", unit = "mm month-1",
 #'                start = "1991-01-01", end = "2024-12-31", metric = "sum")
+#' # does the trend of the snow cover days depend on the elevation? The trend of each band, and of their differences
+#' x <- mo_trend_table(mo_wdpa(196014), "SCD", "Modis", "2000-10-01", "2026-06-30", season = c("10-01", "06-30"),
+#'                     zones = list(variable = "ELEVATION", sensor = "Copernicus", breaks = c(2000, 2400)))
+#' attr(x, "zone_differences")
+#' attr(x, "zones_note")
 #' }
 #' @export
 mo_trend_table <- function(region, variable = NULL, sensor = NULL, start, end, step = "annual", metric = NULL,
                            stat = "mean", season = NULL, quality = NULL, scale = NULL, alpha = 0.05, test = "mk",
                            csv = NULL, chart = NULL, collection = NULL, where = NULL, image = NULL, band = NULL,
                            band_reducer = NULL, band_scale = NULL, band_offset = NULL, unit = NULL,
-                           min_coverage = NULL, deseasonalize = FALSE, common_pixels = FALSE) {
+                           min_coverage = NULL, deseasonalize = FALSE, common_pixels = FALSE, zones = NULL) {
   check_data(variable, sensor, collection, image, band, band_scale, band_offset, unit, band_reducer = band_reducer)
+  zones <- as_zones(zones)
   res <- services()$trend_table(region, variable, sensor, start, end, step, metric, stat, season = season,
                                 quality = quality, scale = scale, alpha = alpha, test = test, csv = csv, chart = chart,
                                 collection = collection, where = where, image = image, band = band,
                                 band_reducer = band_reducer, band_scale = band_scale, band_offset = band_offset,
                                 unit = unit, min_coverage = min_coverage, deseasonalize = deseasonalize,
-                                common_pixels = isTRUE(common_pixels))
+                                common_pixels = isTRUE(common_pixels), zones = zones)
   df <- rows_df(res$rows)
   attr(df, "yearly") <- rows_df(res$yearly)
-  for (k in c("seasonal", "regional")) if (length(res[[k]])) attr(df, k) <- rows_df(res[[k]])
+  for (k in c("zones_note", "differences_csv")) attr(df, k) <- res[[k]]
+  for (k in c("seasonal", "regional", "zone_differences")) if (length(res[[k]])) attr(df, k) <- rows_df(res[[k]])
   for (k in c("title", "unit", "ylabel", "scale", "csv", "chart")) attr(df, k) <- res[[k]]
   cited(df, res)
 }

@@ -432,6 +432,11 @@ Con **Parts of the year** `The year`, **Deseasonalize** (desestacionalizar) calc
 mensuales, todos los meses con el mismo peso, en la tabla y en cada píxel del mapa, para que un año con huecos en
 invierno o en verano no quede sesgado (`deseasonalize` en los parámetros).
 
+**Table by zones** (Tabla por zonas: **by the bands of Gradients**) da la tendencia de cada franja de altitud, clase o uso del
+suelo elegido en **Bands of**, en el grupo **Gradients**, y una segunda tabla con la tendencia de la diferencia entre cada par
+(**Save differences...** la guarda). Solo esa tabla dice si las zonas son distintas, no cuáles son significativas: ver
+[Conceptos](Conceptos#tendencias-por-zonas-depende-la-tendencia-de-la-altitud).
+
 Cómo se calculan y cómo leerlas: [Conceptos](Conceptos#tendencias-estacionales-mann-kendall-y-sen).
 
 ### 7. Comparar dos periodos
