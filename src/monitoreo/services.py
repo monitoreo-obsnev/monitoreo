@@ -1147,6 +1147,12 @@ def _season_text(spec):
 	return f' (season {season[0]} to {season[1]})' if season and len(season) == 2 else ''
 
 
+def _own_season(spec):
+	"""{'season': that of SPEC} in the answer of a series, so that its charts and tables name its steps (composite.step_name:
+	'2022-23' in a season that crosses the new year); {} without one."""
+	return {'season': list(spec['season'])} if spec.get('season') else {}
+
+
 def _filtered(spec, name=None):
 	"""NAME (by default the variable of SPEC, _series_name) with the pixels kept (where, exclude_landcover) of SPEC in a
 	few words: 'LST Modis (only built-up, CORINE 2018; ELEVATION 540 to 760 m)', so that two results that differ only in
@@ -1524,7 +1530,7 @@ def time_series(region, variable=None, sensor=None, start=None, end=None, step='
 	       'ylabel': _ylabel(spec, stat, interannual if profiled else None), 'title': title,
 	       'n_steps': len({r['date'] for r in rows}), 'regions': sorted({r['region'] for r in rows}),
 	       # the snow cover days (metric days) are drawn with a bar per step, by date (not by day of the year)
-	       'bars': not doy and not profiled and composite.is_days(spec.get('metric'))}
+	       'bars': not doy and not profiled and composite.is_days(spec.get('metric')), 'step': step, **_own_season(spec)}
 	if partial_steps:
 		out['partial_steps'] = partial_steps
 	if doy:
@@ -1576,7 +1582,7 @@ def time_series(region, variable=None, sensor=None, start=None, end=None, step='
 				               source=coverage.source())
 			else:
 				charts.time_series_png(rows, chart, title=title, ylabel=out['ylabel'] or None, source=coverage.source(),
-				                       bars=out['bars'])
+				                       bars=out['bars'], season=composite.season_of(step, spec.get('season')))
 			out['chart'] = chart
 		except ImportError:  # no matplotlib: the table and the CSV are still there
 			pass
@@ -1659,7 +1665,8 @@ def image_count(region, variable=None, sensor=None, start=None, end=None, step='
 	title = f"Images and valid observations of {what} | {step}, {spec['period'][0]} / {spec['period'][1]}" \
 	        f"{_season_text(spec)}"
 	out = {'rows': out_rows, 'summary': summary, 'csv': None, 'chart': None, 'scale': used_scale, 'title': title,
-	       'n_steps': len({r['date'] for r in out_rows}), 'regions': [s['region'] for s in summary]}
+	       'n_steps': len({r['date'] for r in out_rows}), 'regions': [s['region'] for s in summary], 'step': step,
+	       **_own_season(spec)}
 	if csv:
 		meta = {'variable': _source_name(variable, source), 'sensor': sensor or '', 'step': step, 'scale_m': used_scale}
 		out['csv'] = timeseries.write_csv(out_rows, csv, meta, IMAGE_COUNT_COLUMNS)
@@ -1667,11 +1674,11 @@ def image_count(region, variable=None, sensor=None, start=None, end=None, step='
 		try:
 			# at most one observation per pixel in every step (composites of 16 days or a month, or sparse data): the
 			# observations would be all 1, so the bars are the coverage
-			composite = all(r['observations'] is None or r['observations'] <= 1 for r in out_rows)
-			drawn = [dict(r, value=r['coverage' if composite else 'observations']) for r in out_rows]
-			ylabel = 'Pixels with a valid value (fraction)' if composite else 'Valid observations per pixel with data'
+			sparse = all(r['observations'] is None or r['observations'] <= 1 for r in out_rows)
+			drawn = [dict(r, value=r['coverage' if sparse else 'observations']) for r in out_rows]
+			ylabel = 'Pixels with a valid value (fraction)' if sparse else 'Valid observations per pixel with data'
 			charts.time_series_png(drawn, chart, title=title, ylabel=ylabel,
-			                       source=coverage.source(), bars=True)
+			                       source=coverage.source(), bars=True, season=composite.season_of(step, spec.get('season')))
 			out['chart'] = chart
 		except ImportError:  # no matplotlib: the table and the CSV are still there
 			pass
@@ -2771,7 +2778,7 @@ def recovery_metrics(region, variable=None, sensor=None, start=None, end=None, e
 	out = {'metrics': {k: recovery.clean(m) for k, m in out_metrics.items()}, 'rows': table, 'series': rows,
 	       'event': str(ev), 'step': step, 'affected': affected, 'control': control, 'reference_years': reference_years,
 	       'equilibrium': equilibrium, 'direction': direction, 'csv': None, 'chart': None, 'scale': used_scale, 'unit': unit, 'title': title,
-	       'pre_fit': fit, 'gaps': gaps, 'control_change': change, **({'partial_steps': partial_steps} if partial_steps else {}),
+	       'pre_fit': fit, 'gaps': gaps, 'control_change': change, **_own_season(spec), **({'partial_steps': partial_steps} if partial_steps else {}),
 	       **({'ring': dict(ring_info, where=source['where'])} if ring_info else {})}
 	if placebo:
 		out['placebo'] = _placebos(series, out_metrics, step, ev, reference_years, equilibrium, spec.get('season'),
@@ -2785,7 +2792,8 @@ def recovery_metrics(region, variable=None, sensor=None, start=None, end=None, e
 		try:
 			charts.recovery_png(out_metrics['affected'], out_metrics.get('difference'), ev, chart, title,
 			                    _ylabel(spec, stat) or None, (affected, control or ''), out_metrics.get('control'),
-			                    source=coverage.source(), annual=step == 'annual')
+			                    source=coverage.source(), annual=step == 'annual',
+			                    season=composite.season_of(step, spec.get('season')))
 			out['chart'] = chart
 		except ImportError:  # no matplotlib: the table and the CSV are still there
 			pass
@@ -2884,7 +2892,7 @@ def anomalies(region, variable=None, sensor=None, start=None, end=None, step='mo
 	       'episodes': [{k: e[k] for k in EPISODE_COLUMNS} for e in episodes], 'summary': summary,
 	       'start': str(start)[:10], 'reference': [ref[0].isoformat(), ref[1].isoformat()], 'threshold': threshold, 'min_years': min_years,
 	       'step': step, 'csv': None, 'episodes_csv': None, 'chart': None, 'scale': used_scale, 'unit': unit,
-	       'title': title, 'colours': colours, **({'partial_steps': partial_steps} if partial_steps else {})}
+	       'title': title, 'colours': colours, **_own_season(spec), **({'partial_steps': partial_steps} if partial_steps else {})}
 	# where each episode was: the map of its standardized anomaly on each pixel (compare_map, z), with the same metric
 	out['episode_maps'] = [{'region': e['region'], 'start': e['start'], 'end': e['end'],
 	                        'map': (lambda m: m and dict(m, metric=metric))(
@@ -2899,7 +2907,8 @@ def anomalies(region, variable=None, sensor=None, start=None, end=None, step='mo
 		                                           EPISODE_COLUMNS)
 	if chart and any(r['z'] is not None for r in out['rows']):
 		try:
-			charts.anomalies_png(out['rows'], threshold, chart, title, source=coverage.source(), colours=colours)
+			charts.anomalies_png(out['rows'], threshold, chart, title, source=coverage.source(), colours=colours,
+			                     season=composite.season_of(step, spec.get('season')))
 			out['chart'] = chart
 		except ImportError:  # no matplotlib: the tables and the CSV are still there
 			pass
@@ -2984,7 +2993,8 @@ def _recovery_pairs(rows, names, pairs, spec, step, ev, reference_years, equilib
 	                                      **({'placebo': nulls[f'{a} | {c}']} if placebo else {})} for a, c in pairs],
 	       'rows': table, 'series': rows, 'event': str(ev), 'step': step, 'affected': [a for a, _ in pairs],
 	       'control': [c for _, c in pairs], 'reference_years': reference_years, 'equilibrium': equilibrium,
-	       'direction': direction, 'csv': None, 'chart': None, 'scale': used_scale, 'unit': unit, 'title': title}
+	       'direction': direction, 'csv': None, 'chart': None, 'scale': used_scale, 'unit': unit, 'title': title,
+	       **_own_season(spec)}
 	if csv:
 		meta = {'variable': _source_name(variable, source), 'sensor': sensor or '', 'event': str(ev), 'step': step,
 		        'metric': metric, 'stat': stat, 'reference_years': reference_years, 'equilibrium': equilibrium,
@@ -2992,7 +3002,8 @@ def _recovery_pairs(rows, names, pairs, spec, step, ev, reference_years, equilib
 		out['csv'] = timeseries.write_csv(table, csv, meta, RECOVERY_COLUMNS)
 	if chart:
 		try:
-			charts.recovery_pairs_png(raw, ev, chart, title, _ylabel(spec, stat) or None, source=coverage.source())
+			charts.recovery_pairs_png(raw, ev, chart, title, _ylabel(spec, stat) or None, source=coverage.source(),
+			                          season=composite.season_of(step, spec.get('season')))
 			out['chart'] = chart
 		except ImportError:  # no matplotlib: the table and the CSV are still there
 			pass
@@ -3305,7 +3316,8 @@ def timelapse(region, variable=None, sensor=None, start=None, end=None, step='an
 	                  for a, b in steps]).getInfo()
 	if step != 'daily':  # the frames with a gap of the collection
 		coverage.thin_warning(spec, coverage.thin(spec, steps, {a: n for (a, _), n in zip(steps, counts)}))
-	labels = [animation.label(step, a, b) + ('' if n else ' · no images') for (a, b), n in zip(steps, counts)]
+	names = [animation.label(step, a, b, spec.get('season')) for a, b in steps]
+	labels = [label + ('' if n else ' · no images') for label, n in zip(names, counts)]
 	path = path or _slug(f"animation_{_file_stem(variable, sensor, metric, start, end, source)}_{step}") + '.gif'
 	unit = _unit(spec)
 	name = _named(spec, metric)
@@ -3329,8 +3341,8 @@ def timelapse(region, variable=None, sensor=None, start=None, end=None, step='an
 			path, note = gif, f'no MP4 video: {e}'
 	return dict(vis, stretch=stretch, file=path, gif=gif, note=note, step=step, fps=float(fps), dimensions=int(dimensions), name=name, unit=unit,
 	            bounds=bounds, scale=animation.pixel_size(bounds, dimensions, res), n_frames=len(steps),
-	            frames=[{'date': a, 'end': b, 'label': animation.label(step, a, b), 'images': n, 'min': v['min'],
-	                     'max': v['max']} for (a, b), n, v in zip(steps, counts, visses)])
+	            frames=[{'date': a, 'end': b, 'label': label, 'images': n, 'min': v['min'], 'max': v['max']}
+	                    for (a, b), label, n, v in zip(steps, names, counts, visses)])
 
 
 STEP_NAMES = {'annual': 'a frame per year', 'monthly': 'a frame per month', '16-day': 'a frame per 16 days',
@@ -4359,7 +4371,8 @@ def trend_table(region, variable=None, sensor=None, start=None, end=None, step='
 	         f"spatial {stat}{' on common pixels' if common_pixels else ''}{trends.test_note(test)}"
 	         f"{f' by {zone_name(zones)}' if zone_cuts else ''}")
 	out = {'rows': rows, 'yearly': yearly, 'csv': None, 'chart': None, 'scale': used, 'unit': unit,
-	       'ylabel': _ylabel(spec, stat), 'title': title, **({'partial_steps': partial_steps} if partial_steps else {})}
+	       'ylabel': _ylabel(spec, stat), 'title': title, **_own_season(spec),
+	       **({'partial_steps': partial_steps} if partial_steps else {})}
 	out.update(trends.combined_rows(yearly, step, alpha=alpha))  # the seasonal and the regional Kendall tests
 	if zone_cuts:  # the difference between the zones, instead of their common trend
 		out['regional'] = []
@@ -4386,7 +4399,8 @@ def trend_table(region, variable=None, sensor=None, start=None, end=None, step='
 			                                              ZONE_DIFFERENCE_COLUMNS)
 	if chart and any(r['slope'] is not None for r in rows):
 		try:
-			charts.trends_png(yearly, rows, chart, title=title, ylabel=out['ylabel'] or None, source=coverage.source())
+			charts.trends_png(yearly, rows, chart, title=title, ylabel=out['ylabel'] or None, source=coverage.source(),
+			                  season=spec.get('season'))
 			out['chart'] = chart
 		except ImportError:  # no matplotlib
 			pass
@@ -4678,10 +4692,10 @@ def compare_series(region, variable=None, sensor=None, start=None, end=None, oth
 	unit = _unit(ref, stat)
 	title = (f"{_title(dict(ref, period=None))} | {ref['period'][0]} / {ref['period'][1]} vs "
 	         f"{oth['period'][0]} / {oth['period'][1]}{_season_text(ref)} | {step} {metric}, spatial {stat}{' on common pixels' if common_pixels else ''}")
-	names = tuple(a[:4] if a[:4] == b[:4] else f'{a[:4]}-{b[:4]}' for a, b in (ref['period'], oth['period']))
+	names = tuple(composite.years_name(s['period'], ref.get('season')) for s in (ref, oth))
 	out = {'profile': profile, 'rows': ref_rows + oth_rows, 'csv': None, 'chart': None, 'scale': scale, 'unit': unit,
 	       'ylabel': _ylabel(ref, stat), 'title': title, 'periods': {'reference': ref['period'], 'other': oth['period']},
-	       'names': names, **({'partial_steps': partial_steps} if partial_steps else {})}
+	       'names': names, **_own_season(ref), **({'partial_steps': partial_steps} if partial_steps else {})}
 	if csv:
 		meta = {'variable': _source_name(variable, source), 'sensor': sensor or '',
 		        'reference_period': '/'.join(ref['period']), 'other_period': '/'.join(oth['period']), 'step': step,
@@ -4692,7 +4706,7 @@ def compare_series(region, variable=None, sensor=None, start=None, end=None, oth
 			labels = {r['part']: r['key'] if step == '16-day' else r['label'][:3] if step == 'monthly' else r['label']
 			          for r in profile}
 			charts.comparison_png(profile, labels, chart, title=title, ylabel=out['ylabel'] or None, names=names,
-			                      source=coverage.source(), rows=out['rows'])
+			                      source=coverage.source(), rows=out['rows'], season=ref.get('season'))
 			out['chart'] = chart
 		except ImportError:  # no matplotlib
 			pass

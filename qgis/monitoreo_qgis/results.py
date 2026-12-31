@@ -1,6 +1,7 @@
 """Windows of the results: chart, table and buttons to save the CSV and the chart. The chart of a time series is the
-PNG of monitoreo (matplotlib), made in the main thread, or, when QGIS has no matplotlib, one drawn with Qt; those of
-the trends and of the comparison of periods are only the PNG (without matplotlib, the window has only the table).
+PNG of monitoreo (matplotlib), made in the main thread, or, when QGIS has no matplotlib, one drawn with Qt, as that of
+the anomalies; those of the other results are only the PNG (without matplotlib, the window has its table and says why it
+has no chart).
 Those of a series and of trends add to the map that of its whole period or of each of its dates or parts of the year
 (of a series, also the true colour of its images, under it or alone). That of a burn severity has the hectares of
 each class of the USGS (dNBR) or of Miller & Thode 2007 (RdNBR, and under them its statistics), with its colour, or the
@@ -14,6 +15,7 @@ DOIs, and the parameters of its analysis (monitoreo.parameters), which Copy para
 JSON and which are saved next to its CSV, GeoTIFF, GIF or perimeter (<name>.parameters.json)."""
 
 import datetime as dt
+import importlib.util
 import json
 import math
 import os
@@ -137,6 +139,29 @@ def other_ylabel(res):
 	return res.get('other_ylabel') or ((res.get('units') or {}).get(names[1]) if len(names) > 1 else None) or None
 
 
+def season_of(res):
+	"""The season of the annual steps of RES when it crosses the new year (from October to June), whose steps are named
+	'2022-23' (monitoreo.composite.season_of), or None: the others are named by their date."""
+	from monitoreo import composite
+	args = res.get('args') or {}
+	return composite.season_of(res.get('step') or args.get('step'), res.get('season') or args.get('season'))
+
+
+def named_steps(res, rows, columns):
+	"""The ROWS and the COLUMNS of a table of RES with the names of its steps ('2022-23', see season_of) instead of their
+	dates or of the year in which they start; as they are, without such a season. The CSV keeps the dates."""
+	from monitoreo import composite
+	season = res.get('season') or (res.get('args') or {}).get('season')
+	years = ('first_year', 'last_year') if composite.crosses_year(season) else ()  # of the trends, of any step
+	days = ('date', 'start', 'end') if season_of(res) else ()
+	if not years and not days:
+		return rows, columns
+	rows = [{**r, **{k: composite.step_name(r[k], 'annual', season) for k in days if r.get(k)},
+	         **{k: composite.year_name(r[k], season) for k in years if r.get(k) is not None}} for r in rows]
+	titles = {**({'date': 'Season'} if days else {}), 'first_year': 'First season', 'last_year': 'Last season'}
+	return rows, [(k, titles.get(k, title)) for k, title in columns]
+
+
 def chart_png(res, path):
 	"""PNG of the chart of the time series RES made by monitoreo with matplotlib (a line per year over the days of the
 	year, or its seasonal profile with a y axis for each variable; the snow cover days with a bar per step, RES['bars']),
@@ -153,7 +178,7 @@ def chart_png(res, path):
 			               source=source)
 		else:
 			charts.time_series_png(res['rows'], path, title=res['title'], ylabel=ylabel(res), source=source,
-			                       bars=bool(res.get('bars')))
+			                       bars=bool(res.get('bars')), season=season_of(res))
 		return path
 	except Exception:
 		return None
@@ -166,7 +191,7 @@ def images_png(res, path):
 		from monitoreo import charts
 		drawn = [dict(r, value=r['observations']) for r in res['rows']]
 		charts.time_series_png(drawn, path, title=res['title'], ylabel='Valid observations per pixel with data',
-		                       source=res.get('data_source'), bars=True)
+		                       source=res.get('data_source'), bars=True, season=season_of(res))
 		return path
 	except Exception:
 		return None
@@ -197,7 +222,7 @@ def trends_png(res, path):
 	try:
 		from monitoreo import charts
 		charts.trends_png(res['yearly'], res['rows'], path, title=res['title'], ylabel=ylabel(res),
-		                  source=res.get('data_source'))
+		                  source=res.get('data_source'), season=res.get('season'))
 		return path
 	except Exception:
 		return None
@@ -209,7 +234,7 @@ def comparison_png(res, step, path):
 		from monitoreo import charts
 		labels = {r['part']: (r['key'] if step == '16-day' else r['label'][:3]) for r in res['profile']}
 		charts.comparison_png(res['profile'], labels, path, title=res['title'], ylabel=ylabel(res), names=res['names'],
-		                      source=res.get('data_source'), rows=res.get('rows'))
+		                      source=res.get('data_source'), rows=res.get('rows'), season=res.get('season'))
 		return path
 	except Exception:
 		return None
@@ -317,6 +342,13 @@ def save_file(src, path, res):
 	p = result_parameters(res)
 	if p:
 		write_parameters(p, target[:-len(README)] + SUFFIX)
+
+
+def save_drawn(dialog, chart, name):
+	"""Save the CHART of the window DIALOG, drawn with Qt, as a PNG chosen by the user (by default, NAME)."""
+	path, _ = QFileDialog.getSaveFileName(dialog, tr('Save'), name, 'PNG (*.png)')
+	if path:
+		chart.grab().save(path, 'PNG')
 
 
 def value_text(name, value, limit=240):
@@ -550,7 +582,7 @@ def recovery_chart(res, path):
 	"""The chart of the recovery RES (services.recovery_metrics, without its chart: drawn here, in the main thread of
 	QGIS) at PATH, from the rows of its series: the metrics of the affected area and, with a control, of the control and
 	of their difference (as services.recovery_metrics); None without matplotlib or without values."""
-	from monitoreo import charts, recovery
+	from monitoreo import charts, composite, recovery
 	try:
 		of = {}
 		for r in res.get('series') or []:
@@ -569,7 +601,8 @@ def recovery_chart(res, path):
 			d = recovery.of_series(recovery.difference(of[affected], of[control], step), step, event, years, eq,
 			                       relative=False, **given)
 		charts.recovery_png(a, d, event, path, res['title'], None, (affected, control or ''), c,
-		                    source=res.get('data_source'), annual=step == 'annual')
+		                    source=res.get('data_source'), annual=step == 'annual',
+		                    season=composite.season_of(step, given['season']))
 		return path
 	except (ImportError, ValueError):
 		return None
@@ -674,7 +707,16 @@ class ResultDialog(QDialog):
 		notes = notes_label(res)
 		if notes:
 			lay.addWidget(notes)
-		chart = Picture(res['chart'], 940) if res.get('chart') else None
+		chart, self.chart = Picture(res['chart'], 940) if res.get('chart') else None, None
+		if kind == 'anomalies' and chart is None:  # without matplotlib, drawn with Qt
+			chart = self.chart = AnomaliesWidget(rows, res['threshold'], res['title'], res.get('data_source') or '',
+			                                     res.get('colours') or ('8c510a', '01665e'), season=season_of(res))
+		why = without_chart(res)
+		if why:
+			missing = QLabel(why)
+			missing.setObjectName('no_chart')
+			missing.setWordWrap(True)
+			lay.addWidget(missing)
 		colours = {}
 		if kind == 'areas':  # the colour of each class, as in its chart
 			colours = {c['class']: f"#{c['colour']}" for c in res.get('classes') or [] if c.get('colour')}
@@ -687,10 +729,10 @@ class ResultDialog(QDialog):
 			summary.setMaximumHeight(min(160, summary.horizontalHeader().sizeHint().height() + 2 * summary.frameWidth()
 			                             + 2 + summary.verticalHeader().defaultSectionSize() * len(res['summary'])))
 			lay.addWidget(summary)
-		lay.addWidget(panes(chart, table_of(rows, columns, colours)), 1)
+		lay.addWidget(panes(chart, table_of(*named_steps(res, rows, columns), colours)), 1)
 		if kind == 'anomalies' and res.get('episodes'):  # under the steps, the episodes
 			lay.addWidget(QLabel(tr('Episodes: runs of consecutive steps with |z| at or beyond the threshold')))
-			episodes = table_of(res['episodes'], EPISODE_COLUMNS)
+			episodes = table_of(*named_steps(res, res['episodes'], EPISODE_COLUMNS))
 			episodes.setObjectName('episodes')
 			episodes.setMaximumHeight(min(160, rows_height(episodes, episodes.rowCount())))
 			lay.addWidget(episodes)
@@ -729,6 +771,10 @@ class ResultDialog(QDialog):
 				b = QPushButton(text)
 				b.clicked.connect(lambda checked=False, p=path, f=filt: self.save(p, f))
 				row.addWidget(b)
+		if self.chart is not None:  # drawn with Qt
+			b = QPushButton(tr('Save chart…'))
+			b.clicked.connect(lambda checked=False: save_drawn(self, self.chart, 'anomalies.png'))
+			row.addWidget(b)
 		parameter_buttons(self, row, res)
 		b = QPushButton(tr('Close'))
 		b.clicked.connect(self.close)
@@ -828,6 +874,71 @@ def value_range(values, lim=None):
 	return v0 - pad, v1 + pad
 
 
+def date_ticks(dates, months=False, season=None):
+	"""The marks of the axis of the DATES (dt.date, sorted) of a chart: [(date, label)]. Of an annual series (a date in
+	each year, always the same day, but the first if the period cuts its year: 2000-02-24 of MODIS), one at the date of
+	each year, with the year alone; of the others, the first day of each year or, up to 3 years, of each quarter, with
+	its month (or, if none is between the dates, the first and the last date); with MONTHS (a line per year over the days
+	of one year), that of each month. Those whose label does not fit are left out by draw_dates. SEASON: that of an
+	annual series that crosses the new year (season_of), whose steps are marked each at its date and named by it, '2022-23'."""
+	if season:
+		from monitoreo import composite
+		return [(d, composite.step_name(d, 'annual', season)) for d in dates]
+	first, last = dates[0], dates[-1]
+	years = range(first.year, last.year + 1)
+	whole = dates if len(dates) < 3 else dates[1:]  # without the first, that may be cut
+	days = {(d.month, d.day) for d in whole}
+	if not months and len(dates) > 1 and len(days) == 1 and (2, 29) not in days and (whole[0] - first).days < 366 * 2:
+		marks = [d for d in (dt.date(y, *next(iter(days))) for y in years) if d >= first]
+		if marks[0].year > first.year:
+			marks.insert(0, first)
+		return [(d, str(d.year)) for d in marks]
+	parts = range(1, 13) if months else (1,) if len(years) > 3 else (1, 4, 7, 10)
+	marks = [dt.date(y, m, 1) for y in years for m in parts]
+	inside = [(d, d.strftime('%b' if months else '%Y-%m')) for d in marks if first <= d <= last]
+	return inside or [(d, d.strftime('%d %b') if months else str(d)) for d in sorted({first, last})]
+
+
+def fitting(marks, widths, gap=8):
+	"""Which of the MARKS (their x, in pixels) of an axis have room for their labels, of WIDTHS pixels, centred on them
+	with GAP pixels between two of them: one of every n, the least n with which none touches the next (their indices)."""
+	for n in range(1, len(marks) + 1):
+		kept = range(0, len(marks), n)
+		if all(marks[b] - marks[a] >= (widths[a] + widths[b]) / 2 + gap for a, b in zip(kept, kept[1:])):
+			return list(kept)
+	return []
+
+
+def draw_dates(p, plot, ticks, x_of, room, labels=True):
+	"""Draw with the painter P, under PLOT, the TICKS (date_ticks) that fit, each with its line of the grid at X_OF(date);
+	ROOM: the width of the chart, which no label leaves. Without LABELS, only the lines."""
+	metrics = p.fontMetrics()
+	xs, widths = [x_of(d) for d, _ in ticks], [metrics.horizontalAdvance(label) for _, label in ticks]
+	for i in fitting(xs, widths):
+		p.setPen(QPen(QColor('#dddddd')))
+		p.drawLine(QPointF(xs[i], plot.top()), QPointF(xs[i], plot.bottom()))
+		if not labels:
+			continue
+		p.setPen(QColor('black'))
+		left = max(0, min(xs[i] - widths[i] / 2, room - widths[i]))
+		p.drawText(QRectF(left - 1, plot.bottom() + 4, widths[i] + 2, 16), Qt.AlignmentFlag.AlignHCenter, ticks[i][1])
+
+
+def draw_source(p, source, width, height):
+	"""Draw with the painter P, at the bottom left of a chart of WIDTH x HEIGHT pixels, the line «Data: SOURCE» in small
+	grey letters (cut with … if it is longer than the chart)."""
+	if not source:
+		return
+	p.save()
+	font = QFont(p.font())
+	font.setPointSizeF(max(6.0, font.pointSizeF() * 0.8))
+	p.setFont(font)
+	p.setPen(QColor('#555555'))
+	text = QFontMetrics(font).elidedText(f'Data: {source}', Qt.TextElideMode.ElideRight, width - 12)
+	p.drawText(QRectF(6, height - 16, width - 12, 14), Qt.AlignmentFlag.AlignLeft, text)
+	p.restore()
+
+
 class ChartWidget(QWidget):
 	"""Line chart of the rows (a line per region), drawn with QPainter; with the day of the year in the rows (doy), a line
 	per year (and region) over the days of one year, from the oldest year (light) to the newest (dark, thicker), a dash
@@ -840,11 +951,12 @@ class ChartWidget(QWidget):
 	gives bars), a bar per step from 0 instead of the lines, those of the regions side by side, as
 	charts.time_series_png. The points of the rows with data on less than half of the region (their coverage:
 	timeseries.hollow) are hollow, and those of the steps with only a part of their days (timeseries.partial), hollow
-	diamonds or hollow bars, which a line under the title says."""
+	diamonds or hollow bars, which a line under the title says. SEASON: as date_ticks."""
 
 	def __init__(self, rows, title='', unit='', parent=None, profile=None, other_unit='', ylim=None, other_ylim=None,
-	             source='', bars=False):
+	             source='', bars=False, season=None):
 		super().__init__(parent)
+		self.season = season
 		self.title, self.unit, self.other_unit = title, unit, other_unit or ''
 		self.source = source or ''
 		self.bars = bool(bars) and not profile and not (bool(rows) and 'doy' in rows[0])
@@ -907,24 +1019,11 @@ class ChartWidget(QWidget):
 		values = [v for key, s in self.series.items() if self.keys[key][1] == axis for _, v in s if v is not None]
 		return value_range(values, self.ylims[axis])
 
-	def paint_source(self, p):
-		"""The line «Data: ...» at the bottom left, in small grey letters (cut with … if it is longer than the chart)."""
-		if not self.source:
-			return
-		p.save()
-		font = QFont(p.font())
-		font.setPointSizeF(max(6.0, font.pointSizeF() * 0.8))
-		p.setFont(font)
-		p.setPen(QColor('#555555'))
-		text = QFontMetrics(font).elidedText(f'Data: {self.source}', Qt.TextElideMode.ElideRight, self.width() - 12)
-		p.drawText(QRectF(6, self.height() - 16, self.width() - 12, 14), Qt.AlignmentFlag.AlignLeft, text)
-		p.restore()
-
 	def paintEvent(self, event):
 		p = QPainter(self)
 		p.setRenderHint(QPainter.RenderHint.Antialiasing)
 		p.fillRect(self.rect(), QColor('white'))
-		self.paint_source(p)
+		draw_source(p, self.source, self.width(), self.height())
 		pts = [(d, v) for s in self.series.values() for d, v in s if v is not None]
 		if not pts:
 			p.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, 'No values')
@@ -962,17 +1061,8 @@ class ChartWidget(QWidget):
 			p.drawLine(QPointF(plot.left(), y), QPointF(plot.right(), y))
 			p.setPen(QColor('black'))
 			p.drawText(QRectF(0, y - 8, left - 6, 16), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, f'{t:.4g}')
-		years = range(d0.year, d1.year + 1)
-		dates = [dt.date(y, m, 1) for y in years for m in (range(1, 13) if self.doy else
-		                                                     (1,) if len(years) > 3 else (1, 4, 7, 10))]
-		for d in dates:
-			if d0 <= d <= d1:
-				x = xy(d, v0).x()
-				p.setPen(grid)
-				p.drawLine(QPointF(x, plot.top()), QPointF(x, plot.bottom()))
-				p.setPen(QColor('black'))
-				p.drawText(QRectF(x - 40, plot.bottom() + 4, 80, 16), Qt.AlignmentFlag.AlignHCenter,
-				           d.strftime('%b') if self.doy else d.strftime('%Y-%m'))
+		draw_dates(p, plot, date_ticks(sorted({d for d, _ in pts}), self.doy, self.season), lambda d: xy(d, v0).x(), self.width())
+		p.setPen(QColor('black'))
 		p.drawRect(plot)
 		if self.unit:
 			p.save()
@@ -1055,13 +1145,8 @@ class ChartWidget(QWidget):
 
 		p.setPen(black)
 		p.drawText(QRectF(0, 4, self.width(), 22), Qt.AlignmentFlag.AlignHCenter, self.title)
-		for d, label in zip(MONTH_STARTS, ('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov',
-		                                   'Dec')):
-			x = x_of(d)
-			p.setPen(grid)
-			p.drawLine(QPointF(x, plot.top()), QPointF(x, plot.bottom()))
-			p.setPen(black)
-			p.drawText(QRectF(x - 40, plot.bottom() + 4, 80, 16), Qt.AlignmentFlag.AlignHCenter, label)
+		draw_dates(p, plot, list(zip(MONTH_STARTS, ('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct',
+		                                            'Nov', 'Dec'))), x_of, self.width())
 		for axis, rng in enumerate(ranges):
 			if rng is None:  # a variable without values: no axis
 				continue
@@ -1129,6 +1214,107 @@ class ChartWidget(QWidget):
 		p.restore()
 
 
+class AnomaliesWidget(QWidget):
+	"""The chart of the standardized anomalies ROWS ([{region, date, z}], services.anomalies) drawn with QPainter, when QGIS
+	has no matplotlib, as charts.anomalies_png: the z of each step as a bar from 0 of COLOURS ('rrggbb': those below 0
+	and those above), a panel per region (at most PANELS) on the same dates, with dashed lines at ± THRESHOLD; hollow,
+	the bars of the steps with data on less than half of the region. SOURCE: the line «Data: ...» under it. SEASON: as date_ticks."""
+
+	PANELS = 4
+
+	def __init__(self, rows, threshold, title='', source='', colours=('8c510a', '01665e'), parent=None, season=None):
+		super().__init__(parent)
+		self.season = season
+		from monitoreo import timeseries
+		self.title, self.source, self.threshold = title, source or '', abs(threshold)
+		self.colours = [QColor(f'#{c}') for c in colours]
+		names = list(dict.fromkeys(r['region'] for r in rows))
+		self.left_out = max(0, len(names) - self.PANELS)
+		self.panels = {name: [(dt.date.fromisoformat(r['date']), r['z'], timeseries.hollow(r)) for r in rows
+		                      if r['region'] == name and r['z'] is not None] for name in names[:self.PANELS]}
+		self.setMinimumHeight(max(220, 80 + 90 * len(self.panels)))
+
+	def paintEvent(self, event):
+		from monitoreo import charts
+		p = QPainter(self)
+		p.setRenderHint(QPainter.RenderHint.Antialiasing)
+		p.fillRect(self.rect(), QColor('white'))
+		draw_source(p, self.source, self.width(), self.height())
+		p.setPen(QColor('black'))
+		dates = sorted({d for bars in self.panels.values() for d, _, _ in bars})
+		if not dates:
+			p.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, 'No values')
+			return
+		title = p.fontMetrics().elidedText(self.title, Qt.TextElideMode.ElideRight, self.width() - 12)
+		p.drawText(QRectF(0, 4, self.width(), 18), Qt.AlignmentFlag.AlignHCenter, title)
+		notes = [f'□ {charts.HOLLOW_LABEL}'] if any(low for bars in self.panels.values() for _, _, low in bars) else []
+		if self.left_out:
+			notes.append(f'the first {self.PANELS} regions; {self.left_out} more in the table')
+		if notes:
+			p.setPen(QColor('#555555'))
+			p.drawText(QRectF(0, 22, self.width() - 24, 14), Qt.AlignmentFlag.AlignRight, ' · '.join(notes))
+		top, bottom, left, right = 40 if notes else 26, 40, 50, 20
+		each = (self.height() - top - bottom) / len(self.panels)
+		ticks = date_ticks(dates, season=self.season)
+		for i, (name, bars) in enumerate(self.panels.items()):
+			plot = QRectF(left, top + i * each + 18, self.width() - left - right, each - 24)
+			width = charts.bar_width([d for d, _, _ in bars]) if bars else 1
+			widest = max(charts.bar_width([d for d, _, _ in b]) for b in self.panels.values() if b)
+			days = (dates[-1] - dates[0]).days + widest
+			zs = [z for _, z, _ in bars]
+			v0, v1 = value_range([*zs, 0, self.threshold, -self.threshold])
+
+			def x_of(d, shift=0.0):
+				return plot.left() + plot.width() * ((d - dates[0]).days + widest / 2 + shift) / days
+
+			def y_of(v):
+				return plot.bottom() - plot.height() * (v - v0) / (v1 - v0)
+
+			p.setPen(QColor('black'))
+			name = p.fontMetrics().elidedText(str(name), Qt.TextElideMode.ElideMiddle, int(plot.width()))
+			p.drawText(QRectF(plot.left(), plot.top() - 17, plot.width(), 16), Qt.AlignmentFlag.AlignLeft, name)
+			for t in nice_ticks(v0, v1, max(2, min(5, int(plot.height() / 22)))):
+				p.setPen(QColor('#dddddd'))
+				p.drawLine(QPointF(plot.left(), y_of(t)), QPointF(plot.right(), y_of(t)))
+				p.setPen(QColor('black'))
+				p.drawText(QRectF(0, y_of(t) - 8, left - 6, 16),
+				           Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, f'{t:.4g}')
+			draw_dates(p, plot, ticks, x_of, self.width(), i == len(self.panels) - 1)  # the dates, under the last panel
+			for d, z, low in bars:
+				colour = self.colours[0 if z < 0 else 1]
+				p.setPen(QPen(colour, 1.2) if low else Qt.PenStyle.NoPen)
+				p.setBrush(QColor('white') if low else colour)
+				p.drawRect(QRectF(QPointF(x_of(d, -width / 2), y_of(0)), QPointF(x_of(d, width / 2), y_of(z))).normalized())
+			p.setBrush(Qt.BrushStyle.NoBrush)
+			for v, colour, style in ((self.threshold, '#999999', Qt.PenStyle.DashLine),
+			                         (-self.threshold, '#999999', Qt.PenStyle.DashLine), (0, '#333333', Qt.PenStyle.SolidLine)):
+				pen = QPen(QColor(colour), 1)
+				pen.setStyle(style)
+				p.setPen(pen)
+				p.drawLine(QPointF(plot.left(), y_of(v)), QPointF(plot.right(), y_of(v)))
+			p.setPen(QColor('black'))
+			p.drawRect(plot)
+			p.save()
+			p.translate(10, plot.center().y())
+			p.rotate(-90)
+			p.drawText(QRectF(-20, -8, 40, 16), Qt.AlignmentFlag.AlignCenter, 'z')
+			p.restore()
+
+
+CHARTED = ('trends', 'comparison', 'recovery', 'images', 'areas', 'zones', 'transect')  # drawn by matplotlib only
+
+
+def without_chart(res):
+	"""Why the window of the result RES has no chart, when it is because QGIS has no matplotlib, or None."""
+	if res.get('chart') or res.get('kind') not in CHARTED or importlib.util.find_spec('matplotlib') is not None:
+		return None
+	if not res.get('rows', True):  # nothing to draw
+		return None
+	if res['kind'] == 'zones' and any(r.get('mode') is not None for r in res['rows']):  # class codes: never a chart
+		return None
+	return tr('The chart of this result needs matplotlib, which this QGIS does not have. Its values are in the table.')
+
+
 class SeriesDialog(QDialog):
 
 	def __init__(self, res, parent=None, add_map=None):
@@ -1151,7 +1337,7 @@ class SeriesDialog(QDialog):
 			self.chart = ChartWidget(res['rows'], res['title'], ylabel(res) or '', profile=profile,
 			                         other_unit=other_ylabel(res) or '', ylim=res.get('ylim'),
 			                         other_ylim=res.get('other_ylim'), source=res.get('data_source') or '',
-			                         bars=res.get('bars'))
+			                         bars=res.get('bars'), season=season_of(res))
 			chart = self.chart
 		if profile is not None:  # the table of the profile (what the chart and the CSV have), with the unit of each row
 			units = res.get('units') or {}
@@ -1162,9 +1348,10 @@ class SeriesDialog(QDialog):
 			columns = COLUMNS + ([('coverage', 'Coverage')] if any('coverage' in r for r in res['rows']) else [])
 			if any(r.get('partial') for r in res['rows']):  # 1 in the steps with only a part of their days
 				columns = columns + [('partial', 'Incomplete step')]
-			table = QTableWidget(len(res['rows']), len(columns))
+			rows, columns = named_steps(res, res['rows'], columns)
+			table = QTableWidget(len(rows), len(columns))
 			table.setHorizontalHeaderLabels([c[1] for c in columns])
-			for i, r in enumerate(res['rows']):
+			for i, r in enumerate(rows):
 				for j, (key, _) in enumerate(columns):
 					v = r.get(key)
 					table.setItem(i, j, QTableWidgetItem('' if v is None else
@@ -1201,6 +1388,4 @@ class SeriesDialog(QDialog):
 		if self.res.get('chart'):
 			self.save(self.res['chart'], 'PNG (*.png)')
 			return
-		path, _ = QFileDialog.getSaveFileName(self, tr('Save'), 'series.png', 'PNG (*.png)')
-		if path:
-			self.chart.grab().save(path, 'PNG')
+		save_drawn(self, self.chart, 'series.png')

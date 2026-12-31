@@ -9,7 +9,7 @@
 # without the window of the assistant (pywebview) and with the package from this checkout (PYTHONPATH=src), not from
 # GitHub. Its cache is renewed every week, so that the tests also meet the new versions of the packages that users
 # get. The pages of the wiki are in wiki/ (published by the workflow Wiki after the merge), so the tests and the
-# checks of the wiki run here too.
+# checks of the wiki run here too. The job "R tests" runs the tests of the R package, in an environment with R.
 name: Tests
 
 on:
@@ -62,3 +62,41 @@ jobs:
       - name: Checker of the skill monitoreo-change
         if: github.event_name == 'pull_request'
         run: python .claude/skills/monitoreo-change/scripts/check_change.py --no-fetch
+
+  # The tests of the R package (r/monitoreo/tests), with the Python package of this checkout (PYTHONPATH=src) and nothing
+  # computed in Earth Engine (its tests need EE_PROJECT, not set here).
+  r:
+    name: R tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash -el {0}
+    env:
+      PYTHONPATH: ${{ github.workspace }}/src
+      RETICULATE_USE_MANAGED_VENV: "no"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Week of the cache of the environment
+        id: week
+        run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+
+      - uses: mamba-org/setup-micromamba@v2
+        with:
+          environment-name: monitoreo-r
+          create-args: >-
+            python=3.12 earthengine-api numpy pyyaml gdal matplotlib-base r-base r-reticulate r-jsonlite r-testthat
+            r-pkgload r-ggplot2 r-leaflet
+          cache-environment: true
+          cache-environment-key: environment-r-${{ steps.week.outputs.week }}
+
+      - name: The R package finds the Python package (without it, its tests would be skipped)
+        run: |
+          echo "RETICULATE_PYTHON=$CONDA_PREFIX/bin/python" >> "$GITHUB_ENV"
+          RETICULATE_PYTHON="$CONDA_PREFIX/bin/python" Rscript -e 'reticulate::import("monitoreo.services")'
+
+      - name: R tests
+        run: >-
+          Rscript -e 'pkgload::load_all("r/monitoreo");
+          testthat::test_dir("r/monitoreo/tests/testthat", stop_on_failure = TRUE)'

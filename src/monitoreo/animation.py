@@ -65,12 +65,14 @@ def check(step, n_frames=None, dimensions=None, fps=None, path=None):
 		raise ValueError(f'{path}: an animation is a GIF (.gif) or a video (.mp4)')
 
 
-def label(step, first, after):
-	"""The date of a frame of STEP from FIRST to the day before AFTER ('YYYY-MM-DD'): 2021 (the year, or the years of a
-	season that crosses the new year: 2021-2022), May 2021, or the days."""
+def label(step, first, after, season=None):
+	"""The date of a frame of STEP from FIRST to the day before AFTER ('YYYY-MM-DD'): 2021 (the year, or
+	2021-22 in a SEASON that crosses the new year: composite.step_name), May 2021, or the days."""
 	a = dt.date.fromisoformat(first)
 	last = dt.date.fromisoformat(after) - dt.timedelta(days=1)
 	if step == 'annual':
+		if composite.crosses_year(season):
+			return composite.step_name(a, step, season)
 		return str(a.year) if a.year == last.year else f'{a.year}-{last.year}'
 	if step == 'monthly':
 		return f'{MONTHS[a.month - 1]} {a.year}'

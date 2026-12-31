@@ -125,6 +125,36 @@ mo_manual <- function(x, lang = c("en", "es")) {
   invisible(urls)
 }
 
+# The season (c("10-01", "06-30")) whose name, "2022-23", the annual steps of the answer RES of Python have in the charts, as
+# in the other tools (composite.step_name of Python), because it crosses the new year; NULL for the others, on their date.
+named_season <- function(res) {
+  s <- as.character(unlist(res$season))
+  if (identical(as.character(res$step), "annual") && length(s) == 2 && s[2] < s[1]) s else NULL
+}
+
+# The names of the seasons that start on the dates D: "2022-23" (one cut by the period has that of the whole one).
+season_names <- function(d, season) {
+  year <- as.integer(format(d, "%Y")) - as.integer(format(d, "%m-%d") < season[1])
+  sprintf("%d-%02d", year, (year + 1L) %% 100L)
+}
+
+# The dates D with a label on the axis: one in every few, 12 at most.
+season_breaks <- function(d) {
+  d <- sort(unique(d))
+  d[(seq_along(d) - 1) %% ceiling(length(d) / 12) == 0]
+}
+
+# The axis of the dates D of a chart named by their SEASON: a scale of ggplot2, or the axis of a plot of base graphics made
+# with xaxt = season_xaxt(season); nothing without a season.
+season_scale <- function(d, season) {
+  if (is.null(season) || length(d) == 0) return(NULL)
+  ggplot2::scale_x_date(breaks = season_breaks(d), labels = function(x) season_names(x, season))
+}
+season_xaxt <- function(season) if (is.null(season)) "s" else "n"
+season_axis <- function(d, season) {
+  if (!is.null(season) && length(d)) axis(1, at = as.numeric(season_breaks(d)), labels = season_names(season_breaks(d), season))
+}
+
 # The references and credits of the answer RES of Python as attributes of the data.frame DF (see mo_references()),
 # and the README of its files (readme), and the JSON of its parameters (parameters).
 cited <- function(df, res) {
@@ -139,6 +169,7 @@ cited <- function(df, res) {
   attr(df, "warnings") <- if (length(res$warnings)) as.character(unlist(res$warnings)) else NULL
   # the steps that see only part of the region (or none of it), left out or only warned of
   attr(df, "partial_steps") <- if (length(res$partial_steps)) rows_df(res$partial_steps) else NULL
+  attr(df, "season") <- named_season(res)  # the season that names its steps in mo_plot(), if there is one
   data_warnings(res)
   class(df) <- unique(c("mo_result", class(df)))  # its attributes kept when it is subset (`[.mo_result`)
   df
@@ -1983,15 +2014,17 @@ mo_plot <- function(ts) {
     return(invisible(ts))
   }
   if (isTRUE(attr(ts, "bars"))) return(plot_bars(ts, title, unit, gg, src))
+  season <- attr(ts, "season")  # the axis with "2022-23"
   if (gg) {
-    return(ggplot2::ggplot(ts, ggplot2::aes(x = date, y = value, colour = region)) +
+    return(ggplot2::ggplot(ts, ggplot2::aes(x = date, y = value, colour = region)) + season_scale(ts$date, season) +
       ggplot2::geom_line() + ggplot2::geom_point(size = 1) +
       ggplot2::geom_point(data = ts[low, ], shape = 21, fill = "white", size = 1.8) +
       ggplot2::geom_point(data = ts[cut, ], shape = 23, fill = "white", size = 2.2) +
       ggplot2::labs(title = title, x = NULL, y = unit, colour = NULL, caption = wrapped(c(note, src))) +
       ggplot2::theme_minimal())
   }
-  plot(ts$date, ts$value, type = "n", main = title, xlab = "", ylab = unit)
+  plot(ts$date, ts$value, type = "n", main = title, xlab = "", ylab = unit, xaxt = season_xaxt(season))
+  season_axis(ts$date, season)
   for (i in seq_along(regions)) {
     s <- ts[ts$region == regions[i], ]
     lines(s$date, s$value, col = i, type = "o", pch = 20)
@@ -2030,19 +2063,23 @@ plot_bars <- function(ts, title, unit, gg, src) {
   regions <- unique(ts$region)
   days <- sort(unique(as.numeric(ts$date)))
   width <- 0.8 * (if (length(days) > 1) min(diff(days)) else 1)
+  season <- attr(ts, "season")
   cut <- is_partial(ts)  # the steps with only a part of their days: hollow bars
   note <- if (any(cut)) partial_label
   if (gg) {
     ts$whole <- !cut
     p <- ggplot2::ggplot(ts, ggplot2::aes(x = date, y = value, fill = region, colour = region, alpha = whole)) +
       ggplot2::geom_col(width = width, position = ggplot2::position_dodge(width = width, preserve = "single")) +
+      season_scale(ts$date, season) +
       ggplot2::scale_alpha_manual(values = c("TRUE" = 1, "FALSE" = 0), guide = "none") +
       ggplot2::labs(title = title, x = NULL, y = unit, fill = NULL, colour = NULL, caption = wrapped(c(note, src))) +
       ggplot2::theme_minimal()
     return(if (length(regions) > 1) p else p + ggplot2::theme(legend.position = "none"))
   }
   step <- width / length(regions)
-  plot(ts$date, ts$value, type = "n", main = title, xlab = "", ylab = unit, ylim = c(0, max(ts$value, 0)))
+  plot(ts$date, ts$value, type = "n", main = title, xlab = "", ylab = unit, ylim = c(0, max(ts$value, 0)),
+       xaxt = season_xaxt(season))
+  season_axis(ts$date, season)
   for (i in seq_along(regions)) {
     s <- ts[ts$region == regions[i], ]
     x <- as.numeric(s$date) + step * (i - (length(regions) + 1) / 2)
@@ -2117,8 +2154,9 @@ plot_recovery <- function(ts, title, gg, src) {
   }, ""))
   marks <- marks[!is.na(marks$date), ]
   unit <- attr(ts, "unit")
+  season <- attr(ts, "season")
   if (gg) {
-    p <- ggplot2::ggplot(s, ggplot2::aes(x = date, y = value, colour = region))
+    p <- ggplot2::ggplot(s, ggplot2::aes(x = date, y = value, colour = region)) + season_scale(s$date, season)
     if (is.finite(lo) && is.finite(hi)) {
       p <- p + ggplot2::annotate("rect", xmin = min(s$date), xmax = max(s$date), ymin = lo, ymax = hi,
                                  fill = "#999999", alpha = 0.25)
@@ -2134,7 +2172,9 @@ plot_recovery <- function(ts, title, gg, src) {
              ggplot2::theme_minimal())
   }
   regions <- unique(s$region)
-  plot(s$date, s$value, type = "n", main = title, xlab = "", ylab = if (is.null(unit)) "" else unit)
+  plot(s$date, s$value, type = "n", main = title, xlab = "", ylab = if (is.null(unit)) "" else unit,
+       xaxt = season_xaxt(season))
+  season_axis(s$date, season)
   if (is.finite(lo) && is.finite(hi)) rect(par("usr")[1], lo, par("usr")[2], hi, col = "#99999940", border = NA)
   for (i in seq_along(regions)) {
     r <- s[s$region == regions[i], ]
@@ -2160,12 +2200,13 @@ plot_anomalies <- function(ts, title, gg, src) {
   th <- attr(ts, "threshold")
   th <- if (length(th) == 1 && is.finite(th)) as.numeric(th) else 1.5
   width <- bar_days(d$date)
+  season <- attr(ts, "season")
   regions <- unique(d$region)
   if (gg) {
     d$ink <- cols[ifelse(d$z < 0, 1, 2)]
     d$paint <- ifelse(d$low, "white", d$ink)
     p <- ggplot2::ggplot(d, ggplot2::aes(x = date, y = z, fill = paint, colour = ink)) +
-      ggplot2::geom_col(width = width, linewidth = 0.3) +
+      ggplot2::geom_col(width = width, linewidth = 0.3) + season_scale(d$date, season) +
       ggplot2::scale_fill_identity() + ggplot2::scale_colour_identity() +
       ggplot2::geom_hline(yintercept = c(-th, th), colour = "#999999", linetype = "dashed") +
       ggplot2::geom_hline(yintercept = 0, colour = "#333333") +
@@ -2178,7 +2219,8 @@ plot_anomalies <- function(ts, title, gg, src) {
   for (g in regions) {
     r <- d[d$region == g, ]
     plot(r$date, r$z, type = "n", main = if (length(regions) > 1) g else title, xlab = "", ylab = "z",
-         xlim = range(r$date) + c(-width, width), ylim = range(c(r$z, th, -th)))
+         xlim = range(r$date) + c(-width, width), ylim = range(c(r$z, th, -th)), xaxt = season_xaxt(season))
+    season_axis(r$date, season)
     rect(as.numeric(r$date) - width / 2, 0, as.numeric(r$date) + width / 2, r$z,
          col = ifelse(r$low, "white", cols[ifelse(r$z < 0, 1, 2)]), border = ifelse(r$low, cols[ifelse(r$z < 0, 1, 2)], NA))
     abline(h = c(-th, th), col = "#999999", lty = 2)
@@ -2199,9 +2241,10 @@ plot_image_count <- function(ts, title, gg, src) {
   width <- bar_days(d$date)
   regions <- unique(d$region)
   label <- "valid observations per pixel with data"
+  season <- attr(ts, "season")
   if (gg) {
     p <- ggplot2::ggplot(d, ggplot2::aes(x = date)) +
-      ggplot2::geom_col(ggplot2::aes(y = observations), width = width, fill = "#6baed6") +
+      ggplot2::geom_col(ggplot2::aes(y = observations), width = width, fill = "#6baed6") + season_scale(d$date, season) +
       ggplot2::geom_line(ggplot2::aes(y = coverage * k), colour = "#d62728", na.rm = TRUE) +
       ggplot2::geom_point(ggplot2::aes(y = coverage * k), colour = "#d62728", size = 0.8, na.rm = TRUE) +
       ggplot2::scale_y_continuous(sec.axis = ggplot2::sec_axis(~ . / k, name = "coverage (0 to 1)")) +
@@ -2216,7 +2259,8 @@ plot_image_count <- function(ts, title, gg, src) {
     r <- d[d$region == g, ]
     xlim <- range(r$date) + c(-width, width)  # the first and last bars whole
     plot(r$date, r$observations, type = "n", xlim = xlim, ylim = c(0, k), main = if (length(regions) > 1) g else title,
-         xlab = "", ylab = label)
+         xlab = "", ylab = label, xaxt = season_xaxt(season))
+    season_axis(r$date, season)
     rect(as.numeric(r$date) - width / 2, 0, as.numeric(r$date) + width / 2, r$observations, col = "#6baed6", border = NA)
     par(new = TRUE)
     plot(r$date, r$coverage, type = "o", pch = 20, col = "#d62728", xlim = xlim, ylim = c(0, 1), axes = FALSE, xlab = "",

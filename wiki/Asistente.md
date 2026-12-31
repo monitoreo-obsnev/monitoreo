@@ -385,6 +385,12 @@ cada franja y la de la diferencia de cada año entre ellas, y la página escribe
 una franja sea significativa y otra no, no lo demuestra, y la página lo dice también bajo las tendencias de varias áreas (ver
 [Conceptos](Conceptos#tendencias-por-zonas-depende-la-tendencia-de-la-altitud)).
 
+Si pides una tendencia «desde 2000», sin un final, llega hasta la **última temporada completa**: los días de nieve de octubre
+a mayo acaban, en diciembre de 2026, con la temporada de octubre de 2025 a mayo de 2026, no con los primeros meses de la que
+está en curso. Sin temporada, al menos hasta el último año entero. Si quieres otro final, dilo: «de 2000 a 2020», «sin la última temporada». Una
+temporada que cruza el año nuevo cuenta en el año en que empieza, así que los días de nieve de 2025 y el día de deshielo
+de 2026 son del mismo invierno.
+
 Una comparación de dos periodos tiene también su línea clave, con la media de cada periodo, su diferencia y los años de
 cada uno: *"Resultado 2: 0,460 (2018-2020, 3 años) a 0,383 (2021-2025, 5 años), diferencia -0,077 (-16,7 %)"*. El
 porcentaje es respecto al primer periodo, y no aparece en unidades sin un cero verdadero (°C, días del año). La línea
@@ -656,7 +662,8 @@ cuanto ocurren.
 Los mapas que sirve Earth Engine se ven en grande arriba de los resultados, con zoom y desplazamiento: el de un mapa que
 hayas pedido (de una variable, de tendencia o de la comparación de dos periodos) y, con cada serie, estadística o
 comparación sobre una región, el de la variable en su periodo (su **mediana**, o la métrica de la serie: ver más abajo), que el asistente pide a Earth Engine al
-terminar el resultado (tarda unos segundos). Si el periodo es de más de un año, este mapa es el de su **último año** (la
+terminar el resultado (tarda unos segundos). Mientras un aviso sobre el mapa diga **Calculando el mapa en Google Earth Engine…**, le faltan
+partes; al acercar o alejar el mapa se piden otras. Si el periodo es de más de un año, este mapa es el de su **último año** (la
 mediana de varios años de imágenes tarda minutos en dibujarse), con sus colores entre los percentiles 1 y 99 de sus
 valores en la región (o el rango de la variable en el catálogo, si Earth Engine no puede calcularlos: ver [Los colores
 de los mapas](#los-colores-de-los-mapas)); el de unas estadísticas es el mapa del que se han calculado. Con una

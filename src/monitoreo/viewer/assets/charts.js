@@ -228,18 +228,38 @@ MO.chart = (() => {
 	};
 	const regionsOf = (rows) => [...new Set(rows.map((r) => r.region))];
 
+	// The names of the steps, as monitoreo.composite (step_name) gives them in every tool: '2022', '2022-10' or the day and,
+	// of the annual steps of a season that crosses the new year (from October 2022 to June 2023), '2022-23'. SEASON, that
+	// of the call of the RESULT ([first, last day], 'MM-DD'), or null if it does not cross it (crossing); the year of
+	// a date, that in which its season starts (seasonYear); the CSV keep the date
+	const monthDay = (d) => String(d).split('-').map(Number);
+	const before = (a, b) => a[0] < b[0] || (a[0] === b[0] && a[1] < b[1]);
+	function crossing(result) {
+		const s = result?.call?.args?.season;
+		return Array.isArray(s) && s.length === 2 && before(monthDay(s[1]), monthDay(s[0])) ? s : null;
+	}
+	const annualSeason = (result) => result?.step === 'annual' ? crossing(result) : null;
+	const yearName = (y, season) => season ? `${y}-${String((Number(y) + 1) % 100).padStart(2, '0')}` : String(y);
+	const seasonYear = (date, season) => Number(String(date).slice(0, 4)) -
+		(season && before(monthDay(String(date).slice(5, 10)), monthDay(season[0])) ? 1 : 0);
+	const stepName = (date, result) => annualSeason(result) ? yearName(seasonYear(date, crossing(result)), crossing(result)) :
+		String(date).slice(0, {annual: 4, monthly: 7}[result.step] || 10);
+	const SEASON = L('Season', 'Temporada');
+	// the names of the years of an axis, in the language of Vega: YEAR, the expression of the year
+	const nameExpr = (year) => `${year} + '-' + slice(toString(${year} + 1), 2)`;
+
 	// The images and the valid observations of each step of one region (image_count, services.image_count): its valid
 	// observations per pixel as bars from 0 and the fraction of the region with at least one (coverage) as a line on a
 	// right axis, from 0 to 1; a step without observations, an empty place
 	function imagesSpec(rows, result) {
-		const cut = {annual: 4, monthly: 7}[result.step] || 10;  // the label of a step: its year, month or day
-		const data = rows.map((r) => ({...r, step: String(r.date).slice(0, cut)}));
+		const data = rows.map((r) => ({...r, step: stepName(r.date, result)}));
 		const steps = [...new Set(data.map((r) => r.step))].sort();
 		const [bar, line] = palette();
 		return {data: {values: data}, height: 280, width: 'container', resolve: {scale: {y: 'independent'}},
 			encoding: {
 				x: {field: 'step', type: 'ordinal', sort: steps, scale: {domain: steps}, title: null, axis: {labelOverlap: true}},
-				tooltip: [{field: 'date', title: COLUMNS.date}, {field: 'n_images', title: COLUMNS.n_images},
+				tooltip: [annualSeason(result) ? {field: 'step', title: SEASON} : {field: 'date', title: COLUMNS.date},
+					{field: 'n_images', title: COLUMNS.n_images},
 					{field: 'observations', type: 'quantitative', title: COLUMNS.observations, format: '.3~f'},
 					...(rows.some((r) => Number.isFinite(r.observations_all)) ?
 						[{field: 'observations_all', type: 'quantitative', title: COLUMNS.observations_all, format: '.3~f'}] : []),
@@ -259,8 +279,7 @@ MO.chart = (() => {
 	// clear pixels with snow, 0 to 1 day), and an empty place where a step has no value (a day all clouds).
 	function barsSpec(rows, result) {
 		const regions = regionsOf(rows);
-		const cut = {annual: 4, monthly: 7}[result.step] || 10;  // the label of a step: its year, month or day
-		const stepOf = (r) => String(r.date).slice(0, cut);
+		const stepOf = (r) => stepName(r.date, result);
 		const data = rows.filter((r) => Number.isFinite(r.value)).map((r) => ({...r, step: stepOf(r)}));
 		const steps = [...new Set(rows.map(stepOf))].sort();  // also those without a value: an empty place
 		const color = {field: 'region', type: 'nominal', title: null, scale: {domain: regions, range: palette()},
@@ -273,7 +292,7 @@ MO.chart = (() => {
 				x: {field: 'step', type: 'ordinal', sort: steps, scale: {domain: steps}, title: null, axis: {labelOverlap: true}},
 				y: {field: 'value', type: 'quantitative', title: axisTitle(result)},
 				...thin,
-				tooltip: [{field: 'date', title: COLUMNS.date}].concat(regions.length > 1 ? [{field: 'region', title: COLUMNS.region}] : [],
+				tooltip: [annualSeason(result) ? {field: 'step', title: SEASON} : {field: 'date', title: COLUMNS.date}].concat(regions.length > 1 ? [{field: 'region', title: COLUMNS.region}] : [],
 					[{field: 'value', type: 'quantitative', title: COLUMNS.value, format: '.4~g'},
 						{field: 'n_images', type: 'quantitative', title: COLUMNS.n_images},
 						{field: 'n_pixels', type: 'quantitative', title: COLUMNS.n_pixels, format: ',d'}]),
@@ -300,13 +319,16 @@ MO.chart = (() => {
 	function seriesSpec(rows, result) {
 		if (result.bars) return barsSpec(rows, result);
 		const regions = regionsOf(rows);
-		const annual = result.step === 'annual';
-		const label = (r) => regions.length > 1 ? r : (annual ? L('Mean of each year', 'Media de cada año') :
+		const annual = result.step === 'annual', season = annualSeason(result);
+		// a season that crosses the new year, on its first day also when the period cuts it: a point per year
+		const at = (r) => season ? utc(`${seasonYear(r.date, season)}-${season[0]}`) : utc(r.date);
+		const label = (r) => regions.length > 1 ? r : (season ? L('Mean of each season', 'Media de cada temporada') :
+			annual ? L('Mean of each year', 'Media de cada año') :
 			L('Mean of each month', 'Media de cada mes'));
 		// the key of the region of each row (r0, r1...): the field of its column once pivoted, as a name with dots or
 		// quotes ('P. nat.', "Ram's Head") would be read as a path by Vega-Lite
-		const data = rows.map((r) => ({...r, t: utc(r.date), serie: label(r.region), rk: `r${regions.indexOf(r.region)}`}));
-		const md = String(rows[0]?.date || '2000-01-01').slice(4, 10);
+		const data = rows.map((r) => ({...r, t: at(r), ...(season ? {step: stepName(r.date, result)} : {}), serie: label(r.region), rk: `r${regions.indexOf(r.region)}`}));
+		const md = season ? `-${season[0]}` : String(rows[0]?.date || '2000-01-01').slice(4, 10);
 		const sen = (result.sen || []).flatMap((s) => [s.from, s.to].map((y) => ({
 			t: utc(`${y}${md}`), value: s.intercept + s.slope * (y - s.origin), region: s.region,
 			serie: `${L("Sen's line", 'Recta de Sen')} ${s.period}` + (regions.length > 1 ? ` · ${s.region}` : '') +
@@ -319,13 +341,15 @@ MO.chart = (() => {
 		const yTitle = axisTitle(result);
 		// an annual series: a tick each year (each 5 years in a long one), not two per year with the same label
 		const nYears = new Set(data.map((d) => String(d.date).slice(0, 4))).size;
-		const yearTicks = annual ? {format: '%Y', tickCount: {interval: 'year', step: nYears > 20 ? 5 : 1}} : {};
+		const starts = [...new Set(data.map((d) => d.t))].sort((a, b) => a - b);
+		const yearTicks = season ? {values: starts.filter((t, i) => i % (nYears > 20 ? 5 : 1) === 0), labelExpr: nameExpr('utcyear(datum.value)')} :
+			annual ? {format: '%Y', tickCount: {interval: 'year', step: nYears > 20 ? 5 : 1}} : {};
 		const x = (brush) => ({field: 't', type: 'temporal', title: null, scale: Object.assign({type: 'utc'},
 			brush ? {domain: {param: 'brush', encoding: 'x'}} : {}), axis: Object.assign({labelOverlap: true}, yearTicks)});
 		// a margin above and below, so that the highest and the lowest years are not drawn on the edge of the chart
 		const y = {field: 'value', type: 'quantitative', title: yTitle, scale: {zero: false, padding: 12}};
 		const long = !annual && rows.length > 60;
-		const tipTime = {field: 't', type: 'temporal', timeUnit: annual ? 'utcyear' : 'utcyearmonth',
+		const tipTime = season && regions.length === 1 ? {field: 'step', title: SEASON} : {field: 't', type: 'temporal', timeUnit: annual ? 'utcyear' : 'utcyearmonth',
 			title: annual ? L('Year', 'Año') : L('Month', 'Mes'),
 			format: annual ? '%Y' : '%B %Y'};
 		const tooltip = regions.length > 1
@@ -401,6 +425,7 @@ MO.chart = (() => {
 	// Trend of the year (one part): the numbers, without a chart.
 	function trendTiles(rows, result) {
 		const unit = slopeUnit(result);
+		const season = crossing(result), withData = season ? L('Seasons with data', 'Temporadas con datos') : L('Years with data', 'Años con datos');
 		return rows.map((r) => el('div', {},
 			rows.length > 1 && el('p', {class: 'region-name'}, r.region),
 			el('div', {class: 'stats'},
@@ -414,8 +439,9 @@ MO.chart = (() => {
 						r.significant ? L(`Significant (p < ${MO.num(result.alpha || 0.05)})`, `Significativa (p < ${MO.num(result.alpha || 0.05)})`) :
 							L('Not significant', 'No significativa')))),
 				el('div', {class: 'stat'}, el('div', {class: 'label'}, L("Kendall's τ", 'τ de Kendall')), el('div', {class: 'value'}, MO.num(r.tau, 2))),
-				el('div', {class: 'stat'}, el('div', {class: 'label'}, L('Years with data', 'Años con datos')), el('div', {class: 'value'}, MO.num(r.n)),
-					el('div', {class: 'sub'}, `${r.first_year}-${r.last_year}`)))));
+				el('div', {class: 'stat'}, el('div', {class: 'label'}, withData), el('div', {class: 'value'}, MO.num(r.n)),
+					el('div', {class: 'sub'}, season ? `${yearName(r.first_year, season)}${L(' to ', ' a ')}${yearName(r.last_year, season)}` :
+						`${r.first_year}-${r.last_year}`)))));
 	}
 
 	// the standardized anomalies (z) of each step (services.anomalies): a bar each, coloured by its sign, and the
@@ -424,14 +450,14 @@ MO.chart = (() => {
 	// aerosols), or the same for the others
 	function anomaliesSpec(rows, result) {
 		const t = Number.isFinite(result.threshold) ? result.threshold : 1.5;
-		const annual = result.step === 'annual';
+		const annual = result.step === 'annual', season = annualSeason(result);
 		const data = rows.filter((r) => Number.isFinite(r.z)).map((r) => ({...r, t: utc(r.date),
 			low: hollow(r), sign: r.z < 0 ? L('Below the usual', 'Por debajo de lo habitual') : L('Above the usual', 'Por encima de lo habitual')}));
 		// an annual step: a band per year, those without a value empty, and bars of 80 % of it, as the PNG
-		const years = data.map((r) => Number(yearOf(r)));
+		const years = data.map((r) => seasonYear(r.date, season));
 		const all = annual && years.length ? Array.from({length: Math.max(...years) - Math.min(...years) + 1},
-			(_, i) => String(Math.min(...years) + i)) : [];
-		if (annual) for (const r of data) r.year = yearOf(r);
+			(_, i) => yearName(Math.min(...years) + i, season)) : [];
+		if (annual) for (const r of data) r.year = yearName(seasonYear(r.date, season), season);
 		const x = annual ? {field: 'year', type: 'ordinal', title: null, axis: {labelOverlap: true, labelAngle: 0},
 			scale: {domain: all, paddingInner: 0.2, paddingOuter: 0.1}} :
 			{field: 't', type: 'temporal', title: null, scale: {type: 'utc'}, axis: {labelOverlap: true}};
@@ -441,7 +467,7 @@ MO.chart = (() => {
 		const color = {field: 'sign', type: 'nominal', scale: {domain, range: colours}, legend: {title: null, orient: 'top'}};
 		const low = data.some((r) => r.low);  // the outline of every bar, and no fill in the hollow ones
 		const monthly = result.step === 'monthly';
-		const tooltip = [{field: 't', type: 'temporal', timeUnit: annual ? 'utcyear' : monthly ? 'utcyearmonth' : 'utcyearmonthdate',
+		const tooltip = [season ? {field: 'year', title: SEASON} : {field: 't', type: 'temporal', timeUnit: annual ? 'utcyear' : monthly ? 'utcyearmonth' : 'utcyearmonthdate',
 			title: annual ? L('Year', 'Año') : monthly ? L('Month', 'Mes') : L('Date', 'Fecha'),
 			format: annual ? '%Y' : monthly ? '%B %Y' : '%Y-%m-%d'},
 			{field: 'z', type: 'quantitative', title: COLUMNS.z, format: '+.2f'},
@@ -464,9 +490,9 @@ MO.chart = (() => {
 	// without its call), the mean of each period and its standard deviation between the years. Their difference, in its
 	// title.
 	function comparisonYearsSpec(r, result, a, b) {
-		const names = {reference: a, other: b};
+		const names = {reference: a, other: b}, season = crossing(result);
 		const years = (result.yearly || []).filter((y) => y.region === r.region && names[y.period] && Number.isFinite(y.value))
-			.map((y) => ({...y, name: names[y.period]}));
+			.map((y) => ({...y, name: names[y.period], shown: yearName(y.year, season)}));
 		// all the years of its means, or none (an answer cut to its first rows): a line over some of them would mislead
 		const whole = ['reference', 'other'].every((p) => !Number.isFinite(r[p]) ||
 			years.filter((y) => y.period === p).length === (Number.isFinite(r[`n_${p}`]) ? r[`n_${p}`] : NaN));
@@ -504,13 +530,14 @@ MO.chart = (() => {
 		title.text = inLines(title.text);
 		const all = means.flatMap((m) => [m.from, m.to]);
 		const x = (field) => ({field, type: 'quantitative', title: null, scale: {domain: [Math.min(...all) - 0.1, Math.max(...all) + 0.1],
-			nice: false, zero: false}, axis: {format: 'd', tickMinStep: 1, labelOverlap: true}});
+			nice: false, zero: false}, axis: {format: 'd', tickMinStep: 1, labelOverlap: true,
+			...(season ? {labelExpr: nameExpr('datum.value')} : {})}});
 		const low = years.filter(hollow);
 		return {...size, layer: [
 			{data: {values: means}, mark: {type: 'rule', strokeWidth: 2.5}, encoding: {x: x('from'), x2: {field: 'to'}, y: y('mean'),
 				color, tooltip: about}},
 			{data: {values: years}, mark: {type: 'point', filled: true, size: 80, opacity: 1}, encoding: {x: x('at'), y: y('value'),
-				color, shape, tooltip: [{field: 'year', title: COLUMNS.year}, {field: 'name', title: L('Period', 'Periodo')},
+				color, shape, tooltip: [{field: 'shown', title: season ? SEASON : COLUMNS.year}, {field: 'name', title: L('Period', 'Periodo')},
 					{field: 'value', title: COLUMNS.value, format: '.4~g'}]}},
 			...(low.length ? [{data: {values: low}, mark: {type: 'point', filled: false, fill: HOLLOW_FILL(), size: 80, strokeWidth: 1.5,
 				opacity: 1}, encoding: {x: x('at'), y: y('value'), color, shape}}] : []),
@@ -897,9 +924,9 @@ MO.chart = (() => {
 
 	// The table of the ROWS of a chart of KIND; that of the recovery metrics, with its main columns (RECOVERY) and a
 	// button for the others
-	function table(rows, kind) {
+	function table(rows, kind, result = null) {
 		const all = Object.keys(rows[0] || {});
-		if (kind !== 'table' || !['DIT_years', 'RRT_years', 'recovered_pct'].every((c) => all.includes(c))) return tableOf(rows, kind);
+		if (kind !== 'table' || !['DIT_years', 'RRT_years', 'recovered_pct'].every((c) => all.includes(c))) return tableOf(rows, kind, null, result);
 		const box = el('div', {}, tableOf(rows, kind, RECOVERY));
 		const more = L('Show all the columns', 'Mostrar todas las columnas');
 		const fewer = L('Show only the main columns', 'Mostrar solo las columnas principales');
@@ -914,18 +941,22 @@ MO.chart = (() => {
 		return box;
 	}
 
-	// The table of ROWS with the columns of its KIND, or only those of ONLY
-	function tableOf(rows, kind, only = null) {
+	// The table of ROWS with the columns of its KIND, or only those of ONLY; the steps of the RESULT by their names if its
+	// season crosses the new year (stepName)
+	function tableOf(rows, kind, only = null, result = null) {
+		const season = annualSeason(result), named = crossing(result);
 		const all = Object.keys(rows[0] || {});
 		const cols = (only || TABLES[kind] || (RBR_BASE.every((c) => all.includes(c)) ? RBR_STATS : all))
 			.filter((c) => rows.length && c in rows[0] && (!OPTIONAL.includes(c) || rows.some((r) => r[c] != null && r[c] !== '')));
-		const cell = (c, v) => c === 'significant' ? (v ? L('yes', 'sí') : 'no') :
+		const cell = (c, v) => season && c === 'date' && v ? stepName(v, result) :
+			named && ['year', 'first_year', 'last_year'].includes(c) && Number.isFinite(v) ? yearName(v, named) :
+			c === 'significant' ? (v ? L('yes', 'sí') : 'no') :
 			['p_value', 'p_before', 'p_after'].includes(c) ? MO.pValue(v) :
 			MO.es && ['series', 'direction', 'direction_given'].includes(c) ? (VALUES_ES[v] || v || '–') :
 			typeof v === 'number' ? (['n', 'n_images', 'n_pixels', 'first_year', 'last_year', 'class', 'n_reference', 'n_other',
 				'doy', 'n_years'].includes(c) ? String(v) : MO.num(v)) : (v ?? '–');
 		return el('div', {class: 'table-wrap'}, el('table', {class: 'data'},
-			el('thead', {}, el('tr', {}, cols.map((c) => el('th', {scope: 'col'}, (HEADS[kind] || {})[c] || COLUMNS[c] || c)))),
+			el('thead', {}, el('tr', {}, cols.map((c) => el('th', {scope: 'col'}, season && c === 'date' ? SEASON : (HEADS[kind] || {})[c] || COLUMNS[c] || c)))),
 			el('tbody', {}, rows.map((r) => el('tr', {}, cols.map((c) => el('td', {}, cell(c, r[c]))))))));
 	}
 
@@ -1007,7 +1038,7 @@ MO.chart = (() => {
 				box.append(inner);
 				return embed(inner, burnSpec(subset, result), `${L('Chart', 'Gráfico')}: ${result.title}`);
 			}
-			return box.append(table(subset, kind));
+			return box.append(table(subset, kind, result));
 		};
 		let current = rows;
 		if (regions.length > 1 &&
@@ -1039,7 +1070,7 @@ MO.chart = (() => {
 		container.append(box, note, partialNote, ...zonesNote);
 		await draw(current);
 		views.push(() => draw(current));
-		return {rows, table: () => table(rows, kind)};
+		return {rows, table: () => table(rows, kind, result)};
 	}
 
 	// draw the charts again with the colours of the theme when it changes

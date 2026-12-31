@@ -355,7 +355,8 @@ conda environment (`conda install -c conda-forge gdal`).
 
 **"PROJ: proj_create_from_database: Open of .../share/proj failed" (or "Cannot find proj.db") when writing a GeoTIFF.**
 PROJ does not find its data. Up to package 0.3.170 it happened when the conda environment was not activated (its
-`monitoreo` called by its full path, as scheduled tasks do): update the package, or activate the environment. If it
+`monitoreo` called by its full path, as scheduled tasks do): update the package, or activate the environment. Up to
+0.3.173, also in a venv made from the Python of conda with `--system-site-packages`: update it too. If it
 goes on, the variable `PROJ_DATA` or `PROJ_LIB` of your system points to another PROJ, and MonitorEO keeps it: unset it.
 
 **"No executable file at .../envs/monitoreo/bin/monitoreo" in Claude Desktop, or "No module named 'monitoreo.cli'" in its
@@ -505,6 +506,10 @@ of the confusion.
 
 **The plugin does not appear after installing the zip.** Enable it in **Plugins > Manage and Install Plugins >
 Installed**. If it gives an error when loading, uninstall it, restart QGIS and install the zip again.
+
+**"The chart of this result needs matplotlib, which this QGIS does not have."** The QGIS of conda-forge comes without
+matplotlib. The plugin draws the time series and the anomalies itself; the other results have their table and their CSV. To
+have all the charts, close QGIS and install it in the environment of QGIS: `conda install -c conda-forge matplotlib-base`.
 
 **The layer is added but cannot be seen.** Check that the map is centered on the region (the plugin does it when adding
 it) and that the layer is switched on in the layers panel. A region of more than 4 million pixels is not computed: a

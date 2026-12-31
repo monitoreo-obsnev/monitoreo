@@ -464,8 +464,10 @@ def anomaly_maps(res):
 	"""The maps of the result of the anomalies RES (as res['maps'] of the series, for results.map_row): that of each
 	episode with one (services.anomalies, episode_maps), the strongest (the greatest intensity) first."""
 	out, episodes, given = [], res.get('episodes') or [], res.get('episode_maps') or []
+	from .results import EPISODE_COLUMNS, named_steps
+	names, _ = named_steps(res, episodes, EPISODE_COLUMNS)  # '2022-23' in an annual season that crosses the new year
 	for i in services.anomaly.strongest_first(episodes) if given else []:
-		e, m = episodes[i], given[i]
+		e, m = names[i], given[i]
 		if m.get('map'):
 			out.append({'label': f"z of the episode {e['start']} to {e['end']} ({e['region']}, peak {e['peak']:+.2f}, "
 			                     f"intensity {e['intensity']:+.1f})",
@@ -5242,6 +5244,7 @@ class MonitorEODock(QDockWidget):
 
 		def done(res):
 			from monitoreo import charts
+			from .results import season_of
 			if not any(r['z'] is not None for r in res['rows']):
 				self.message('No step has a z: the reference needs at least 3 years with a value of each part of the '
 				             'year', 'Warning')
@@ -5249,7 +5252,7 @@ class MonitorEODock(QDockWidget):
 			path = os.path.join(tmp, 'anomalies.png')
 			try:  # in the main thread (matplotlib)
 				charts.anomalies_png(res['rows'], res['threshold'], path, res['title'], source=res.get('data_source'),
-				                     colours=res['colours'])
+				                     colours=res['colours'], season=season_of(res))
 				res['chart'] = path
 			except ImportError:
 				res['chart'] = None
