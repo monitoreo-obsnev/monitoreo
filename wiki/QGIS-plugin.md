@@ -397,9 +397,13 @@ per year and initial value.
 
 In the example, the EVI rises in almost every month, but only significantly in August and September.
 
-**Test**: `Mann-Kendall`, or corrected for the autocorrelation of the yearly values, `Hamed-Rao (autocorrelation)` or
-`TFPW (pre-whitening)` (the table then adds n/n\* or r1); for the table, the map and **Compute the areas** of the
-trend. See [Concepts](Concepts#autocorrelated-yearly-values-hamed-rao-and-tfpw).
+The table also gives **p (MK-AR1)**, the p-value corrected if each year depends on the one before, and **φ (MK-AR1)**, how much it
+does (from 0 to 0.99); a warning says which trends stop being significant.
+
+**Test**: `Mann-Kendall`, or corrected for the autocorrelation of the yearly values, `MK-AR1 (dependent years)` (the one we
+recommend), `Hamed-Rao (autocorrelation)` or `TFPW (pre-whitening)`, which give more false trends with few years (the table adds
+n/n\* or r1); for the table, the map and **Compute the areas** of the
+trend. See [Concepts](Concepts#autocorrelated-yearly-values-mk-ar1-hamed-rao-and-tfpw).
 
 **Trend map**: choose the **Part of the year of the map** (a month, a 16-day block or the year), check if you want
 **only pixels with a significant trend (p < 0.05)**, or **or significant with FDR q =** (0.1 by

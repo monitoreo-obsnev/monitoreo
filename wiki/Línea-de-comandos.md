@@ -479,8 +479,9 @@ monitoreo trend NDVI --sensor Modis --region '{"wdpa_id": 389011}' --start 2005-
     --step monthly --csv tendencias.csv --png tendencias.png
 ```
 
-`--test hamed-rao` o `--test tfpw` (también en `areas --trend`) corrige el test por la autocorrelación de los valores
-anuales (columnas `n_ratio` o `r1`; ver [Conceptos](Conceptos#valores-anuales-autocorrelacionados-hamed-rao-y-tfpw)).
+La tabla da también `p_ar1`, el valor p corregido si cada año depende del anterior (MK-AR1), y `phi`, cuánto depende; un aviso dice
+qué tendencias dejan de ser significativas. `--test mk-ar1` (también en `areas --trend`) hace de esa corrección el test.
+`--test hamed-rao` y `--test tfpw` (columnas `n_ratio` o `r1`) dan más tendencias falsas con pocos años (ver [Conceptos](Conceptos#valores-anuales-autocorrelacionados-mk-ar1-hamed-rao-y-tfpw)).
 
 ¿Depende la tendencia de la altitud, o del uso del suelo? Con `--zones` (como en `monitoreo stats`), una tendencia por zona y una
 segunda tabla con la tendencia de la diferencia de cada año entre cada par, también en `fusion_differences.csv` (ver

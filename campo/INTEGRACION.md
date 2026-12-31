@@ -17,7 +17,7 @@ Una app de Android para el trabajo de campo:
 - **Análisis de un punto**, con el mismo cálculo que la app de Earth Engine:
   - ficha rápida (NDVI, EVI, NDWI y NDSI de Sentinel-2 de 60 días, LST de Landsat de 90 días, precipitación ERA5-Land
     del último año, elevación y pendiente);
-  - valor del periodo, serie temporal y tendencia anual (Mann-Kendall, Hamed-Rao o TFPW, más la pendiente de Sen,
+  - valor del periodo, serie temporal y tendencia anual (Mann-Kendall, MK-AR1, Hamed-Rao o TFPW, más la pendiente de Sen,
     con temporada opcional);
   - capa de la variable en un círculo de 3 km.
   - Opciones de calidad de MonitorEO: corrección topográfica SCS+C y nieve por NDSI.

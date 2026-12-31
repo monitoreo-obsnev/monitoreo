@@ -597,13 +597,16 @@ y la recta de Sen de cada mes:
 ![Tendencias mensuales del NDVI de MODIS de 2005 a 2024 en el Parque Nacional de Sierra Nevada](images/tendencias_ndvi.png)
 
 **Años autocorrelacionados.** Si el valor de un año depende de los de los años anteriores (una recuperación lenta,
-años secos seguidos), el test de Mann-Kendall encuentra tendencias significativas de más. `test='hamed-rao'` (Hamed y
-Rao, 1998) o `test='tfpw'` (preblanqueo sin tendencia, Yue et al., 2002) lo corrigen, en `trend_table`, `trend_map`,
-`download_trend` y `area_by_class(trend=True)`; las filas traen entonces `n_ratio` (n/n\*) o `r1`. Ver
-[Conceptos](Conceptos#valores-anuales-autocorrelacionados-hamed-rao-y-tfpw).
+años secos seguidos), el test de Mann-Kendall encuentra tendencias significativas de más. Por eso cada fila
+trae también `p_ar1`, el valor p corregido (MK-AR1), y `phi` (cuánto depende un año del anterior, de 0 a 0,99), con un aviso si
+una tendencia deja de ser significativa. `test='mk-ar1'` hace de esa corrección el test de `trend_table`, `trend_map`,
+`download_trend` y `area_by_class(trend=True)`. `test='hamed-rao'` y `test='tfpw'` (columnas `n_ratio` o `r1`) siguen ahí, pero
+con pocos años dan más tendencias falsas. Ver
+[Conceptos](Conceptos#valores-anuales-autocorrelacionados-mk-ar1-hamed-rao-y-tfpw).
 
 ```python
-t = mo.trend_table(sn, 'NDVI', 'Modis', '2005-01-01', '2024-12-31', step='monthly', test='hamed-rao')
+t = mo.trend_table(sn, 'NDVI', 'Modis', '2005-01-01', '2024-12-31', step='monthly')
+pd.DataFrame(t['rows'])[['label', 'p_value', 'p_ar1', 'phi']]
 ```
 
 **¿Depende de la altitud?** Con `zones` (como en `region_stats`), una tendencia por franja de altitud o uso del suelo y, para cada par,
