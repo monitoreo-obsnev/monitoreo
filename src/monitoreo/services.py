@@ -793,8 +793,8 @@ watch_quota()
 
 def about(lang='en'):
 	"""What MonitorEO-OBSNEV is, who funds it and how to cite it: {'name', 'description', 'acknowledgements',
-	'citation', 'doi', 'earth_engine' (the citation of Google Earth Engine, where MonitorEO computes), 'logos' (image
-	files), 'manual', 'repository'} in LANG ('en' or 'es')."""
+	'citation', 'doi', 'earth_engine' (the citation of Google Earth Engine, where MonitorEO computes), 'disclaimer',
+	'limitations' (its section of the manual), 'logos' (image files), 'manual', 'repository'} in LANG ('en' or 'es')."""
 	from . import about as about_
 	return about_.about(lang)
 
@@ -1370,7 +1370,7 @@ def _sensor_of(spec, sensor=None):
 
 def _warn_partial_sums(spec, step, metric):
 	"""Warn of the steps of STEP whose total (METRIC: a sum, or the snow cover days), or mean SCF, has data in only a part
-	of their days, and of the years cut by the period (coverage.partial_sums). The first days of the steps that the
+	of their days, and of the years or seasons cut by the period (coverage.partial_sums). The first days of the steps that the
 	warnings name, whose points the charts draw as hollow diamonds (coverage.mark_partial)."""
 	named = []
 	if step != 'daily':  # (the days with images need Earth Engine)
@@ -1380,7 +1380,7 @@ def _warn_partial_sums(spec, step, metric):
 
 def _left_out(spec, step, metric):
 	"""The first days of the steps of STEP whose total (METRIC: a sum, or the snow cover days) has data in only a part of
-	their days, and of the years without a season that are not whole, in any METRIC, with the warning that they are left out, and the other warnings of coverage.partial_sums."""
+	their days, and of the years or seasons that are not whole, in any METRIC, with the warning that they are left out, and the other warnings of coverage.partial_sums."""
 	if step == 'daily':  # (the days with images need Earth Engine)
 		return set()
 	return {a for a, _ in coverage.partial_sums(spec, timeseries.bins(spec, step), metric, left_out=True, step=step)}
@@ -2578,7 +2578,7 @@ def accuracy_sample(map_path, points=None, band=None, path=None, seed=0, min_per
 def _read_points(path, fields):
 	"""[{field: value}] of the FIELDS of the features of the vector file PATH (its first layer)."""
 	from osgeo import ogr
-	ds = ogr.Open(str(path))
+	ds = ogr.Open(os.path.expanduser(str(path)))
 	if ds is None:
 		raise ValueError(f'cannot read the vector file {path}')
 	lyr = ds.GetLayer(0)
@@ -3886,6 +3886,10 @@ def _areas_by_step(region, variable, sensor, start, end, metric, season, quality
 	       'n_steps': len(steps), 'classes': [{'class': c, 'label': label, 'colour': colours[label]} for c, label, _ in legend]}
 	if partial_steps:
 		out['partial_steps'] = partial_steps
+	empty = classes.empty_steps(rows, step, spec.get('season'), {a for a, _ in coverage.not_filled(spec, steps)},
+	                            (spec.get('quality') or {}).get('scene_clouds') is not None)
+	if empty:
+		out['empty_steps'] = empty
 	if csv:
 		meta = {'variable': _source_name(variable, source), 'sensor': sensor or '', 'step': step, 'metric': metric, 'scale_m': res,
 		        'period': '/'.join(spec['period'])}
@@ -3912,7 +3916,7 @@ def area_by_class(region, variable=None, sensor=None, start=None, end=None, metr
 	or TREND, the trend of a variable on each pixel (as trend_map: STEP, by default annual, PART and METRIC of each year, by
 	default the mean), in significant
 	decrease, no significant trend and significant increase (p-value below ALPHA of the trend test TEST: 'mk',
-	'hamed-rao' or 'tfpw', see trend_table), the pixels with data in fewer than MIN_YEARS years (see trend_map) counted
+	'mk-ar1', 'hamed-rao' or 'tfpw', see trend_table), the pixels with data in fewer than MIN_YEARS years (see trend_map) counted
 	as without data; or, for a categorical
 	layer (ECOREGION, BIOME, sensor RESOLVE) without breaks nor trend, its own classes (mode 'classes'): those with area
 	in some feature, the ecoregions with their biome (group, group_label) and the hectares of each biome
@@ -3924,14 +3928,15 @@ def area_by_class(region, variable=None, sensor=None, start=None, end=None, metr
 	'changed_ha' and 'unchanged_ha' of each region, and a Sankey diagram of the broad land covers in CHART (of the
 	first feature of the region, named in its title, when it has several); features with the same name are numbered
 	('Sierra Nevada (2)').
-	With BREAKS and a STEP ('annual', 'monthly' or '16-day'), the classes through time, e.g. the hectares of water of a
+	With BREAKS and a STEP ('annual', 'monthly' or '16-day'), the classes through time, e.g. the hectares of the open water of a
 	reservoir each September (NDWI, BREAKS [0], STEP 'annual', SEASON ['09-01', '09-30']): the METRIC of the images of each
 	step of the period (and SEASON) on each pixel, cut at the breaks. The rows have also date (the first day of the step),
 	no_data_ha (the hectares of the region without data in it) and n_images, and partial (1) in those of an incomplete step
 	and low_coverage (1) in those of a step that sees less than 0.8 of what the best step of their region sees;
 	the features with the same name are numbered. The answer has also 'step', 'season', 'summary' (the first, lowest, highest
 	and last step of each class and the changes between them: monitoreo.classes.summary) and 'partial_steps' (those of
-	low_coverage or without data, as in time_series); the summary leaves out the partial and the low_coverage ones; CHART is a line of the hectares per class. PROGRESS(done, total): the steps computed. Without a STEP, a
+	low_coverage or without data, as in time_series) and 'empty_steps' (why those without hectares have none:
+	monitoreo.classes.empty_steps); a change of the summary with small_base starts from almost no hectares: give it in ha, not in %; the summary leaves out the partial and the low_coverage ones; CHART is a line of the hectares per class. PROGRESS(done, total): the steps computed. Without a STEP, a
 	single table of the whole period.
 	With BREAKS or TREND, each row also has coverage: the fraction of the area of the feature (what where and
 	exclude_landcover keep) that has data. Below classes.MIN_COVERAGE a warning says so, since the hectares are only those
@@ -4051,6 +4056,37 @@ def _landcover_used(m, year):
 	"""Note that the values of the call come from the land cover map M of YEAR (its dataset of that year, see
 	landcover.dataset): its data_source and the line «Data: ...» of its chart (see monitoreo.coverage)."""
 	coverage.used({'image': landcover.dataset(m, year)})
+
+
+@_cited
+def class_map(region, variable=None, sensor=None, start=None, end=None, metric=None, temporal='period',
+              interannual='mean', season=None, quality=None, landcover=None, year=None, breaks=None, trend=False,
+              step=None, part=None, alpha=0.05, test='mk', scale=None, min_years=None, clip=True, thumbnail=None,
+              **source):
+	"""Map of the classes whose hectares area_by_class gives over REGION, with its arguments and its colours (of one
+	period: not by steps, nor the changes of a land cover map, which are the maps of its two years), to check that the
+	hectares are those of what they should be: the water of a reservoir and not the shadows of its hills.
+	Returns {'url' (its Earth Engine tiles, as map_layer), 'classes' ([{'value', 'label', 'color'}]: its legend, every
+	class of the breaks, of the trend or of the land cover map), 'bounds', 'mode', 'name', 'unit', 'scale' (the pixel of
+	the hectares), 'thumbnail' (its PNG preview, written to THUMBNAIL if given)}. From afar, Earth Engine draws the map
+	with bigger pixels than those of the hectares: zoom in to see each one. A categorical layer without breaks nor
+	trend (ECOREGION, BIOME) is the map of map_layer."""
+	c = _class_image(region, variable, sensor, start, end, metric, temporal, interannual, season, quality, landcover, year,
+	                 breaks, trend, step, part, alpha, test, scale, min_years, **source)
+	if c['mode'] == 'classes':
+		return map_layer(region, variable, sensor, start, end, metric or 'mode', temporal, interannual, season, quality,
+		                 clip=clip, thumbnail=thumbnail, **source)
+	codes = [code for code, _, _ in c['legend']]
+	palette = [str(c['colours'].get(label) or '9e9e9e').lstrip('#') for _, label, _ in c['legend']]
+	img = c['image'].remap(codes, list(range(len(codes)))).rename('class')  # the codes of a land cover map have gaps
+	vis = {'min': 0, 'max': max(1, len(codes) - 1), 'palette': palette if len(palette) > 1 else palette * 2}
+	regions = c['regions']
+	shown = img.clipToCollection(regions) if clip else img
+	out = {'url': maps.tile_url(shown, vis), 'classes': [
+		{'value': code, 'label': label, 'color': f'#{colour}'} for (code, label, _), colour in zip(c['legend'], palette)],
+		'bounds': _bounds(regions), 'mode': c['mode'], 'name': c['title'], 'unit': c['unit'], 'scale': c['scale'],
+		'thumbnail': None}
+	return _preview(out, img, vis, regions, c['scale'], thumbnail, clip)
 
 
 # Exports -----------------------------------------------------------------------------------------------------------
@@ -4380,11 +4416,11 @@ def _part(step, part):
 
 
 TREND_COLUMNS = ['region', 'part', 'key', 'label', 'n', 'tau', 'z', 'p_value', 'significant', 'slope', 'intercept',
-                 'first_year', 'last_year', 'n_ratio', 'r1']
+                 'first_year', 'last_year', 'n_ratio', 'r1', 'p_ar1', 'phi']
 TREND_ZONE_COLUMNS = ['region', 'feature', 'zone', 'zone_label', 'zone_from', 'zone_to'] + TREND_COLUMNS[1:]
 ZONE_DIFFERENCE_COLUMNS = ['region', 'part', 'key', 'label', 'zone', 'zone_label', 'other_zone', 'other_zone_label', 'n',
                            'tau', 'z', 'p_value', 'p_adjusted', 'significant', 'slope', 'intercept', 'first_year',
-                           'last_year', 'n_ratio', 'r1']
+                           'last_year', 'n_ratio', 'r1', 'p_ar1', 'phi', 'p_ar1_adjusted']
 COMPARISON_COLUMNS = ['region', 'key', 'label', 'reference', 'other', 'difference', 'std_reference', 'std_other',
                       'n_reference', 'n_other', 'coverage_reference', 'coverage_other']
 
@@ -4463,15 +4499,17 @@ def trend_table(region, variable=None, sensor=None, start=None, end=None, step='
 	that names them, also in partial_steps ([{region, step, label, coverage, n_images, satellites, left_out}]).
 	COMMON_PIXELS: each pixel minus its own mean of the years of the period before the mean of the region
 	(timeseries.common_reference), so that a step that sees a part of the region is compared with that part; the
-	values keep the unit and the level of the variable. TEST: 'mk' (the Mann-Kendall test), 'hamed-rao' (its variance
+	values keep the unit and the level of the variable. TEST: 'mk' (the Mann-Kendall test), 'mk-ar1' (corrected
+	for years that depend on the one before, an AR(1)), 'hamed-rao' (its variance
 	corrected for the autocorrelation of the
 	yearly values, Hamed & Rao 1998) or 'tfpw' (on the yearly values pre-whitened without their trend, Yue et al.
-	2002): see monitoreo.trends. DESEASONALIZE (step 'annual' only): the value of each year is the mean of its monthly
+	2002): see monitoreo.trends. Whatever TEST, each row has the p-value of mk-ar1 (p_ar1) and its phi, and a warning names the
+	trends significant with TEST that are not with mk-ar1. DESEASONALIZE (step 'annual' only): the value of each year is the mean of its monthly
 	values as anomalies of each month (see trends.deseasonalized_years), not that of all its images, which weighs more
 	the months with more clear images (summer, for the LST of a mountain) and turns a change of the clear days into a
 	trend. Writes the trends to CSV and the chart of the yearly values with their Sen lines to CHART if given.
 	Returns {'rows': [{region, part, key, label, n, tau, z, p_value, significant (p < ALPHA), slope, intercept,
-	first_year, last_year, n_ratio (hamed-rao), r1 (tfpw)}], 'yearly': [{region, part, year, value, n_pixels, n_images,
+	first_year, last_year, n_ratio (hamed-rao, mk-ar1), r1 (tfpw), p_ar1, phi}], 'yearly': [{region, part, year, value, n_pixels, n_images,
 	coverage}],
 	'seasonal': the seasonal Kendall test of each region over the parts of a monthly or 16-day STEP (Hirsch et al. 1982,
 	with the covariance of the parts of Hirsch & Slack 1984), 'regional': the regional Kendall test of each part over
@@ -4538,6 +4576,10 @@ def trend_table(region, variable=None, sensor=None, start=None, end=None, step='
 	rows = trends.trend_rows(yearly, step, first, alpha=alpha, test=test)
 	if zone_cuts:
 		rows = sorted((dict(r, **of_zone[r['region']]) for r in rows), key=lambda r: (r['feature'], r['zone'], r['part']))
+	_test_warning(test)
+	depend = trends.ar1_warning(rows, alpha, test)
+	if depend:
+		coverage._warn(depend, coverage.AutocorrelationWarning)
 	unit = _unit(spec, stat)
 	title = (_title(spec) + f" | trends of the {step}{' (from the months)' if deseasonalize else ''} {metric}, "
 	         f"spatial {stat}{' on common pixels' if common_pixels else ''}{trends.test_note(test)}"
@@ -4557,7 +4599,13 @@ def trend_table(region, variable=None, sensor=None, start=None, end=None, step='
 	differ = trends.homogeneity_warning(out)
 	if differ and app() not in ('qgis', 'assistant'):
 		coverage._warn(differ, coverage.CombinedKendallWarning)
-	out['_methods'] = [m for m, k in (('trends_seasonal', 'seasonal'), ('trends_regional', 'regional'),
+	depend = trends.combined_ar1_warning(out, alpha)
+	if depend and app() not in ('qgis', 'assistant'):
+		coverage._warn(depend, coverage.AutocorrelationWarning)
+	depend = trends.zones_ar1_warning(out.get('zone_differences') or [], alpha)
+	if depend:
+		coverage._warn(depend, coverage.AutocorrelationWarning)
+	out['_methods'] = ['trends_mk-ar1'] + [m for m, k in (('trends_seasonal', 'seasonal'), ('trends_regional', 'regional'),
 	                               ('trends_zones', 'zone_differences')) if out.get(k)]
 	if csv:
 		meta = {'variable': _source_name(variable, source), 'sensor': sensor or '',
@@ -4577,6 +4625,13 @@ def trend_table(region, variable=None, sensor=None, start=None, end=None, step='
 		except ImportError:  # no matplotlib
 			pass
 	return out
+
+
+def _test_warning(test):
+	"""Warns of the trend TESTs that do not mend Mann-Kendall with few years (trends.test_warning)."""
+	text = trends.test_warning(test)
+	if text:
+		coverage._warn(text, coverage.AutocorrelationWarning)
 
 
 def _trend(region, variable, sensor, start, end, step, part, metric, season, quality, res, source, clip=True,
@@ -4606,6 +4661,7 @@ def _trend(region, variable, sensor, start, end, step, part, metric, season, qua
 	short = trends.short_text(years)
 	if short:
 		coverage._warn(short, coverage.FewYearsWarning)
+	_test_warning(test)
 	native = float(variables.native_scale(spec))
 	kw = {'test': test, 'deseasonalize': deseasonalize}
 	img = trends.trend_image(spec, regions.geometry(), res or native, step, part, metric, min_years, **kw)
@@ -4645,7 +4701,7 @@ def trend_map(region, variable=None, sensor=None, start=None, end=None, step='an
 	of the p-values first, on every pixel of the data, or in a region with more than trends.FDR_PIXELS of them
 	on those under trends.FDR_POINTS random points; Wilks 2016 recommends FDR = 2 alpha); the result says it in fdr: {q, p_star, m, significant, scale and,
 	with a sample, sampled};
-	TEST: the trend test, 'mk', 'hamed-rao' or 'tfpw' (see trend_table); DESEASONALIZE (STEP 'annual'): the value of
+	TEST: the trend test, 'mk', 'mk-ar1', 'hamed-rao' or 'tfpw' (see trend_table; mk-ar1 takes 4 to 8 times as long); DESEASONALIZE (STEP 'annual'): the value of
 	each year on each pixel from its monthly anomalies, every month weighing the same (as trend_table).
 	MIN_YEARS: the pixels with a value in fewer years are left out (default: 8, or half of the years of a period of fewer
 	than 16, at least 3: trends.default_min_years; for the output n, 2), and a warning says how many, also in few_years:
@@ -4937,7 +4993,8 @@ def _whole(spec, temporal):
 	else:
 		step = 'annual' if season else None
 		if not composite.is_days(metric) and not composite.is_melt(metric):
-			coverage.partial_sums(spec, timeseries.bins(spec, 'annual'), metric, step=step)
+			if coverage.is_sum(metric) or coverage._is_scf(spec, metric):  # the other means only by years or seasons
+				coverage.partial_sums(spec, timeseries.bins(spec, 'annual'), metric, step=step)
 			return spec
 		steps = [(a.isoformat(), b.isoformat()) for a, b in composite.spans(spec['period'], season)]
 	period = coverage.whole_period(dict(spec, metric=metric), steps, step)

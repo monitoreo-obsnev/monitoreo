@@ -153,6 +153,9 @@ ol.refs li { margin: 2px 0; overflow-wrap: anywhere; }
 .legend .bar { height: 12px; width: 200px; max-width: 50vw; border: 1px solid var(--line); display: flex; }
 .legend .bar i { margin: auto; padding: 0 3px; background: #fff; color: #222; font: 9px/11px sans-serif; }
 .legend.classes { flex-wrap: wrap; gap: 4px 14px; }
+.classmap { margin: 10px 0 0; }
+.classmap img { max-height: 340px; width: auto; }
+.classmap figcaption { font-size: .85em; }
 #maplegend { flex-wrap: wrap; }  /* the index and, under it, its true colour («Both») */
 .legend .class { display: inline-flex; align-items: center; gap: 5px; }
 .legend .swatch { width: 14px; height: 14px; border: 1px solid var(--line); flex: none; }
@@ -177,6 +180,8 @@ body.dragging main { outline: 3px dashed var(--accent); outline-offset: -6px; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 footer { padding-top: 6px; padding-bottom: 12px; }
 .status { font-size: .88em; color: var(--muted); margin-bottom: 6px; }
+.disclaimer { font-size: .78em; color: var(--muted); margin: 8px 0 0; }
+.disclaimer summary { cursor: pointer; }
 form#ask { display: flex; gap: 8px; align-items: flex-end; }
 form#ask textarea { flex: 1; resize: vertical; min-height: 44px; max-height: 30vh; }
 .actions { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
@@ -305,6 +310,7 @@ dialog textarea { width: 100%; margin-top: 4px; resize: vertical; box-sizing: bo
     <button id="report" type="button">Create report (<span id="nres">0</span>)</button>
     <button id="reset" type="button">New request</button>
   </div>
+  <details id="disclaimer" class="disclaimer"><summary>The input data and the algorithms are subject to errors and under continuous revision, and the statistical tests can give false positives or negatives.</summary>The input data (satellite images, models and maps) and the algorithms of MonitorEO are subject to errors and under continuous revision, so the results may change from one version to another. The statistical tests can give false positives (a change that is not real) and false negatives (a real change that goes undetected). Check the results with field data or other independent sources before making decisions with them.</details>
 </footer>
 </section>
 
@@ -478,12 +484,17 @@ const ES = {
   ': to export to Google Drive, use your account and your project.': ': para exportar a Google Drive, usa tu cuenta y tu proyecto.',
   'The language model (': 'El modelo de lenguaje (', 'that of MonitorEO': 'el de MonitorEO',
   ', in the cloud': ', en la nube', ', on this computer': ', en este ordenador',
-  ') gets the text of the conversation and of your documents. Of the results, it only gets the figures of the anomalies, the recovery and the change maps, to answer your questions about them. It does not interpret them.':
-    ') recibe el texto de la conversación y de tus documentos. De los resultados, solo recibe las cifras de las anomalías, la recuperación y los mapas de cambios, para responder a tus preguntas sobre ellas. No las interpreta.',
+  ') gets the text of the conversation and of your documents. Of the results, it only gets the figures of the anomalies, the recovery, the change maps and the areas by class, to answer your questions about them. It does not interpret them.':
+    ') recibe el texto de la conversación y de tus documentos. De los resultados, solo recibe las cifras de las anomalías, la recuperación, los mapas de cambios y las superficies por clase, para responder a tus preguntas sobre ellas. No las interpreta.',
   'Conversation': 'Conversación', 'Results (': 'Resultados (', 'Results': 'Resultados',
   'Ask which variable or sensor suits you, or ask for a computation over a protected area or a zone. The results appear here and you can gather them in a report to print or save as PDF. To compute over your own polygons, upload your study area (GeoPackage, GeoJSON, KML or shapefile in a .zip) with the button or by dragging it here. To explain your question, upload documents: a report to replicate, a table of your plots, notes (PDF, Word, Excel, CSV, text; 10 MB in all). You can write in English or in Spanish.':
     'Pregunta qué variable o sensor te conviene, o pide un cálculo sobre un espacio protegido o una zona. Los resultados aparecen aquí y puedes reunirlos en un informe para imprimirlo o guardarlo en PDF. Para calcular sobre tus propios polígonos, sube tu zona de estudio (GeoPackage, GeoJSON, KML o shapefile en un .zip) con el botón o arrastrándola aquí. Para explicar tu pregunta, sube documentos: un informe que replicar, una tabla de tus parcelas, notas (PDF, Word, Excel, CSV, texto; 10 MB en total). Puedes escribir en español o en inglés.',
   'The assistant does not interpret the results.': 'El asistente no interpreta los resultados.',
+  // the disclaimer of every tool (monitoreo.about.DISCLAIMER; tests/test_disclaimer.py checks that it is the same)
+  'The input data and the algorithms are subject to errors and under continuous revision, and the statistical tests can give false positives or negatives.':
+    'Los datos de entrada y los algoritmos están sujetos a errores y en continua revisión, y los tests estadísticos pueden dar falsos positivos o negativos.',
+  'The input data (satellite images, models and maps) and the algorithms of MonitorEO are subject to errors and under continuous revision, so the results may change from one version to another. The statistical tests can give false positives (a change that is not real) and false negatives (a real change that goes undetected). Check the results with field data or other independent sources before making decisions with them.':
+    'Tanto los datos de entrada (imágenes de satélite, modelos y mapas) como los algoritmos de MonitorEO están sujetos a errores y en continua revisión, por lo que los resultados pueden cambiar de una versión a otra. Los tests estadísticos pueden dar falsos positivos (un cambio que no es real) y falsos negativos (un cambio real que no se detecta). Contrasta los resultados con datos de campo u otras fuentes independientes antes de tomar decisiones con ellos.',
   'Which sensor suits me to follow the vegetation of a small farm since 2015?':
     '¿Qué sensor me conviene para seguir la vegetación de una finca pequeña desde 2015?',
   'Monthly evolution of the NDVI in the Sierra Nevada National Park since 2018':
@@ -572,6 +583,7 @@ const ES = {
   'Preparing the true colour of the images in Google Earth Engine…': 'Preparando el color verdadero de las imágenes en Google Earth Engine…',
   'Preparing the map with those colours in Google Earth Engine…': 'Preparando el mapa con esos colores en Google Earth Engine…',
   'Preparing the map of the period in Google Earth Engine…': 'Preparando el mapa del periodo en Google Earth Engine…',
+  'Preparing the map of the classes in Google Earth Engine…': 'Preparando el mapa de las clases en Google Earth Engine…',
   'Preparing the map of the strongest episode in Google Earth Engine…': 'Preparando el mapa del episodio más fuerte en Google Earth Engine…',
   'Preparing the map of the trend of each pixel in Google Earth Engine…': 'Preparando el mapa de la tendencia de cada píxel en Google Earth Engine…',
   'Preparing the map of the significant pixels in Google Earth Engine…': 'Preparando el mapa de los píxeles significativos en Google Earth Engine…',
@@ -758,13 +770,16 @@ const PATTERNS = [
   [/^Standardized anomaly \((?!z\))(.+) against (.+)\)$/, (m, a, b) => `Anomalía estandarizada (${datesEs(a)} frente a ${datesEs(b)})`],
   [/^Changed area \(RdNBR ≥ (.+)\)$/, 'Superficie que cambió (RdNBR ≥ $1)'], [/^Changed \((.+)\)$/, 'Superficie que cambió ($1)'],
   [/^ · its (\d+) sea areas as one$/, ' · sus $1 áreas marinas como una'],
+  [/^ · (value|class|Sen's slope) on (this map|the map on the left): (.+?)(?: \(p-value (\S+)\))?$/, (m, what, w, value, p) =>
+    ` · ${{value: 'valor', class: 'clase'}[what] || 'pendiente de Sen'} en ${tr(w)}: ${numbersEs(value)}` +
+    (p ? ` (valor p ${numbersEs(p)})` : '')],
   [/^ · no value on (.+) \(pixel without data\)$/, (m, w) => ` · sin valor en ${tr(w)} (píxel sin datos)`],
   [/^Remove the study area «(.+)»\? Its copy in the folder MonitorEO\/capas is deleted\.$/, '¿Quitar la zona de estudio «$1»? Se borra su copia en la carpeta MonitorEO/capas.'],
   [/^Remove the document «(.+)»\? Its copy in the folder MonitorEO\/documentos is deleted, and the model is told not to use it\.$/,
    '¿Quitar el documento «$1»? Se borra su copia en la carpeta MonitorEO/documentos, y se le dice al modelo que no lo use.'],
   [/^There is a new version of MonitorEO \((.+)\); you have (.+)$/, (m, a, b) => `Hay una versión nueva de MonitorEO (${a}); tienes la ${b === 'an older one' ? 'anterior' : b}`],
   [/^The model (\S+) has to be downloaded(?:: about (.+) GB)?\. Only the first time: afterwards it works without downloading anything\. Press Download\.$/,
-   (m, n, gb) => `Hay que descargar el modelo ${n}${gb ? `: unos ${gb} GB` : ''}. Solo la primera vez: después funciona sin descargar nada. Pulsa Descargar.`],
+   (m, n, gb) => `Hay que descargar el modelo ${n}${gb ? `: unos ${numbersEs(gb)} GB` : ''}. Solo la primera vez: después funciona sin descargar nada. Pulsa Descargar.`],
   [/^(\d+) (project|projects) of (.+) registered in Earth Engine(; if yours is not in the list, choose «Another project…»)?$/,
    (m, n, p, who, more) => `${n} ${p === 'project' ? 'proyecto' : 'proyectos'} de ${who === 'your account' ? 'tu cuenta' : who} ` +
      `registrado${p === 'project' ? '' : 's'} en Earth Engine${more ? '; si el tuyo no está en la lista, elige «Otro proyecto…»' : ''}`],
@@ -785,8 +800,8 @@ Object.assign(ES, {  // the headers of the tables of the results (report.TABLES)
   'No pixel has such a change': 'Ningún píxel tiene un cambio así',
   'DIT (years)': 'DIT (años)', 'RRT (years)': 'RRT (años)', 'RET (years)': 'RET (años)', 'Recovered (%)': 'Recuperado (%)',
   'Step of the year': 'Paso del año', 'Day of the year': 'Día del año', 'Unit': 'Unidad', 'Years': 'Años',
-  "Sen's slope": 'Pendiente de Sen', "Kendall's τ": 'τ de Kendall', 'p-value': 'Valor p', 'Significant': 'Significativa',
-  "Sen's slope of the difference": 'Pendiente de Sen de la diferencia', 'Holm-corrected p-value': 'Valor p corregido de Holm',
+  "Sen's slope": 'Pendiente de Sen', "Kendall's τ": 'τ de Kendall', 'p-value': 'Valor p', 'p-value (MK-AR1)': 'Valor p (MK-AR1)', 'Significant': 'Significativa',
+  "Sen's slope of the difference": 'Pendiente de Sen de la diferencia', 'Holm-corrected p-value': 'Valor p corregido de Holm', 'Holm-corrected p-value (MK-AR1)': 'Valor p corregido de Holm (MK-AR1)',
   'Significant difference': 'Diferencia significativa', 'Other zone': 'Otra zona',
   'Reference period': 'Periodo de referencia', 'Other period': 'Otro periodo', 'Difference': 'Diferencia',
   'Std. dev. between years (reference)': 'Desv. típica entre años (referencia)',
@@ -830,11 +845,27 @@ function learnTitles(o) {  // those of O, an event or an answer of the assistant
   for (const k of ['title', 'heading', 'text', 'warnings']) learn(o[k], o[k + '_es']);
   for (const lg of [o.legend, o.under, o.rgb && o.rgb.legend]) {
     if (lg) learn(lg.metric, lg.metric_es);
+    for (const c of (lg && lg.classes) || []) learn(c.label, c.label_es);
     if (lg && lg.stretch) learn('Colours ' + lg.stretch, lg.stretch_es && 'Colores: ' + lg.stretch_es);
   }
   if (o.differences) learn(o.differences.caption, o.differences.caption_es);
   learnTitles(o.main);
+  for (const m of (o.type === 'class_maps' && o.maps) || o.class_maps || []) learnTitles(m);
   if (o.type === 'map') Object.values(o.cache || {}).forEach(learnTitles);  // the maps that come with a trend
+}
+// a number of fmt (or of report._num) as written in Spanish, as report.number_es: 9160, 12 345, 0,1234
+function numberEs(text) {
+  const [whole, decimals] = text.replace(/,/g, '').split('.'), digits = whole.replace(/^[-−+]/, '');
+  const grouped = digits.length > 4 && /^\d+$/.test(digits) ? digits.replace(/\B(?=(\d{3})+$)/g, '\u202f') : digits;
+  return whole.slice(0, whole.length - digits.length) + grouped + (decimals === undefined ? '' : ',' + decimals);
+}
+// (fmt puts commas in every number from 1,000 on: 20240901 is a name or a code)
+const NUMBER = '[-−+]?(?:\\d{1,3}(?:,\\d{3})+|\\d+(?=\\.\\d)|\\d{1,3})(?:\\.\\d+)?(?:e[-+]?\\d+)?';
+const ONLY_NUMBER = new RegExp(`^(${NUMBER})( .+)?$`), MEASURED = new RegExp(`(?<![\\w.,])${NUMBER}(?= (?:km²|GB|MB|filas)(?![\\p{L}\\d]))`, 'gu');
+function numbersEs(text) {  // the number that begins TEXT (that of a legend, with its unit), or those of its km², GB, MB and rows
+  const m = text.match(ONLY_NUMBER);
+  if (!m) return text.replace(MEASURED, numberEs);
+  return numberEs(m[1]) + UNIT_WORDS.reduce((u, [en, es]) => u.replace(new RegExp(`\\b${en}\\b`, 'g'), es), m[2] || '');
 }
 const UNIT_WORDS = [['per year', 'por año'], ['day of year', 'día del año'], ['days', 'días'], ['day', 'día'],
                     ['months', 'meses'], ['month', 'mes'], ['years', 'años'], ['year', 'año']];  // publish.UNIT_WORDS_ES
@@ -850,9 +881,9 @@ function tr(text) {  // TEXT in the language of the page (the same if it has no 
   if (uiLang !== 'es' || typeof text !== 'string') return text;
   const lead = text.match(/^\s*/)[0], tail = text.match(/\s*$/)[0], key = text.replace(/\s+/g, ' ').trim();
   if (!key) return text;
-  let out = ES[key];
+  let out = ES[key], done = out !== undefined;  // done: its numbers are written already
   const numbered = key.match(/^(\d+\. |⚠ )?(.+)$/), titled = TITLES.get(key) || TITLES.get(numbered[2]);
-  if (out === undefined && titled) out = (TITLES.has(key) ? '' : numbered[1] || '') + titled;
+  if (out === undefined && titled) done = true, out = (TITLES.has(key) ? '' : numbered[1] || '') + titled;
   const header = out === undefined && key.match(HEADER);  // the header of a column with the unit of the variable
   if (header && !/\d{4}/.test(header[2])) {
     out = `${ES[header[1]]} (${UNIT_WORDS.reduce((u, [en, es]) => u.replace(new RegExp(`\\b${en}\\b`, 'g'), es), header[2])})`;
@@ -867,10 +898,10 @@ function tr(text) {  // TEXT in the language of the page (the same if it has no 
     const whole = text.replace(/\s+/g, ' ');  // (some begin with a space: « · its 3 sea areas as one»)
     for (const [re, to] of PATTERNS) {
       const source = re.test(key) ? key : re.test(whole) ? whole : null;
-      if (source !== null) { out = source.replace(re, to); break; }
+      if (source !== null) { out = source.replace(re, to); done = typeof to === 'function'; break; }
     }
   }
-  return out === undefined ? text : lead + out.trim() + tail;
+  return lead + (out === undefined ? numbersEs(text.trim()) : done ? out.trim() : numbersEs(out.trim())) + tail;
 }
 
 const ATTRS = ['placeholder', 'title', 'aria-label', 'alt'];
@@ -915,6 +946,7 @@ function setLanguage(lang, save) {  // the language of the page: 'en' or 'es'
   $('uiLang').value = uiLang;
   try { localStorage.setItem('monitoreo-ui-lang', uiLang); } catch (e) { /* without storage: the settings keep it */ }
   translateNode(document.body);
+  for (const img of document.querySelectorAll('img[data-es]')) img.src = img.dataset[uiLang];  // the charts in both
   document.title = uiLang === 'es' ? 'Asistente de IA de MonitorEO' : 'MonitorEO AI Assistant';
   if (save) api('/api/settings', {ui_lang: uiLang}).catch(e => notice(e.message, true));
 }
@@ -1052,7 +1084,7 @@ async function refresh() {
     ' The language model (', el('b', {text: state.active !== 'monitoreo' ? state.model_name : state.model_name === 'MonitorEO' ?
                                            'that of MonitorEO' : state.model_name + ' of MonitorEO'}),
     cloud ? ', in the cloud' : local ? ', on this computer' : ', at ' + host,
-    ') gets the text of the conversation and of your documents. Of the results, it only gets the figures of the anomalies, the recovery and the change maps, to answer your questions about them. It does not interpret them.');
+    ') gets the text of the conversation and of your documents. Of the results, it only gets the figures of the anomalies, the recovery, the change maps and the areas by class, to answer your questions about them. It does not interpret them.');
   const ready = accountOk && ({auto: true, monitoreo: true, glm: !!glmKey}[state.provider] ??
                               !!(state.models && state.models.includes(state.model)));
   $('summary').textContent = ready ? '· all ready' : '· to be completed';
@@ -1201,7 +1233,7 @@ function renderLayers(layers) {
       await api('/api/layer/remove', {name: l.name}).catch(e => notice(e.message, true));
       refresh();
     };
-    box.append(el('span', {class: 'chip', title: l.text}, el('b', {text: l.name}), ' · ' + l.text, remove));
+    box.append(el('span', {class: 'chip', title: l.text}, el('b', {text: l.name, translate: 'no'}), ' · ' + l.text, remove));
   }
 }
 
@@ -1226,7 +1258,7 @@ function renderDocuments(docs, used, max) {
       await api('/api/document/remove', {name: d.name}).catch(e => notice(e.message, true));
       refresh();
     };
-    box.append(el('span', {class: 'chip', title: `${d.original}: ${d.text}`}, el('b', {text: d.name}), ' · ' + d.text, remove));
+    box.append(el('span', {class: 'chip', title: `${d.original}: ${d.text}`}, el('b', {text: d.name, translate: 'no'}), ' · ' + d.text, remove));
   }
 }
 
@@ -1550,7 +1582,7 @@ function table(t) {
   const body = el('tbody');
   t.rows.forEach((r, i) => {
     const tr = el('tr', i >= SHORT_ROWS ? {class: 'extra'} : {});
-    r.forEach((v, k) => {  // the values as they are, but the words of MonitorEO (affected, decrease...), which have their Spanish
+    r.forEach((v, k) => {  // the names as they are; the numbers and the words of MonitorEO (affected, below 0...) have their Spanish
       const word = ((t.words_es || {})[t.labels[k]] || {})[v];
       if (word) TITLES.set(v, word);
       tr.append(el('td', word ? {text: v} : {text: v ?? '–', translate: 'no'}));
@@ -1605,13 +1637,23 @@ function legendItems(lg) {
           ...(lg.stretch ? [el('span', {class: 'muted how', text: 'Colours ' + lg.stretch})] : [])];  // how: p1-p99...
 }
 
+function classMaps(maps) {  // the pictures of the maps of the classes of an area by class: where its hectares are
+  return maps.map(m => el('figure', {class: 'classmap'}, el('figcaption', {text: m.title}), el('img', {src: m.image, alt: m.title}),
+                          el('div', {class: 'legend classes'}, ...legendItems(m.legend))));
+}
+
 function resultCard(e) {
   const card = el('article', {class: 'card', 'data-result': e.id},
     el('div', {class: 'head'}, el('h3', {text: `${e.id}. ${e.title}`})));
   // a file of the results (the GIF of an animation) is served with the token, as the links to download them
-  if (e.image) card.append(el('img', {src: e.image.startsWith('/files/') ? fileUrl(e.image) : e.image, alt: e.title}));
+  if (e.image) {
+    const src = e.image.startsWith('/files/') ? fileUrl(e.image) : e.image;
+    card.append(el('img', {src: uiLang === 'es' && e.image_es || src, alt: e.title,
+                           ...(e.image_es ? {'data-en': src, 'data-es': e.image_es} : {})}));
+  }
   if (e.legend) card.append(el('div', {class: e.legend.classes ? 'legend classes' : 'legend'}, ...legendItems(e.legend)));
   if (e.under) card.append(el('div', {class: 'legend'}, ...legendItems(e.under)));  // a view over the true colour
+  if (e.class_maps) card.append(...classMaps(e.class_maps));
   if (e.episodes) card.append(table(e.episodes));  // of the anomalies: before their steps
   if (e.table) card.append(table(e.table));
   if (e.differences) card.append(table(e.differences));  // of a trend by zones: whether they differ
@@ -1684,7 +1726,7 @@ function areasCard(e) {
       a.REP_AREA != null ? fmt(a.REP_AREA) + ' km²' : null].filter(Boolean).join(' · ') + ` (WDPA ${a.SITE_ID})`
       + (a.match ? matches : '');
     const text = label(a.COUNTRY, ' · matches your request');
-    TITLES.set(text, label(a.COUNTRY_ES || a.COUNTRY, ES[' · matches your request']));  // as tr finds it
+    TITLES.set(text, numbersEs(label(a.COUNTRY_ES || a.COUNTRY, ES[' · matches your request'])));  // as tr finds it
     const b = el('button', {type: 'button', class: a.match ? 'match' : '', text});
     b.onclick = () => {  // also while something is computed: then it is sent when that ends
       list.querySelectorAll('button.chosen').forEach(c => c.classList.remove('chosen'));
@@ -1728,7 +1770,7 @@ function language(text) {  // 'es', 'en' or null (nothing tells) of TEXT, as mon
   return es > en ? 'es' : en > es ? 'en' : null;
 }
 
-function fmt(v) {
+function fmt(v) {  // in English, as all the texts of the page: tr writes it in the language of the page (numbersEs)
   if (v == null) return '–';
   return Number(v).toLocaleString('en-US', {maximumSignificantDigits: 4});
 }
@@ -1822,8 +1864,10 @@ function showMap(id) {  // the map of the result ID, at its main date (and the l
   unswipe();
   $('swipesel').value = '';
   const steps = e.steps || [];
-  $('mapstep').replaceChildren(el('option', {value: '', text: e.main || 'Whole period'}),
-                               ...steps.map(s => el('option', {value: s.key, text: s.label})));
+  const options = steps.map(s => el('option', {value: s.key, text: s.label}));
+  options.splice(e.main_at || 0, 0, el('option', {value: '', text: e.main || 'Whole period'}));
+  $('mapstep').replaceChildren(...options);
+  $('mapstep').value = '';
   $('steptitle').textContent = e.steps_label || 'Date';
   $('steplabel').hidden = !steps.length;
   dateRow();
@@ -1959,6 +2003,8 @@ function mapHint() {  // on the true colour of a map, the pixel of the variable 
   const value = overlay && String(overlay.name).endsWith(RGB) ? 'the value of the variable at a pixel' : 'the value of a pixel';
   const what = !current ? 'the time series of a pixel' : current.map.series === false ? value :
                current.map.pixel ? value + ' and its time series' : 'the time series of a pixel';
+  $('query').hidden = Boolean(current && current.map.query === false);  // the map of a land cover: no variable to query
+  if ($('query').hidden) { $('maphint').textContent = ''; return; }
   $('maphint').textContent = querying ? `Click on the map to see ${what} (computed in Google Earth Engine).`
                                       : `Press «Query pixel» to see ${what}.`;
 }
@@ -2012,7 +2058,7 @@ async function refreshTiles(id, key) {  // the tiles of Earth Engine expire afte
 }
 
 async function pixelAt(latlng) {
-  if (!current) return;
+  if (!current || current.map.query === false) return;
   // the map under the click: on the left of the line of the swipe, the map compared
   const left = swiped && leaflet.latLngToContainerPoint(latlng).x < leaflet.getSize().x * Number($('swipe').value) / 100;
   const e = left ? swiped : current, box = $('pixel'), side = left ? 'the map on the left' : 'this map';
@@ -2287,6 +2333,12 @@ function show(e) {
     addMap(e);
     const card = $('results').querySelector(`article[data-result="${e.id}"]`);
     if (card && !card.querySelector('.tomap')) card.querySelector('details').before(mapButton(e.id));
+  } else if (e.type === 'class_maps') {
+    const card = $('results').querySelector(`article[data-result="${e.id}"]`);
+    if (card) {
+      card.querySelectorAll('.classmap').forEach(f => f.remove());
+      (card.querySelector(':scope > .scroll, .tomap') || card.querySelector('details')).before(...classMaps(e.maps));
+    }
   } else if (e.type === 'withdrawn') {  // a call that the model corrects: its error comes at the end if it does not
     if (running) { running.remove(); running = null; }
   } else if (e.type === 'error') {

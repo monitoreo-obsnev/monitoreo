@@ -41,7 +41,7 @@ from monitoreo import control as ring_control  # noqa: E402
 from monitoreo import variable as variables  # noqa: E402
 from monitoreo.publish import filtered, period_text  # noqa: E402
 
-from .helptexts import HELP, MANUAL, data_help, data_summary, data_use, esc, filters_help, variable_help  # noqa: E402
+from .helptexts import HELP, MANUAL, data_help, data_summary, data_use, disclaimer_html, esc, filters_help, variable_help  # noqa: E402
 from .results import KINDS_TIP, MAP_KINDS, parameters_text  # noqa: E402
 from . import sendlogs, theme  # noqa: E402
 from .i18n import lang, tr  # noqa: E402
@@ -75,7 +75,8 @@ DOY_INTERANNUAL = [('A line per year', None), ('Mean', 'mean'), ('Median', 'medi
                    ('Maximum', 'max'), ('Percentile 25', 'p25'), ('Percentile 75', 'p75'),
                    ('Standard deviation', 'std'), ('Coefficient of variation (%)', 'cv')]
 TREND_STEPS = [('Year', 'annual'), ('Months', 'monthly'), ('16 days', '16-day')]
-TREND_TESTS = [('Mann-Kendall', 'mk'), ('Hamed-Rao (autocorrelation)', 'hamed-rao'),
+TREND_TESTS = [('Mann-Kendall', 'mk'), ('MK-AR1 (dependent years)', 'mk-ar1'),
+               ('Hamed-Rao (autocorrelation)', 'hamed-rao'),
                ('TFPW (pre-whitening)', 'tfpw')]  # monitoreo.trends.TESTS
 ANIMATION_STEPS = [('Year', 'annual'), ('Month', 'monthly'), ('16 days', '16-day'), ('Day with images', 'daily')]
 AREA_KINDS = [('Land cover map', 'landcover'), ('Classes of the variable (breaks)', 'breaks'),
@@ -2441,7 +2442,7 @@ class MonitorEODock(QDockWidget):
 		box = Section('Trends (Mann-Kendall and Sen)')
 		self.trends_box = box
 		box.setToolTip(tr("Trend of each part of the year over the years of the period: Kendall's τ, Mann-Kendall Z and "
-		               "p-value (or corrected for autocorrelation: Hamed-Rao, TFPW), and Sen's slope (change per "
+		               "p-value (or corrected for autocorrelation: MK-AR1, Hamed-Rao, TFPW), and Sen's slope (change per "
 		               "year). Better with 8 years or more"))
 		f = QFormLayout(box.content)
 		self.trend_step = combo(TREND_STEPS, 'annual')
@@ -3241,6 +3242,7 @@ class MonitorEODock(QDockWidget):
 		for text in (about.DESCRIPTION[lang()], about.ACKNOWLEDGEMENTS[lang()],
 		             f"<b>{about.HOW_TO_CITE[lang()]}:</b> " + about.CITATION.replace(doi, f'<a href="{doi}">{doi}</a>'),
 		             f"{about.CITE_ALSO[lang()]}: " + about.EARTH_ENGINE.replace(gee, f'<a href="{gee}">{gee}</a>'),
+		             disclaimer_html(),
 		             f'<a href="{MANUAL}">Manual</a> · <a href="{about.REPOSITORY}">Code</a>'):
 			label = QLabel(text)
 			label.setWordWrap(True)

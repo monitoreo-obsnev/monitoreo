@@ -362,8 +362,9 @@ There are two indices with this name, and MonitorEO uses one or the other depend
 
 - **Sentinel-2 and Landsat: the open-water NDWI** ([McFeeters, 1996](https://doi.org/10.1080/01431169608948714)),
   (green − NIR) / (green + NIR), with B3 and B8 in Sentinel-2. Water gives positive values and vegetation and soil,
-  negative ones: it serves to outline water bodies (ponds, reservoirs, flooded areas). The threshold that separates
-  water changes from one site to another: 0 is only a starting point.
+  negative ones: it serves to outline **open water** (reservoirs, lakes, ponds). The threshold that separates
+  water changes from one site to another: 0 is only a starting point. **Turbid or very shallow water, and water with plants
+  in it, can stay below 0**: for flooded crops, see [the flooding of the paddies](#the-flooding-of-the-paddies).
 - **MODIS: the NDWI of the water in vegetation**
   ([Gao, 1996](https://doi.org/10.1016/S0034-4257(96)00067-3)), with the NIR (band 2) and an infrared of ~1.24 µm (band
   5): it rises with the water in the leaves. **It is not comparable** with that of Sentinel-2 and Landsat. Without
@@ -382,7 +383,7 @@ There are two indices with this name, and MonitorEO uses one or the other depend
   *f* · W + (1 − *f*) · L, with W the mean NDWI of the water and L that of the land. It changes with *f*, but also with the
   turbidity or the depth of the water (W) and with the vegetation and the soil around it (L), which are most of the
   pixels when the region is much bigger than the water. For how much water there is, use [Area by class](#area-by-class) with
-  the break 0, which gives the hectares of water (0 or more) of each period. The series, the trends, the comparisons of
+  the break 0, which gives the hectares of open water (0 or more) of each period. The series, the trends, the comparisons of
   periods, the anomalies and the recovery warn of it when the statistic of the region is the mean or the median of this
   NDWI (not of that of MODIS, which is of the vegetation). The maps are of each pixel, and do not have this problem.
   - **An example**: a rectangle of 80 km² with the reservoir of La Viñuela (Málaga), Sentinel-2, Septembers of 2022 to 2025,
@@ -427,6 +428,80 @@ There are two indices with this name, and MonitorEO uses one or the other depend
   **open water**; the NDWI of MODIS is that of [Gao (1996)](https://doi.org/10.1016/S0034-4257(96)00067-3), of the water
   in the vegetation, with another infrared (1.24 µm).
 - **Beware**: it adds up the signal of the leaves and that of the soil, and does not separate them.
+
+#### The flooding of the paddies
+
+How many hectares of rice fields are flooded? The NDWI with the break 0 does not say it: their water is a few centimetres deep
+and turbid, so the soil under it and the sediment raise the near infrared, and soon the seedlings do too. The shortwave infrared
+of the LSWI is absorbed by a thin layer of water, also a turbid one.
+
+- **The basis**: in the weeks of the flooding and the transplanting the LSWI comes close to the NDVI or goes above it, which
+  does not happen with the crop grown. [Xiao et al. (2005)](https://doi.org/10.1016/j.rse.2004.12.009) map the paddies of
+  southern China with it, and [Xiao et al. (2006)](https://doi.org/10.1016/j.rse.2005.10.004) those of South and Southeast Asia,
+  with 8-day images of MODIS; their rule is LSWI + 0.05 ≥ NDVI or EVI (as described by
+  [Teluguntla et al., 2015](https://doi.org/10.3390/rs70708858)). In the marshes and paddies of Doñana,
+  [Kordelas et al. (2018)](https://doi.org/10.3390/rs10060910) also use the shortwave infrared of Sentinel-2, and in the
+  Albufera of Valencia [Cavallo et al. (2021)](https://doi.org/10.3390/rs13173525) keep the NDWI for the open water and add
+  other indices for the shallow one.
+- **In MonitorEO**: [Area by class](#area-by-class) of the LSWI with a break, only in the weeks of the flooding (**Season**), and
+  the NDVI of the same weeks, to see that the crop is not green yet: **a green crop also has a high LSWI**. It is not the rule
+  of Xiao et al., which compares both indices in each pixel, but a simpler version of it. **Turn the water filter off**
+  (`{'water': False}`): it is on by default in the LSWI and the NDVI, and it removes the fields that the image flags as water.
+- **An example**: Isla Mayor (Seville, 11,472 ha, most of them rice fields), Sentinel-2, medians of each June, when they are
+  flooded, and of each August, when the rice is green. Hectares computed with MonitorEO on 31 December 2026:
+
+  | Year | June: NDWI of 0 or more | June: LSWI of 0.1 or more | August: NDVI of 0.5 or more |
+  |---|---|---|---|
+  | 2018 | 3,195 | 10,051 | 9,420 |
+  | 2019 | 154 | 9,720 | 8,947 |
+  | 2020 | 3,260 | 9,641 | 9,048 |
+  | 2021 | 360 | 4,820 | 4,565 |
+  | 2022 | 62 | 2,437 | 2,234 |
+  | 2023 | 19 | 83 | 49 |
+  | 2024 | 569 | 6,755 | 6,506 |
+  | 2025 | 201 | 9,758 | 9,273 |
+
+  The LSWI of June follows the green crop of August in the eight years, also in the drought of 2021 to 2023; the NDWI does not:
+  it saw 154 ha of water in 2019 and 201 in 2025, with some 9,000 ha of crop after them. In June the NDVI is below 0.3 in 95 % of the
+  municipality or more, but in 2019 (75 %). In August the LSWI is 0.1 or more in about as many hectares (9,915 in 2025): by then
+  the green crop alone gives a high LSWI, so it no longer says whether there is water under it (there may be). With the default water filter, June of 2024 lost 915 ha of
+  LSWI of 0.1 or more.
+- **The limits**: it is one place, and the comparison is between two indices of the same satellite, not with field data nor with
+  the declared crop. The break 0.1 was chosen here with 2024 and 2025: check yours with others (0 and 0.2) and with the true
+  colour. **The hectares are of flooded or saturated soil**: a wet soil and one under a few centimetres of water
+  reflect a similar shortwave infrared, and it cannot tell them apart (Cavallo et al., 2021, in the winter flooding of the
+  Albufera), so rain on bare soil and other irrigation count too. The weeks of the flooding change with the place and the
+  year: look at the monthly LSWI and NDVI first.
+
+```python
+import monitoreo.services as mo
+paddies, june, keep = {'admin3': '41902'}, ['06-01', '06-30'], {'water': False}
+f = mo.area_by_class(paddies, 'LSWI', 'Sentinel-2', '2018-01-01', '2025-12-31', season=june, breaks=[0.1],
+                     step='annual', quality=keep)
+v = mo.area_by_class(paddies, 'NDVI', 'Sentinel-2', '2018-01-01', '2025-12-31', season=june, breaks=[0.3],
+                     step='annual', quality=keep)          # is the crop still not green in those weeks?
+# of a single year, only the pixels that are not green yet
+bare = [{'variable': 'NDVI', 'sensor': 'Sentinel-2', 'metric': 'median', 'max': 0.3, 'quality': keep}]
+o = mo.area_by_class(paddies, 'LSWI', 'Sentinel-2', '2025-06-01', '2025-06-30', breaks=[0.1], quality=keep, where=bare)
+```
+
+With a step, the condition (`where`) would take the NDVI of the whole period, not that of each year: so it is for a single
+year.
+
+Cavallo, C., Papa, M. N., Gargiulo, M., et al. (2021). Continuous monitoring of the flooding dynamics in the Albufera Wetland
+(Spain) by Landsat-8 and Sentinel-2 datasets. *Remote Sensing*, 13(17), 3525. https://doi.org/10.3390/rs13173525
+
+Kordelas, G. A., Manakos, I., Aragonés, D., et al. (2018). Fast and automatic data-driven thresholding for inundation mapping
+with Sentinel-2 data. *Remote Sensing*, 10(6), 910. https://doi.org/10.3390/rs10060910
+
+Teluguntla, P. G., Ryu, D., George, B., et al. (2015). Mapping flooded rice paddies using time series of MODIS imagery in the
+Krishna River Basin, India. *Remote Sensing*, 7(7), 8858-8882. https://doi.org/10.3390/rs70708858
+
+Xiao, X., Boles, S., Liu, J., et al. (2005). Mapping paddy rice agriculture in southern China using multi-temporal MODIS
+images. *Remote Sensing of Environment*, 95(4), 480-492. https://doi.org/10.1016/j.rse.2004.12.009
+
+Xiao, X., Boles, S., Frolking, S., et al. (2006). Mapping paddy rice agriculture in South and Southeast Asia using
+multi-temporal MODIS images. *Remote Sensing of Environment*, 100(1), 95-113. https://doi.org/10.1016/j.rse.2005.10.004
 
 ### Daily NDWI and LSWI of MODIS
 
@@ -533,9 +608,8 @@ There are two indices with this name, and MonitorEO uses one or the other depend
   - The SRTM covers from 60° N to 56° S: outside, there is no shadow and no data.
   - **A season that is not over**: its SCF is the mean of the images there are, and those of autumn have less snow than
     the whole season. In the Sierra Nevada National Park, on 27 December 2026, the season 2026-27 had an SCF of 0.7 %
-    (z = -3.47), with only its first 3 months. It **is not left out** of the anomalies, the recovery, the trends nor the
-    comparisons: a warning names it. End the period in the last whole season. The same with a past season that the period
-    cuts.
+    (z = -3.47), with only its first 3 months. It **is left out** of the anomalies, the recovery, the trends and the
+    comparisons, with a warning, and so is a past season that the period cuts: see [Incomplete seasons](#incomplete-seasons).
   - Like the other Landsat variables, a series of decades mixes Landsat 5 and 7 with 8 and 9, and between May 2012 and
     March 2013 there are no images.
 
@@ -1134,6 +1208,11 @@ region, not of a plot. They have no pixel filters.
   the steps). E.g.
   the annual total of the evapotranspiration of the current year, which looks like a fall because its last months are
   missing.
+- <a id="incomplete-seasons"></a>**Incomplete seasons**: the same for the first and the last season when the period cuts them, or when the season is not
+  over: with a season from May to September, a period that ends on 31 May has only the May of that year, whose NDVI or temperature is
+  not that of the season. It is left out **in every metric**, with a warning that says which day to start or end the period on. A mean
+  keeps a season without fewer than 5 of its days, if it has 80 % of them or more, and with an image a month (ERA5-Land, TerraClimate) it needs those of all its months; a sum, the snow cover days and the [melt-out day](#smod-snow-melt-out-day)
+  have their own rule, above. A single season does not change. The months and the 16 days of a mean do not have this rule.
 - **Sums with pixel filters**: the sum of a variable with [pixel filters](#per-pixel-filters) (e.g. the NDVI of MODIS)
   adds only the images that they leave on each pixel, so a cloudy year looks like a low one. In a time series, a step whose
   pixels keep on average less than 95 % of their images has a warning, a hollow diamond in the charts and `partial` 1 in its row and in the CSV; the
@@ -2788,7 +2867,9 @@ its CSV with the README.
 
 With **breaks** and a **step** (each year, month or 16 days), the hectares of each class in **each step** instead of those of
 the whole period: a row per region, step and class, a chart over time (a panel per class, with its own axis from 0) and
-the **key figures** of each class: its first, lowest, highest and last step, with their dates and the changes between them.
+the **key figures** of each class: its first, lowest, highest and last step, with their dates and the changes between them, in %. From a base close to zero
+(less than 1 % of the area of the region) or over 1,000 %, the texts give the change in hectares: from 16.1 to 9,324.8 ha is
+«+9,308.7 ha», not «+57,818 %». The `percent` stays in the answer (empty from 0 ha, where there is none).
 Each step is the temporal metric of its own images (the median by default) cut at the breaks, only of the days of the
 **season**, if given; the temporal aggregation and the metric between years are those of a single map, so they do not go with a
 step. With the trend, the step is that of the trend; a land cover map or a categorical layer have no steps, and the tools say
@@ -2803,10 +2884,14 @@ What to look at before comparing two steps:
 - **Low coverage** (`low_coverage`: 1): the step sees less than 80 % of what the best step of the region sees. Its hectares are
   too low; it is drawn hollow and left out of the key figures.
 - **Incomplete steps** (`partial`: 1): the period cuts the year or the month, or it is not over yet; also left out.
-- A step without any data has no hectares, not 0.
+- A step without any data has no hectares, not 0. A line under the table says why: there are no images in it, or none of their
+  pixels is valid (clouds, the pixel filters or the mask); with several regions it cannot tell these two causes apart, since the
+  images are counted over all of them together. With Landsat it also says when Landsat 7 may fill it: e.g. the summer of 2012, between Landsat 5
+  and Landsat 8 (`--landsat7-fill`, or `{'landsat7': 'fill'}`).
 
-The colours of the classes are those of the map of the variable at those values: the ends of the colour ramp for the first and
-last classes, which are open, and the middle of each interval for the others (evenly spaced if two would look the same). The
+The colours of the classes are those of the map of the variable at the middle of each class; the first and the last
+one, which are open, reach the ends of the range of the variable (two that would look the same are moved a little apart). So an NDVI
+below 0.3 is orange, not the blue of the end of the ramp, which is that of the water. The
 open-water NDWI of Sentinel-2 and Landsat has colours with a meaning: blue from 0 up, the water, and a neutral tone below.
 
 #### Example: the water surface of a reservoir, year by year
@@ -3021,19 +3106,42 @@ Interpretation: a slope of +0.0019 NDVI/year with p = 0.005 in August from 2005 
 NDVI units in 19 years, unlikely by chance. A high p-value does not prove that there is no change: with few years or a
 lot of variability, the test has no power to see it.
 
-### Autocorrelated yearly values: Hamed-Rao and TFPW
+### Autocorrelated yearly values: MK-AR1, Hamed-Rao and TFPW
 
 Yearly values often depend on those of the years before: the vegetation recovers slowly after a fire, several dry
 years come in a row. That serial correlation (autocorrelation) makes the Mann-Kendall test find significant trends too
-often. The option `test` (`--test` in the command line, **Test** in the QGIS plugin and the Earth Engine app) chooses
-the test of every trend (table, map, GeoTIFF and areas by trend class):
+often.
+
+**The trend tables always give two p-values**: `p_value`, that of the test chosen (Mann-Kendall by default), and `p_ar1`, that of
+**MK-AR1**, the same test corrected for how much each year depends on the one before (`phi`, φ, from 0, not at all, to 0.99).
+Read them together:
+
+| `p_value` | `p_ar1` | How to read it |
+|---|---|---|
+| < 0.05 | < 0.05 | the trend resists the correction |
+| < 0.05 | ≥ 0.05 | **do not take it as shown**: similar years in a row can imitate it. A **warning** says which ones they are |
+| ≥ 0.05 | ≥ 0.05 | the data show no trend, which does not prove that there is none |
+| ≥ 0.05 | < 0.05 | it does not happen with Mann-Kendall; with TFPW or Hamed-Rao, the two tests disagree and the trend is doubtful |
+
+`significant` is still that of `p_value`. The option `test` (`--test` in the command line, **Test** in the QGIS plugin and the
+Earth Engine app) chooses the test of every trend (table, map, GeoTIFF and areas by trend class). In the maps the correction is
+optional: it is applied only with `test='mk-ar1'`.
 
 | `test` | Test | What changes |
 |---|---|---|
 | `'mk'` (default) | Mann-Kendall | nothing: the test above |
+| `'mk-ar1'` | MK-AR1: Mann-Kendall with the variance of Hamed and Rao (1998) for years that depend on the one before | the variance of the test is multiplied by n/n\* (column `n_ratio`), computed from φ; `z` and `p_value` change, `tau` does not. **The one we recommend** to correct |
 | `'hamed-rao'` | Mann-Kendall modified by Hamed and Rao (1998) | the variance of the test is multiplied by n/n\* (column `n_ratio`), from the autocorrelation of the ranks of the values without their trend; `z` and `p_value` change, `tau` does not |
 | `'tfpw'` | trend-free pre-whitening (Yue et al., 2002) | the test is computed on the values without their lag-1 autocorrelation (column `r1`); `tau`, `z` and `p_value` change |
 
+- **MK-AR1**: Sen's trend is removed from the values and the autocorrelation of consecutive years, r, is computed. With few
+  years r comes out too low, so it is corrected: φ = (n·r + 2) / (n − 4), between 0 and 0.99 (the bias of
+  [Marriott and Pope, 1954](https://doi.org/10.1093/biomet/41.3-4.390), and of
+  [van Giersbergen, 2005](https://doi.org/10.1016/j.econlet.2005.05.013), with a trend). If each year depends only on the one
+  before (an autoregressive process of order 1, AR(1)), the autocorrelation of the ranks at k years is (6/π)·asin(φᵏ/2)
+  ([Hamed and Rao, 1998](https://doi.org/10.1016/S0022-1694(97)00125-X)), and
+  n/n\* = 1 + 2 / (n(n−1)(n−2)) · Σ (n−k)(n−k−1)(n−k−2) · (6/π)·asin(φᵏ/2). Z is that of Mann-Kendall divided by √(n/n\*): the
+  trend never comes out more significant than with Mann-Kendall. It needs 8 years with data: with fewer, φ cannot be estimated.
 - **Hamed-Rao**: the values without their trend (value − Sen's slope × year) are ranked, and the autocorrelation r_k of
   those ranks is computed for each lag of k years; only the significant ones (|r_k| > 1.96/√n) count, for lags 1 to
   n − 3:
@@ -3045,17 +3153,44 @@ the test of every trend (table, map, GeoTIFF and areas by trend class):
   is computed on Y, which has one year less. It is always applied, whatever r1. With a high r1 it can make a trend
   more significant than Mann-Kendall does (e.g. Z from 1.8 to 4.8 with r1 = 0.72 in a pixel of 24 years of MODIS NDVI):
   part of the trend is taken as autocorrelation and given back as trend (Hamed, 2009,
-  [doi:10.1016/j.jhydrol.2009.01.040](https://doi.org/10.1016/j.jhydrol.2009.01.040)). Hamed-Rao does not do that:
-  compare both before concluding.
+  [doi:10.1016/j.jhydrol.2009.01.040](https://doi.org/10.1016/j.jhydrol.2009.01.040)). That is why it does not
+  serve to rule out false trends.
 - **Sen's slope and the intercept** are the same with every test (those of the values). `n` is always the years with
   data.
 - The autocorrelation is that of [pyMannKendall](https://doi.org/10.21105/joss.01556) (Hussain and Mahmud, 2019):
   Σ (a(t) − m)(a(t+k) − m) / Σ (a(t) − m)². The lags are calendar years: a year without data does not join the years
   before and after it. With every year, the results are those of pyMannKendall and of the R package modifiedmk, except
   that Z is computed as above (without the corrections for continuity and ties).
-- A correction needs at least 3 years with data, and with few years the autocorrelation is poorly estimated: better 10
-  years or more. On each pixel, Hamed-Rao compares every pair of years: over large areas and long periods it takes
-  longer than the other tests.
+- A correction needs at least 3 years with data (8 that of MK-AR1), and with few years the autocorrelation is poorly
+  estimated: better 10 years or more. The maps with a correction take longer: MK-AR1, 4 to 8 times as long as Mann-Kendall, and
+  Hamed-Rao, which compares every pair of years on each pixel, may not finish over large areas.
+
+**Why MK-AR1 and not the others.** Hamed-Rao and TFPW are programmed as in their papers, but with the short series of the
+satellites they find more false trends than Mann-Kendall while the years depend little on each other, and the program **warns**
+if you choose them. Share of simulated series of 26 years **without** a trend that come out significant (p < 0.05; 5 % is right):
+
+| Dependence between years (φ) | Mann-Kendall | Hamed-Rao | TFPW | MK-AR1 |
+|---|---|---|---|---|
+| 0 | 5 % | 8 % | 5 % | 4 % |
+| 0.3 | 13 % | 16 % | 14 % | 6 % |
+| 0.6 | 29 % | 26 % | 35 % | 9 % |
+
+**Limits of MK-AR1**, before you trust its p-value:
+
+- **It is our combination** of published pieces (the variance of Hamed and Rao and the correction of the bias of φ). We have not
+  found it published as such: cite it as "Mann-Kendall with the variance of Hamed and Rao (1998) for an AR(1)" and say how φ was
+  computed.
+- **It sees fewer real trends.** With 26 years, φ = 0.15 and a total change of 2 standard deviations, it finds 63 % and
+  Mann-Kendall 78 %. A high p_ar1 does not prove that there is no trend.
+- **It is not for abrupt changes** (a fire, a felling, a dam). A step towards the end of the series looks like dependence between
+  years: with one of 5 standard deviations in the last 6 of 26 years it finds 12 % and Mann-Kendall 82 %. Look at the chart and use
+  [the greatest change of each pixel](#the-greatest-change-of-each-pixel-landtrendr).
+- **With much dependence it is not enough either**: it leaves 9 % of false ones with a real φ of 0.6 and 12 % with 0.8. If each year
+  also depends on that of two years before, 17 % (autoregressive of order 2 with coefficients 0.3 and 0.3) or 28 % (0.4 and 0.4). A
+  warning says which trends have an estimated φ over 0.6, but with few years φ is badly estimated and nearly always comes out lower:
+  **no warning does not rule it out**.
+- **It does not correct** the [homogeneity test](#a-common-trend-of-several-series-seasonal-and-regional-kendall) of the series, nor
+  the spatial autocorrelation of the pixels.
 
 ### Trends by zones: does the trend depend on the elevation?
 
@@ -3128,8 +3263,11 @@ June, the corrected p of 2000 to 2400 m against 2400 m or more is 0.066 with the
 **Its limits**
 
 - Years that depend on those before give too many differences, as in any Mann-Kendall test: 15 % instead of 5 % with an
-  autocorrelation of 0.3, 38 % with 0.6. With so few years the corrected tests do not solve it: `'hamed-rao'` gave 22 and
-  37 %, and 12 % without autocorrelation, and `'tfpw'` 17 and 48 % (simulations of 26 years and three zones). If the
+  autocorrelation of 0.3, 38 % with 0.6. So
+  `zone_differences` also has `p_ar1` (MK-AR1, see [above](#autocorrelated-yearly-values-mk-ar1-hamed-rao-and-tfpw)) and
+  `p_ar1_adjusted`, corrected with Holm: with it, 7 and 10 %. A **warning** says how many differences do not resist it.
+  `'hamed-rao'` (22 and 37 %, and 12 % without autocorrelation) and `'tfpw'` (17 and 48 %) do not solve it (simulations of 26
+  years and three zones). If the
   differences come in runs of years, take the result as a hint, not as a proof.
 - With fewer than six years and three zones, not even the clearest difference would be significant; the note says so.
 - Without `deseasonalize`, the value of a year is that of the images each zone has. If the clouds or the snow leave different
@@ -3211,9 +3349,12 @@ the common trend nor its slope.
 - One significant region beside another that is not does not show by itself that they differ
   ([Gelman and Stern, 2006](https://doi.org/10.1198/000313006X152649)): that is what this test is for.
 
+**Years that depend on the one before.** `p_corrected` takes into account the correlation between the series, not that of a year
+with the next. `p_ar1` adds the second: the z of `p_corrected` divided by √(n/n\*) of MK-AR1, with the mean φ (`phi`) and the mean
+years of the series. It is an approximation of ours, and a **warning** says if the common trend stops being significant with it.
+
 Checked against pyMannKendall 1.4.3 (`seasonal_test`, and the variance of `correlated_seasonal_test`, which does not
-apply the continuity correction). Each series always uses the Mann-Kendall test, whatever `test` (Hamed-Rao or TFPW
-correct the autocorrelation of the years of one series, not that between the series). Not yet in the trend maps, the
+apply the continuity correction). Each series always uses the Mann-Kendall test, whatever `test`. Not yet in the trend maps, the
 QGIS plugin and the Earth Engine app.
 
 ### False discovery rate of the trend maps
@@ -3249,8 +3390,8 @@ give one of them.
 - **Spatial autocorrelation**: neighbouring pixels have similar values, so their tests are not independent. With that
   positive dependence the procedure stays valid, or a bit conservative, and Wilks (2016) recommends **q = 2·alpha**
   (e.g. q = 0.1 for alpha = 0.05) to keep the power of the test.
-- The test of each pixel is that of `test` (Mann-Kendall, Hamed-Rao or TFPW): with autocorrelated years, Hamed-Rao or
-  TFPW give better p-values to start with.
+- The test of each pixel is that of `test`: if the years depend on each other, `mk-ar1` gives better p-values to start with
+  (Hamed-Rao and TFPW do not: they give more false trends).
 - The FDR is that of the pixels of the region: the same pixel can be significant in a small region and not in a large
   one (or the other way round), as m and the share of pixels with a trend change.
 
@@ -3294,7 +3435,7 @@ recommends q = 2·alpha. MonitorEO shows p\* in the result.
 - **When it is not needed**: a single regional series (one test), a pixel or plot chosen beforehand, or exploring
   without claiming significance.
 - **Caution**: the FDR does not correct the temporal autocorrelation of each series; with autocorrelated residuals use
-  Hamed-Rao or TFPW too ([above](#autocorrelated-yearly-values-hamed-rao-and-tfpw); Hamed and Rao 1998,
+  MK-AR1 too ([above](#autocorrelated-yearly-values-mk-ar1-hamed-rao-and-tfpw); Hamed and Rao 1998,
   [doi:10.1016/S0022-1694(97)00125-X](https://doi.org/10.1016/S0022-1694(97)00125-X)).
 - **Interactive map**: in regions of more than 250 000 pixels p\* is estimated with 20 000 random points; if the
   significant pixels are very few (< 0.5 %) the threshold is unstable: for conclusions, use the GeoTIFF of
@@ -3379,7 +3520,7 @@ rarely prove, so it is off by default and is best read next to the map of z with
 - **New years only.** The other period must not overlap the reference (the tools refuse it): the p-value is that of
   years outside the line, not inside it.
 - **Independent years.** The test takes the years as independent and normal around the line, without a correction
-  for autocorrelation (that of [Hamed and Rao](#autocorrelated-yearly-values-hamed-rao-and-tfpw) in the trend maps): with
+  for autocorrelation (such as that of [MK-AR1](#autocorrelated-yearly-values-mk-ar1-hamed-rao-and-tfpw) in the trend maps): with
   correlated years the p-values are too small.
 - **Seasons across the new year.** Each season is counted in the year in which it starts, and a period that starts
   or ends inside a season keeps part of it: the mean years move and with them the prediction. With a season such as
@@ -3996,6 +4137,68 @@ NDVI of MODIS of 2001 to 2004 of the burned area and of the ring go together (r 
 the difference). It is not a pixel-to-pixel matching (Mahalanobis, propensity score) nor a synthetic control: the
 diagnostic says whether the ring serves; if it does not, the remedy is to change the control.
 
+## Limitations and errors
+
+Every tool of MonitorEO shows this disclaimer:
+
+> The input data (satellite images, models and maps) and the algorithms of MonitorEO are subject to errors and under
+> continuous revision, so the results may change from one version to another. The statistical tests can give false
+> positives (a change that is not real) and false negatives (a real change that goes undetected). Check the results
+> with field data or other independent sources before making decisions with them.
+
+### Errors of the input data
+
+- **Clouds, shadows, snow and aerosols.** They are discarded with the masks of each product, which make mistakes: they
+  let clouds through and remove good pixels ([Foga et al., 2017](https://doi.org/10.1016/j.rse.2017.03.026), compare
+  them in Landsat). See [Pixel filters](#pixel-filters).
+- **Sensors and satellites.** Their calibration, orbit and bands change, and they can leave gaps or jumps in a series
+  that do not come from the ecosystem.
+- **Indices and models.** An index does not directly measure what one wants to know (the NDVI is not biomass), and
+  climate, primary production or evapotranspiration are models, with errors of their own and a pixel sometimes much
+  larger than the study area.
+- **Maps of classes.** Those of land cover, and those of the severity of a fire, have misclassified pixels: counting
+  pixels can give biased areas ([Olofsson et al., 2014](https://doi.org/10.1016/j.rse.2014.02.015)). See [Accuracy of a
+  map of classes and adjusted areas](#accuracy-of-a-map-of-classes-and-adjusted-areas).
+
+### Errors of the algorithms
+
+The code and the methods of MonitorEO are under continuous revision, and the providers reprocess their data. So the
+same analysis can give another result with another version. The
+[changelog](https://github.com/monitoreo-obsnev/monitoreo#changelog) says what was fixed in each one, and the README
+of the files keeps the version they were computed with: cite it. If something looks wrong, tell us with the button
+**Suggest a change or report an error** of the tools or in the
+[issues](https://github.com/monitoreo-obsnev/monitoreo/issues).
+
+### False positives and false negatives
+
+| | There is a real change | There is no real change |
+|---|---|---|
+| **The test is significant** | right | **false positive** (type I error) |
+| **The test is not significant** | **false negative** (type II error) | right |
+
+- **False positive.** With α = 0.05 and no change at all, about 5 of every 100 tests come out significant by chance.
+  There are more if many tests are done (one per pixel, zone, month or variable) and only the significant ones are
+  highlighted ([Wilks, 2016](https://doi.org/10.1175/BAMS-D-15-00267.1)), or if each year depends on the one before.
+  In maps, the [false discovery rate](#false-discovery-rate-of-the-trend-maps) limits them, it does not remove them.
+  In the series, the p-value of MK-AR1 allows for [years that depend on each
+  other](#autocorrelated-yearly-values-mk-ar1-hamed-rao-and-tfpw), but it has limits too, and with few years Hamed-Rao
+  and TFPW can give more false positives than Mann-Kendall.
+- **False negative.** With few years, much variation between years or a small change, the test does not see real
+  changes. **Not significant does not mean that there is no change**, but that these data do not show it.
+- **The p-value is not the probability that the change is real**, nor does it measure whether it is large or matters
+  in the ecosystem ([Wasserstein and Lazar, 2016](https://doi.org/10.1080/00031305.2016.1154108)). Look also at its
+  size (Sen's slope, the difference) and its units.
+
+### What to do before using a result
+
+- Read the warnings of the result, and how many images, years and valid pixels it has.
+- Decide the variable, the period, the region and the threshold before seeing the result, and say how many analyses
+  you tried.
+- See whether it repeats with another sensor, another index or a similar period. If they share data, they are not
+  independent evidence.
+- Check it with field data, orthophotos or other independent sources, above all if a management decision depends on
+  it.
+
 ## Files that are generated
 
 - **CSV**: one row per region and step (time series), per region and part of the year (trends and comparisons), with the
@@ -4065,8 +4268,8 @@ Every result says what to cite with it, with its DOI:
   Earth Engine data catalog or in the GEE Community Catalog says, with the credit lines of the Copernicus Sentinel data,
   the Copernicus DEM and Landsat ([Earth Engine data by its ID](#earth-engine-data-by-its-id));
 - the **pixel filters** (Cloud Score+ and the SCL of Sen2Cor for Sentinel-2, CFMask for Landsat);
-- the **method**: Mann (1945), Kendall (1938) and Sen (1968) for the trends, and Hamed and Rao (1998) or Yue et al.
-  (2002) for their corrections for autocorrelation; García and Caselles (1991) and Key and
+- the **method**: Mann (1945), Kendall (1938) and Sen (1968) for the trends, and Hamed and Rao (1998), Marriott and
+  Pope (1954) and van Giersbergen (2005), or Yue et al. (2002), for their corrections for autocorrelation; García and Caselles (1991) and Key and
   Benson (2006) for the dNBR; Parks et al. (2014) and Silva-Cardoza et al. (2022) for the RBR; Miller and Thode
   (2007) and Howe et al. (2022) for the RdNBR, Veraverbeke et al. (2010) for the NBR of MODIS, and Pearson (1896)
   for the coefficient of variation;

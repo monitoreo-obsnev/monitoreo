@@ -420,7 +420,11 @@ monitoreo areas NDWI --sensor Sentinel-2 --region '{"bbox": [-4.23, 36.84, -4.14
 The last one is through time: with `--breaks` and `--step` (`annual`, `monthly` or `16-day`), the hectares of each class in
 each step, here the water of a reservoir each September, and its first, lowest, highest and last step (see
 [Concepts](Concepts#area-by-class-through-time)). Without `--step`, those of the whole period. `--step` with a land cover map or
-a categorical layer is an error.
+a categorical layer is an error. A line under the table says why a step has no hectares («2012: no images in the season;
+--landsat7-fill may fill it»).
+
+The break 0 of the NDWI is for open water. For flooded crops, use the LSWI in the weeks of the flooding (see
+[the flooding of the paddies](Concepts#the-flooding-of-the-paddies)).
 
 With a categorical layer (`ECOREGION` or `BIOME`, sensor `RESOLVE`) and without `--breaks` or `--trend`, its own
 classes with area in the region, each with its colour in the chart: the ecoregions with their biome (`group_label` in
@@ -481,8 +485,9 @@ monitoreo trend NDVI --sensor Modis --region '{"wdpa_id": 389011}' --start 2005-
     --step monthly --csv trends.csv --png trends.png
 ```
 
-`--test hamed-rao` or `--test tfpw` (also in `areas --trend`) corrects the test for the autocorrelation of the yearly
-values (columns `n_ratio` or `r1`; see [Concepts](Concepts#autocorrelated-yearly-values-hamed-rao-and-tfpw)).
+The table also gives `p_ar1`, the p-value corrected if each year depends on the one before (MK-AR1), and `phi`, how much it does; a
+warning says which trends stop being significant. `--test mk-ar1` (also in `areas --trend`) makes that correction the test.
+`--test hamed-rao` and `--test tfpw` (columns `n_ratio` or `r1`) give more false trends with few years (see [Concepts](Concepts#autocorrelated-yearly-values-mk-ar1-hamed-rao-and-tfpw)).
 
 Does the trend depend on the elevation, or on the land cover? With `--zones` (as in `monitoreo stats`), a trend per zone and a
 second table with the trend of the yearly difference between each pair, also in `melt_differences.csv` (see

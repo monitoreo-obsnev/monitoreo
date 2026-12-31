@@ -89,6 +89,15 @@ And also, for example:
   Engine data catalog or from the **GEE Community Catalog**, which every tool lists by theme. *What population data
   are there in the community catalog?* ([Earth Engine data by its ID](Concepts#earth-engine-data-by-its-id))
 
+## Disclaimer
+
+The input data (satellite images, models and maps) and the algorithms of MonitorEO are subject to errors and under
+continuous revision, so the results may change from one version to another. The statistical tests can give false
+positives (a change that is not real) and false negatives (a real change that goes undetected). Check the results with
+field data or other independent sources before making decisions with them.
+
+More in [Limitations and errors](Concepts#limitations-and-errors).
+
 ## How do I cite it?
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.23814894.svg)](https://doi.org/10.5281/zenodo.23814894)

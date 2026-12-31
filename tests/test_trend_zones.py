@@ -4,6 +4,7 @@ significant and another not is not evidence of a difference (Gelman & Stern 2006
 
 import csv as csvlib
 import json
+import math
 import os
 import random
 import shutil
@@ -11,7 +12,7 @@ import subprocess
 
 import pytest
 
-from monitoreo import assistant, cli, parameters, readme, report, services, trends
+from monitoreo import assistant, cli, parameters, readme, report, services, trends, warnings_es
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GEE = os.path.join(ROOT, 'gee')
@@ -348,7 +349,8 @@ global.ee = nothing();
 var mo = MonitorEO, input = JSON.parse(fs.readFileSync(0, 'utf8'));
 process.stdout.write(JSON.stringify({holm: input.ps.map(mo.holm), cases: input.cases.map(function (c) {
 	var d = mo.zoneDifferences(c.rows, c.step, 2000, 'en', null, null, c.test, c.des);
-	return {rows: d, note: mo.zonesNote(d, null, 'en'), es: mo.zonesNote(d, null, 'es')};
+	return {rows: d, note: mo.zonesNote(d, null, 'en'), es: mo.zonesNote(d, null, 'es'),
+		ar1: [mo.zonesAr1Warning(d, null, 'en'), mo.zonesAr1Warning(d, null, 'es')]};
 }), found: mo.zonesFound([{properties: {name: 'A', zones: {'2': 5, '0': 1.5}}}, {properties: {name: 'B'}}]),
 	again: mo.zonesFound([{properties: {name: 'A'}}, {properties: {name: 'A', zones: {'1': 1}}}])}));
 """
@@ -356,7 +358,11 @@ process.stdout.write(JSON.stringify({holm: input.ps.map(mo.holm), cases: input.c
 	for r in gaps[::7]:
 		r['value'] = None
 	months = [r for p in (1, 2) for f in 'BA' for r in _yearly([0, 0.4 * p, 0], feature=f, part=p, seed=p)]
-	cases = [(_yearly([-0.5, -0.5, 0.5]), 'annual', 'mk'), (gaps, 'annual', 'hamed-rao'), (gaps, 'annual', 'tfpw'),
+	run_of_years = _yearly([0, 0, 0])
+	for r in run_of_years:  # a zone with a slow wave: its differences do not resist MK-AR1
+		if r['zone'] == run_of_years[0]['zone']:
+			r['value'] += 3 * math.sin((r['year'] - 2000) / 5)
+	cases = [(run_of_years, 'annual', 'mk'), (_yearly([-0.5, -0.5, 0.5]), 'annual', 'mk'), (gaps, 'annual', 'hamed-rao'), (gaps, 'annual', 'tfpw'),
 	         (months, 'monthly', 'mk'), (_yearly([0, 0, 0]), 'annual', 'mk'), (_months(), 'annual', 'mk'),
 	         (_yearly([0, 5, 10], years=range(2000, 2005)), 'annual', 'mk'), (_yearly([0]), 'annual', 'mk')]
 	ps = [[0.04, 0.01, 0.02], [0.03, None, 0.02], [0.9, 0.8], []]
@@ -369,9 +375,12 @@ process.stdout.write(JSON.stringify({holm: input.ps.map(mo.holm), cases: input.c
 	for got, (rows, step, test) in zip(out['cases'], cases):
 		want = trends.zone_differences(rows, step, 2000, test=test, deseasonalize=len(rows[0]) < 9)
 		assert len(got['rows']) == len(want) and got['note'] == trends.zones_note(want)
+		text = trends.zones_ar1_warning(want)
+		assert got['ar1'] == [text, text and warnings_es.spanish(text)]
 		for a, b in zip(got['rows'], want):
 			assert {k: a[k] for k in b} == {k: pytest.approx(v, rel=1e-6, abs=1e-9) if isinstance(v, float) else v
 			                               for k, v in b.items()}
+	assert out['cases'][0]['ar1'][0]
 	assert out['found'] == {'found': {'A': [0, 2], 'B': []}, 'codes': [0, 2], 'names': None}
 	assert out['again'] == {'found': {'A': [], 'A (2)': [1]}, 'codes': [1], 'names': ['A', 'A (2)']}
 

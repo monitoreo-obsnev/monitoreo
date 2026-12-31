@@ -88,6 +88,15 @@ Y además, por ejemplo:
   temas. *¿Qué datos de población hay en el catálogo de la comunidad?*
   ([Datos de Earth Engine por su ID](Conceptos#datos-de-earth-engine-por-su-id))
 
+## Aviso
+
+Tanto los datos de entrada (imágenes de satélite, modelos y mapas) como los algoritmos de MonitorEO están sujetos a
+errores y en continua revisión, por lo que los resultados pueden cambiar de una versión a otra. Los tests estadísticos
+pueden dar falsos positivos (un cambio que no es real) y falsos negativos (un cambio real que no se detecta).
+Contrasta los resultados con datos de campo u otras fuentes independientes antes de tomar decisiones con ellos.
+
+Más en [Limitaciones y errores](Conceptos#limitaciones-y-errores).
+
 ## ¿Cómo se cita?
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.23814894.svg)](https://doi.org/10.5281/zenodo.23814894)

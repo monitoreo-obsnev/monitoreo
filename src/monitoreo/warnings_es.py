@@ -121,7 +121,11 @@ def _cut_season(m):
 	               (' until ', ' hasta el ')):
 		steps = steps.replace(en, es)
 	two = m['them'] == 'them'
-	if m['mean']:
+	if m.groupdict().get('value'):
+		what = (f"así que el valor de {m['value']} sale solo de esa parte: "
+		        + (('se dejan fuera' if two else 'se deja fuera') if m['out'] else
+		           f"no {'los' if two else 'lo'} compares con una temporada completa"))
+	elif m['mean']:
 		what = (f"y la nieve cambia a lo largo del año: no compares {'su' if not two else 'la'} media de {m['mean']} "
 		        f"{'en ellos ' if two else ''}con la de un paso completo")
 	else:
@@ -265,6 +269,40 @@ def _differ(m):
 		           + (f' ({names}; {which[2]} de {which[3]} pruebas)' if which else ''))
 	return ('; '.join(out) + ': la prueba de homogeneidad de van Belle y Hughes encuentra que son distintas, así que la '
 	        'tendencia común y su pendiente no las describen a todas; lee la tendencia de cada una en su propia fila')
+
+
+def _names(text):
+	"""The parts of the year and regions NAMES of a warning, in Spanish."""
+	text = re.sub(r' and (\d+) more$', r' y \1 más', re.sub(r'\bdays (\d+-\d+)', r'días \1', text))
+	return re.sub(r'\b(?:' + '|'.join(MONTHS) + r')(?=, | y \d+ más$|$)', lambda x: MONTHS_ES[MONTHS.index(x[0])], text)
+
+
+def _depend(m):
+	out = []
+	if m['k'] or m['only']:
+		one = m['only'] or m['k'] == '1'
+		found = m['names'] or m['name']
+		names = f" ({_names(found)})" if found else ''
+		who = f'la única tendencia significativa{names}' if m['only'] else f"{m['k']} de las {m['n']} tendencias significativas{names}"
+		out.append(f"{who} no lo {'es' if one else 'son'} con MK-AR1 (p_ar1 >= {_comma(m['a'])}), que "
+		           f"tiene en cuenta que cada año depende del anterior: {m['t']} puede ver una tendencia en unos pocos años buenos o malos "
+		           'seguidos. Un cambio brusco (un incendio, una corta) le parece lo mismo a MK-AR1: mira los valores de cada año '
+		           'antes de descartarla')
+	if m['h']:
+		names = f" ({_names(m['high'])})" if m['high'] else ''
+		out.append(f"los años de {m['h']} tendencia{' significativa' if m['h'] == '1' else 's significativas'}{names} dependen mucho del anterior (phi por encima de "
+		           f"{_comma(m['f'])}, estimada con pocos años): si de verdad es así, MK-AR1 también encuentra demasiadas tendencias falsas (en simulaciones de 26 años, el 9 % con phi 0,6 y el 12 % con 0,8, en vez del 5 %)")
+	return '; '.join(out)
+
+
+def _depend_common(m):
+	out = []
+	for kind, names in re.findall(r'the common trend of the (seasonal|regional) Kendall test(?: \((.+?)\))?(?= and the common trend of the | (?:is|are)$)', m['tests']):
+		out.append(f"la tendencia común de la prueba de Kendall {'estacional' if kind == 'seasonal' else 'regional'}"
+		           + (f' ({_names(names)})' if names else ''))
+	many = len(out) > 1
+	return (' y '.join(out) + f" no {'son significativas' if many else 'es significativa'} si cada año depende del anterior (p_ar1 >= {_comma(m['a'])}): "
+	        f"{'se apoyan' if many else 'se apoya'} en tomar los años como independientes")
 
 
 def _balance(m):
@@ -556,6 +594,13 @@ RULES = [  # (the English text whole, a regular expression; the Spanish one, a t
 	 r'days come only from that part|(?P<melt>its snow melt-out day is that of the snow seen until then))'
 	 r'(?:(?P<out>: it is left out\.)|: do not read it as a change\.))',
 	 _snow_part),
+	(rf'(?P<v>.+?) over (?P<steps>{_DAY} to .+?)(?P<more> and others)? has only a part of its days with data of (?P<data>.+), '
+	 r'and its value comes only from that part: (?:(?P<out>it is left out)|do not compare it with that of a whole season)\.',
+	 lambda m: (f"{m['v']} de {_steps(m)} solo tiene una parte de sus días con datos de {_data(m['data'])}, y su valor sale solo de "
+	            f"esa parte: {'se deja fuera' if m['out'] else 'no lo compares con el de una temporada completa'}.")),
+	(rf'The period has only a part of (?P<steps>{_DAY} to .+?\)), so the value of (?P<value>.+) comes only from that part: '
+	 r'(?:(?P<out>(?:it is|they are) left out)|do not compare (?:it|them) with a whole season)\. '
+	 r'To have (?P<them>them|it) whole, (?P<advice>.+)\.', _cut_season),
 	(rf'The period has only a part of (?P<steps>{_DAY} to .+?\)), (?:and the snow changes along the year: do not compare the mean '
 	 r'of (?P<mean>.+) over (?:them|it) with that of a whole step|so (?:the snow cover days of (?P<days>.+) come only from that '
 	 r'part|the snow melt-out day of (?P<melt>.+) is that of the snow seen until then|'
@@ -624,9 +669,11 @@ RULES = [  # (the English text whole, a regular expression; the Spanish one, a t
 	           'NDCI (Sentinel-2), un índice y no una concentración.'),
 	(r'Over a region with water and land, the (?P<stat>mean|median) NDWI depends on both: .+',
 	 lambda m: f"En una región con agua y tierra, la {'media' if m['stat'] == 'mean' else 'mediana'} del NDWI depende de las dos: "
-	           'también cambia con la tierra que rodea el agua, así que no dice cuánta agua hay. Para las hectáreas de agua de cada '
-	           'periodo, usa la superficie por clase (Area by class, area_by_class; línea de comandos: areas) con el corte 0 '
-	           '(agua: un NDWI de 0 o más).'),
+	           'también cambia con la tierra que rodea el agua, así que no dice cuánta agua hay. Para las hectáreas de agua abierta de un '
+	           'embalse o un lago en cada periodo, usa la superficie por clase (Area by class, area_by_class; línea de comandos: areas) '
+	           'con el corte 0 (agua: un NDWI de 0 o más). El agua turbia o muy somera y los cultivos inundados pueden quedar por debajo '
+	           'de 0: para los arrozales, usa el LSWI en las semanas de la inundación, sin el filtro de agua, junto con el NDVI, porque '
+	           'la vegetación verde también tiene un LSWI alto.'),
 	(r'(?P<v>.+?) of (?P<s>.+?) has no data over the open sea: .+ Over a sea, use (?P<m>.+)\.',
 	 lambda m: f"{m['v']} de {m['s']} no tiene datos sobre el mar abierto: sus datos son de la tierra (Sentinel-2 y Landsat solo "
 	           f"ven las aguas costeras). Sobre un mar, usa {m['m']}."),
@@ -657,6 +704,20 @@ RULES = [  # (the English text whole, a regular expression; the Spanish one, a t
 	 r'(?P<min>\d+)\): .+', _tests),
 	(r'(?P<tests>the (?:regions|parts of the year) do not share the trend that the .+ Kendall test combines.*?): the homogeneity '
 	 r'test .+', _differ),
+	(r'(?:(?:(?P<only>the only significant trend)(?: \((?P<name>.+?)\))?|(?P<k>\d+) of the (?P<n>\d+) significant trends(?: \((?P<names>.+?)\))?) (?:is|are) not significant with MK-AR1 \(p_ar1 >= (?P<a>[^)]+)\), which '
+	 r'.+?: (?P<t>\S+) may see .+? before ruling it out)?(?:; )?(?:the years of (?P<h>\d+) significant trends?(?: \((?P<high>.+)\))? depend much on the one '
+	 r'before \(phi above (?P<f>[^),]+), estimated from few years\): .+)?', _depend),
+	(r'(?:the only significant difference|(?P<k>\d+) of the (?P<n>\d+) significant differences) between the trends of the zones (?:does|do) not resist MK-AR1 \(p_ar1_adjusted >= (?P<a>[^)]+)\), .+',
+	 lambda m: ((f"{m['k']} de las {m['n']} diferencias significativas" if m['k'] else 'la única diferencia significativa')
+	            + f" entre las tendencias de las zonas no resiste{'n' if (m['k'] or '1') != '1' else ''} MK-AR1 "
+	            f"(p_ar1_adjusted >= {_comma(m['a'])}), que tiene en cuenta que cada año depende del anterior")),
+	(r'(?P<tests>the common trend of the (?:seasonal|regional) Kendall test.*? (?:is|are)) not significant when each year .+?\(p_ar1 >= (?P<a>[^)]+)\): .+',
+	 _depend_common),
+	(r'(?P<t>Hamed-Rao|TFPW) finds more false trends than Mann-Kendall .+ of (?P<y>\d+) years .+ \(phi (?P<f>\S+)\), (?P<p>\d+) % instead of 5 % '
+	 r'\(Mann-Kendall (?P<mk>\d+) %, MK-AR1 (?P<a>\d+) %\)\. Better test mk-ar1',
+	 lambda m: (f"{m['t']} encuentra más tendencias falsas que Mann-Kendall en series tan cortas como las de los satélites: en simulaciones de "
+	            f"{m['y']} años que dependen del anterior (phi {_comma(m['f'])}), un {m['p']} % en vez de un 5 % (Mann-Kendall, un {m['mk']} %; MK-AR1, un "
+	            f"{m['a']} %). Mejor la prueba mk-ar1")),
 	# the control ring, the recovery and the placebos
 	(r'the pixels of the control ring differ from those of the affected area in (?P<k>.+): an \|SMD\| above (?P<lim>\S+) is an '
 	 r'imbalance .+', _balance),

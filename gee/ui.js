@@ -177,7 +177,13 @@
 			areaMap: 'Mapa y año', areaBreaks: 'Cortes', breaksHint: 'p. ej. 1500, 2000 o 0,1; 0,2',
 			areaStep: 'Una tabla de', ac_none: 'Todo el periodo', ac_annual: 'Cada año (o estación)', ac_monthly: 'Cada mes',
 			'ac_16-day': 'Cada 16 días', areaStepNote: 'Las hectáreas de cada clase en cada paso del periodo (y de la estación), con la ' +
-				'métrica de Mapa en cada paso; p. ej. el agua de un embalse cada septiembre: NDWI, corte 0.',
+				'métrica de Mapa en cada paso; p. ej. el agua abierta de un embalse cada septiembre: NDWI, corte 0. En los cultivos ' +
+				'inundados puede quedar por debajo de 0: usa el LSWI en las semanas de la inundación, sin el filtro de agua, junto con el NDVI.',
+			areaEmpty: '%s: sin imágenes', areaEmptySeason: '%s: sin imágenes en la temporada',
+			areaEmptyPixels: '%s: ningún píxel válido en sus imágenes (nubes, filtros de píxeles o máscara)', areaEmptyMore: ' y %s más',
+			areaEmptyAny: '%s: ninguna imagen sobre la región, o ningún píxel válido en ellas (nubes, filtros de píxeles o máscara)',
+			areaEmptyScene: ' que pasen el filtro de nubes de la escena',
+			areaEmptyFill: '; la opción de Landsat 7 de los filtros de píxeles puede rellenarlo',
 			areaKey: '%s: primero %s, más bajo %s, más alto %s, último %s', areaKeyNone: '%s: ningún paso con datos suficientes',
 			areaFrom1: '%s desde el primero', areaFromLow: '%s desde el más bajo', areaUnsure: 'inseguro: los píxeles sin datos podrían darle la vuelta',
 			areaHollow: 'Puntos huecos: el paso ve menos región que los demás, así que sus hectáreas son demasiado bajas; no las compares.',
@@ -319,9 +325,11 @@
 			minYears: 'Años con datos de cada píxel (mapa)', minYearsNote: 'Los píxeles con valor en menos años quedan fuera ' +
 				'del mapa de la tendencia: la pendiente de pocos años es sobre todo ruido. Vacío: 8, o la mitad de los años de ' +
 				'un periodo más corto (al menos 3).',
-			trendTest: 'Prueba', tt_mk: 'Mann-Kendall', 'tt_hamed-rao': 'Hamed-Rao (autocorrelación)',
-			tt_tfpw: 'TFPW (preblanqueo)', trendTestNote: 'Hamed-Rao y TFPW corrigen la autocorrelación de los valores ' +
-				'anuales, que hace que Mann-Kendall encuentre tendencias significativas de más.',
+			trendTest: 'Prueba', tt_mk: 'Mann-Kendall', 'tt_mk-ar1': 'MK-AR1 (años dependientes)',
+			'tt_hamed-rao': 'Hamed-Rao (autocorrelación)',
+			tt_tfpw: 'TFPW (preblanqueo)', trendTestNote: 'Si cada año depende del anterior, Mann-Kendall encuentra ' +
+				'tendencias falsas de más. MK-AR1 lo corrige (la tabla da siempre su p y φ, cuánto depende un año del anterior; en el ' +
+				'mapa tarda más). Hamed-Rao y TFPW no lo arreglan con pocos años.',
 			trendMap: 'Mapa de tendencia', seeChart: 'Valores de cada año de',
 			changes: 'Mapa de cambios (LandTrendr)', changeMap: 'Mapa de cambios',
 			changesHelp: 'Cuándo cambió cada píxel, cuánto y en cuántos años (Kennedy et al. 2010, 2018): LandTrendr ajusta ' +
@@ -406,7 +414,7 @@
 			perimeterHa: '%s ha en %s parches', noBurned: 'Ningún píxel quemado (%s ≥ %s) en parches del mínimo.',
 			perimeterLayer: 'perímetro', useRegion: 'Usar como región', burnedArea: 'Superficie quemada',
 			geojson: 'Descargar GeoJSON', kml: 'Descargar KML',
-			about: 'Acerca de MonitorEO', manual: 'Manual', repository: 'Código', cite: 'Cómo citar',
+			about: 'Acerca de MonitorEO', manual: 'Manual', repository: 'Código', cite: 'Cómo citar', disclaimer: 'Aviso',
 			computing: 'Calculando…', progress: 'Calculando… %s de %s pasos', close: 'Cerrar', csv: 'Descargar CSV',
 			query: 'Consultar píxel', queryOn: 'Consultar píxel: activo (pulsa en el mapa)',
 			queryPoint: 'Píxel en %s, %s', queryNone: 'No hay capas de resultados en el mapa.',
@@ -687,7 +695,13 @@
 			areaMap: 'Map and year', areaBreaks: 'Breaks', breaksHint: 'e.g. 1500, 2000 or 0,1; 0,2',
 			areaStep: 'A table of', ac_none: 'The whole period', ac_annual: 'Each year (or season)', ac_monthly: 'Each month',
 			'ac_16-day': 'Each 16 days', areaStepNote: 'The hectares of each class in each step of the period (and season), with the metric ' +
-				'of Map in each step; e.g. the water of a reservoir each September: NDWI, break 0.',
+				'of Map in each step; e.g. the open water of a reservoir each September: NDWI, break 0. In flooded crops it ' +
+				'can stay below 0: use the LSWI in the weeks of the flooding, without the water filter, together with the NDVI.',
+			areaEmpty: '%s: no images', areaEmptySeason: '%s: no images in the season',
+			areaEmptyPixels: '%s: no valid pixel in its images (clouds, the pixel filters or the mask)', areaEmptyMore: ' and %s more',
+			areaEmptyAny: '%s: no image over the region, or no valid pixel in it (clouds, the pixel filters or the mask)',
+			areaEmptyScene: ' that pass the filter of the clouds of the scene',
+			areaEmptyFill: '; the option Landsat 7 of the pixel filters may fill it',
 			areaKey: '%s: first %s, lowest %s, highest %s, last %s', areaKeyNone: '%s: no step with enough data',
 			areaFrom1: '%s from the first', areaFromLow: '%s from the lowest', areaUnsure: 'not sure: the pixels without data could turn it round',
 			areaHollow: 'Hollow points: the step sees less of the region than the others, so its hectares are too low; do not compare them.',
@@ -830,9 +844,11 @@
 			minYears: 'Years with data of each pixel (map)', minYearsNote: 'The pixels with a value in fewer years are left ' +
 				'out of the map of the trend: the slope of few years is mostly noise. Empty: 8, or half of the years of a ' +
 				'shorter period (at least 3).',
-			trendTest: 'Test', tt_mk: 'Mann-Kendall', 'tt_hamed-rao': 'Hamed-Rao (autocorrelation)',
-			tt_tfpw: 'TFPW (pre-whitening)', trendTestNote: 'Hamed-Rao and TFPW correct for the autocorrelation of the ' +
-				'yearly values, which makes Mann-Kendall find significant trends too often.',
+			trendTest: 'Test', tt_mk: 'Mann-Kendall', 'tt_mk-ar1': 'MK-AR1 (dependent years)',
+			'tt_hamed-rao': 'Hamed-Rao (autocorrelation)',
+			tt_tfpw: 'TFPW (pre-whitening)', trendTestNote: 'If each year depends on the one before, Mann-Kendall finds ' +
+				'false trends too often. MK-AR1 corrects it (the table always gives its p and φ, how much a year depends on the one ' +
+				'before; the map takes longer). Hamed-Rao and TFPW do not mend it with few years.',
 			trendMap: 'Trend map', seeChart: 'Values of each year of',
 			changes: 'Change map (LandTrendr)', changeMap: 'Change map',
 			changesHelp: 'When each pixel changed, how much and in how many years (Kennedy et al. 2010, 2018): LandTrendr fits ' +
@@ -917,7 +933,7 @@
 			perimeterHa: '%s ha in %s patches', noBurned: 'No burned pixel (%s ≥ %s) in patches of the smallest area.',
 			perimeterLayer: 'perimeter', useRegion: 'Use as the region', burnedArea: 'Burned area',
 			geojson: 'Download GeoJSON', kml: 'Download KML',
-			about: 'About MonitorEO', manual: 'Manual', repository: 'Code', cite: 'How to cite',
+			about: 'About MonitorEO', manual: 'Manual', repository: 'Code', cite: 'How to cite', disclaimer: 'Disclaimer',
 			computing: 'Computing…', progress: 'Computing… %s of %s steps', close: 'Close', csv: 'Download CSV',
 			query: 'Query pixel', queryOn: 'Query pixel: on (click on the map)',
 			queryPoint: 'Pixel at %s, %s', queryNone: 'No layer of a result on the map.',
@@ -1416,7 +1432,7 @@
 	// swipe was shown): unless BARE (a message: computing, an error...), over it the warnings of its period (the days
 	// without images of its data, Landsat not harmonized, see mo.checkPeriod) and under it the data its values come from («Data: ...», as the
 	// charts of the package), those of the computation that is running (runNotes: a click that fails before it
-	// starts, or a newer one, does not change them)
+	// starts, or a newer one, does not change them), and the disclaimer
 	var runNotes = mo.notes();
 	function show(widgets, bare) {
 		busy = false;
@@ -1434,6 +1450,7 @@
 		if (!bare) manualLinks().forEach(function (w) { results.add(w); });  // what each variable is, in the wiki
 		var source = bare ? null : mo.sourceText(notes);
 		if (source) results.add(ui.Label(t('dataSource') + ' ' + source, SMALL));
+		if (!bare) results.add(disclaimer());
 		openResults(true);
 	}
 
@@ -3493,6 +3510,7 @@
 
 	// The variable cut at the breaks in each step of the period (services.area_by_class with breaks and a step): the hectares of
 	// each class through time (a chart per class, with its own axis from 0), their key figures, a table and the CSV
+	var AREA_NAMED = 6;  // the steps that a line of the empty ones names (classes.MAX_NAMED)
 	var AREA_CHARTS = 8;  // the classes with a chart, the first ones (charts.area_steps_png)
 	function areasByStep(e) {
 		var step = state.areaStep, metric = state.mapMetric, regions = state.region, geom = regions.geometry();
@@ -3536,12 +3554,18 @@
 				var of = function (r) { return num(r.ha, 4) + ' ha (' + r.name + ')'; };
 				var by = function (c, key) {
 					if (!k.changes || !k.changes[c].ha) return '';
-					var ch = k.changes[c], v = ch.percent === null ? ch.ha : ch.percent;
-					return ' [' + fmt(t(key), (v > 0 ? '+' : '') + num(v, 3) + (ch.percent === null ? ' ha' : ' %')) +
+					var ch = k.changes[c], v = ch.small_base ? ch.ha : ch.percent;  // in hectares from a base close to zero
+					return ' [' + fmt(t(key), (v > 0 ? '+' : '') + num(v, ch.small_base ? 4 : 3) + (ch.small_base ? ' ha' : ' %')) +
 						(ch.unsure ? '; ' + t('areaUnsure') : '') + ']';
 				};
 				return ui.Label(fmt(t('areaKey'), named(k), of(k.first), of(k.lowest) + by('first_lowest', 'areaFrom1'), of(k.highest),
 					of(k.last) + by('first_last', 'areaFrom1') + by('lowest_last', 'areaFromLow')));
+			});
+			var empty = mo.emptySteps(rows, steps, step, s).map(function (g) {  // why some rows are empty
+				var more = g.names.length - AREA_NAMED;
+				return ui.Label(fmt(t(!g.none ? g.several ? 'areaEmptyAny' : 'areaEmptyPixels' : s.season && s.season.length ? 'areaEmptySeason' : 'areaEmpty'),
+					(g.regions ? g.regions.join(', ') + ', ' : '') + g.names.slice(0, AREA_NAMED).join(', ') +
+					(more > 0 ? fmt(t('areaEmptyMore'), more) : '')) + (g.none && g.scene ? t('areaEmptyScene') : '') + (g.fill ? t('areaEmptyFill') : ''), SMALL);
 			});
 			var cols = ['region', 'date', 'class', 'label', 'value_from', 'value_to', 'ha', 'percent', 'coverage', 'no_data_ha',
 				'n_images'].concat(['partial', 'low_coverage'].filter(function (k) { return rows.some(function (r) { return r[k]; }); }));
@@ -3551,7 +3575,7 @@
 					.concat(rows.map(function (r) {
 					return [mo.stepName(r.date, step, s.season), named(r), r.ha === null ? '' : num(r.ha, 4), r.percent === null ? '' :
 						num(r.percent, 3), r.coverage === null ? '' : num(r.coverage, 3), num(r.no_data_ha, 4)];
-				})), 'Table'),
+				})), 'Table')], empty, [
 				ui.Label(fmt(t('areaNote'), num(scale)), SMALL), csvWidget(rows, cols, name, e)]));
 		}
 	}
@@ -5074,7 +5098,7 @@
 			name = state.zoneCover ? fmt(t('zoneCoverTitle'), name, mo.landcoverMap(state.zoneCover).name + ' ' + state.zoneYear) :
 				fmt(t(mo.isCategorical(zoneEntry()) ? 'zoneClassTitle' : 'zoneTitle'), name, zoneEntry().index);
 		}
-		var test = state.trendTest, extra = {'hamed-rao': ['n/n*', 'n_ratio'], tfpw: ['r1', 'r1']}[test];
+		var test = state.trendTest, extra = {'hamed-rao': ['n/n*', 'n_ratio'], 'mk-ar1': ['n/n*', 'n_ratio'], tfpw: ['r1', 'r1']}[test];
 		// deseasonalize: the months of each year, then each year from them (services.trend_table)
 		var unitStep = des ? 'monthly' : step;
 		function values(spec, yearly, steps) {
@@ -5107,15 +5131,19 @@
 					return features.indexOf(a.feature) - features.indexOf(b.feature) || a.zone - b.zone || a.part - b.part;
 				});
 			}
+			mo.withNotes(runNotes, function () {
+				[mo.testWarning(test, state.lang), mo.ar1Warning(rows, null, test, state.lang),
+					mo.zonesAr1Warning(differences, null, state.lang)].forEach(function (w) { if (w) mo.noteWarning(w); });
+			});
 			var unit = unitText(e, state.trendMetric, null, state.stat);
-			var cols = [t('part'), 'n', 'τ', 'Z', 'p', t('significantShort'), unit ? 'Sen (' + unit + '/' +
+			var cols = [t('part'), 'n', 'τ', 'Z', 'p', t('significantShort'), 'p (MK-AR1)', 'φ', unit ? 'Sen (' + unit + '/' +
 				(state.lang === 'es' ? 'año' : 'year') + ')' : 'Sen'].concat(extra ? [extra[0]] : []);
 			var regions = regionsOf(rows);
 			var named = zoned || regions.length > 1;
 			if (named) cols.unshift(t(zoned && features.length < 2 ? 'zoneBand' : 'region'));
 			var table = [cols].concat(rows.map(function (r) {
 				var c = [r.label, r.n, num(r.tau, 3), num(r.z, 3), num(r.p_value, 3), r.significant ? t('yes') : t('no'),
-					num(r.slope, 3)].concat(extra ? [num(r[extra[1]], 3)] : []);
+					num(r.p_ar1, 3), num(r.phi, 2), num(r.slope, 3)].concat(extra ? [num(r[extra[1]], 3)] : []);
 				if (named) c.unshift(zoned && features.length < 2 ? r.zone_label : r.region);
 				return c;
 			}));
@@ -5132,13 +5160,14 @@
 				if (differences.length) {
 					widgets.push(ui.Label(t('zoneDifferences'), {fontWeight: 'bold'}));
 					widgets.push(ui.Chart([(features.length > 1 ? [t('region')] : []).concat([t('zonePair'), t('part'), 'n', 'τ', 'p',
-						t('pAdjusted'), t('significantShort'), cols[named ? 7 : 6]])].concat(differences.map(function (r) {
+						t('pAdjusted'), t('significantShort'), 'p (MK-AR1, Holm)', cols[named ? 9 : 8]])].concat(differences.map(function (r) {
 						return (features.length > 1 ? [r.region] : []).concat([r.zone_label + ' − ' + r.other_zone_label, r.label, r.n,
-							num(r.tau, 3), num(r.p_value, 3), num(r.p_adjusted, 3), r.significant ? t('yes') : t('no'), num(r.slope, 3)]);
+							num(r.tau, 3), num(r.p_value, 3), num(r.p_adjusted, 3), r.significant ? t('yes') : t('no'), num(r.p_ar1_adjusted, 3),
+							num(r.slope, 3)]);
 					})), 'Table', {allowHtml: false}));
 					widgets.push(csvWidget(differences, ['region', 'part', 'key', 'label', 'zone', 'zone_label', 'other_zone',
 						'other_zone_label', 'n', 'tau', 'z', 'p_value', 'p_adjusted', 'significant', 'slope', 'intercept', 'first_year',
-						'last_year', 'n_ratio', 'r1'], name + ' ' + t('zoneDifferences'), e));
+						'last_year', 'n_ratio', 'r1', 'p_ar1', 'phi', 'p_ar1_adjusted'], name + ' ' + t('zoneDifferences'), e));
 				}
 			}
 			if (parts.length > 1) {
@@ -5150,7 +5179,7 @@
 			widgets.push(ui.Label(fmt(t('scaleNote'), num(scale)), SMALL));
 			widgets.push(csvWidget(rows, (zoned ? ['region', 'feature', 'zone', 'zone_label', 'zone_from', 'zone_to'] : ['region'])
 				.concat(['key', 'label', 'n', 'tau', 'z', 'p_value', 'significant', 'slope', 'intercept', 'first_year', 'last_year',
-					'n_ratio', 'r1']), name, e));
+					'n_ratio', 'r1', 'p_ar1', 'phi']), name, e));
 			show(widgets);
 			showPart(parts[0]);
 		}
@@ -5187,7 +5216,8 @@
 				return message(error.message, true);
 			}
 			var short = mo.shortTrendText(tm.years, state.lang);
-			if (short) mo.withNotes(runNotes, function () { mo.noteWarning(short); });
+			var liberal = mo.testWarning(state.trendTest, state.lang);
+			mo.withNotes(runNotes, function () { [short, liberal].forEach(function (w) { if (w) mo.noteWarning(w); }); });
 			if (all && !String(state.trendMinYears || '').trim()) tm.least = 2;
 			if (tm.least <= 2) return guardedAsync(id, then)(tm.least);
 			var scale = Number(e.m), sample = rangeScale(e) > scale ? mo.FDR_POINTS : null;
@@ -7510,12 +7540,19 @@
 
 	// About ---------------------------------------------------------------------------------------------------------
 
+	// The disclaimer of every tool (monitoreo.about.DISCLAIMER), with the link to its section of the manual
+	function disclaimer() {
+		var a = mo.CATALOG.about;
+		return ui.Label(t('disclaimer') + ': ' + a.disclaimer[state.lang], SMALL, a.limitations[state.lang]);
+	}
+
 	function aboutWidgets() {
 		var a = mo.CATALOG.about;
 		var w = [];
 		w.push(ui.Label(a.description[state.lang], SMALL));
 		w.push(ui.Label(a.acknowledgements[state.lang], SMALL));
 		w.push(ui.Label(t('cite') + ': ' + a.citation, SMALL, 'https://doi.org/' + a.doi));
+		w.push(disclaimer());
 		w.push(row(ui.Label(t('manual'), {fontSize: '12px'}, a.manual + (state.lang === 'en' ? '/Earth-Engine-app' :
 			'/App-de-Earth-Engine')),
 			ui.Label(t('repository'), {fontSize: '12px'}, a.repository)));

@@ -47,10 +47,11 @@ TREND_ZONE_COLUMNS = [('feature', 'Region'), ('zone_label', 'Zone')] + TREND_COL
 DIFFERENCE_COLUMNS = [('region', 'Region'), ('label', 'Part of the year'), ('zone_label', 'Zone'),
                       ('other_zone_label', 'Other zone'), ('n', 'Years'),
                       ('slope', "Sen's slope of zone − other zone (per year)"), ('p_value', 'p-value'),
-                      ('p_adjusted', 'p-value corrected (Holm)'), ('significant', 'They differ')]
+                      ('p_adjusted', 'p-value corrected (Holm)'), ('significant', 'They differ'),
+                      ('p_ar1_adjusted', 'p (MK-AR1, Holm)')]
 # the columns of some trend tests (monitoreo.trends.TESTS), shown when they have values, and the names of the tests
-TEST_COLUMNS = [('n_ratio', 'n/n* (Hamed-Rao)'), ('r1', 'r1 (TFPW)')]
-TEST_SHORT = {'mk': 'Mann-Kendall', 'hamed-rao': 'Hamed-Rao', 'tfpw': 'TFPW'}  # monitoreo.trends.TEST_SHORT
+TEST_COLUMNS = [('n_ratio', 'n/n*'), ('r1', 'r1 (TFPW)'), ('p_ar1', 'p (MK-AR1)'), ('phi', 'φ (MK-AR1)')]
+TEST_SHORT = {'mk': 'Mann-Kendall', 'mk-ar1': 'MK-AR1', 'hamed-rao': 'Hamed-Rao', 'tfpw': 'TFPW'}  # monitoreo.trends.TEST_SHORT
 COMPARISON_COLUMNS = [('region', 'Region'), ('label', 'Part of the year'), ('reference', 'Reference period'),
                       ('other', 'Other period'), ('difference', 'Difference'),
                       ('std_reference', 'SD between years (reference)'), ('std_other', 'SD between years (other)'),
@@ -401,9 +402,9 @@ def notes_label(res):
 
 
 def references_box(res):
-	"""A box with the references and credits of the result RES (with the links of their DOIs) and the parameters of
-	its analysis, or None if it has neither."""
-	from .helptexts import cite_html, esc
+	"""A box with the disclaimer of MonitorEO, the references and credits of the result RES (with the links of their
+	DOIs) and the parameters of its analysis, or None if it has neither of them."""
+	from .helptexts import cite_html, disclaimer_html, esc
 	links = [m for m in res.get('manual') or [] if isinstance(m, dict) and m.get('url')]  # what each variable is
 	text = ('<p><b>What it is (manual of MonitorEO):</b> ' + ' · '.join(
 		f'<a href="{esc(m["url"])}">{esc(m["title"])}</a>' for m in links) + '</p>' if links else '') + \
@@ -416,7 +417,7 @@ def references_box(res):
 	box = QTextBrowser()
 	box.setObjectName('details')
 	box.setOpenExternalLinks(True)
-	box.setHtml(text)
+	box.setHtml(f'<p>{disclaimer_html()}</p>' + text)
 	box.setMinimumHeight(60)
 	box.setMaximumHeight(130)
 	return box
@@ -714,6 +715,13 @@ class ResultDialog(QDialog):
 			key.setWordWrap(True)
 			key.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
 			lay.addWidget(key)
+		if kind == 'areas' and res.get('empty_steps'):  # why some rows are empty
+			from monitoreo import classes
+			empty = QLabel('\n'.join(classes.empty_text(res['empty_steps'], len({r['region'] for r in res['rows']}), res.get('season'),
+			                                            'the pixel filter «Also Landsat 7 after 2003», only in the steps with few images,')))
+			empty.setObjectName('areas_empty')
+			empty.setWordWrap(True)
+			lay.addWidget(empty)
 		notes = notes_label(res)
 		if notes:
 			lay.addWidget(notes)

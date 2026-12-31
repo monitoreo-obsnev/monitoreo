@@ -422,7 +422,11 @@ monitoreo areas NDWI --sensor Sentinel-2 --region '{"bbox": [-4.23, 36.84, -4.14
 La última es en el tiempo: con `--breaks` y `--step` (`annual`, `monthly` o `16-day`), las hectáreas de cada clase en cada
 paso, aquí el agua de un embalse cada septiembre, y su primer paso, el menor, el mayor y el último (ver
 [Conceptos](Conceptos#superficie-por-clase-en-el-tiempo)). Sin `--step`, las de todo el periodo. `--step` con un mapa de usos del
-suelo o una capa categórica es un error.
+suelo o una capa categórica es un error. Una línea bajo la tabla dice por
+qué un paso no tiene hectáreas («2012: no images in the season; --landsat7-fill may fill it»).
+
+El corte 0 del NDWI es para agua abierta. Para los cultivos inundados, usa el LSWI en las semanas de la inundación (mira
+[la inundación de los arrozales](Conceptos#la-inundación-de-los-arrozales)).
 
 Con una capa categórica (`ECOREGION` o `BIOME`, sensor `RESOLVE`) y sin `--breaks` ni `--trend`, sus propias clases con
 superficie en la región, cada una con su color en el gráfico: las ecorregiones con su bioma (`group_label` en la tabla;
@@ -482,8 +486,9 @@ monitoreo trend NDVI --sensor Modis --region '{"wdpa_id": 389011}' --start 2005-
     --step monthly --csv tendencias.csv --png tendencias.png
 ```
 
-`--test hamed-rao` o `--test tfpw` (también en `areas --trend`) corrige el test por la autocorrelación de los valores
-anuales (columnas `n_ratio` o `r1`; ver [Conceptos](Conceptos#valores-anuales-autocorrelacionados-hamed-rao-y-tfpw)).
+La tabla da también `p_ar1`, el valor p corregido si cada año depende del anterior (MK-AR1), y `phi`, cuánto depende; un aviso dice
+qué tendencias dejan de ser significativas. `--test mk-ar1` (también en `areas --trend`) hace de esa corrección el test.
+`--test hamed-rao` y `--test tfpw` (columnas `n_ratio` o `r1`) dan más tendencias falsas con pocos años (ver [Conceptos](Conceptos#valores-anuales-autocorrelacionados-mk-ar1-hamed-rao-y-tfpw)).
 
 ¿Depende la tendencia de la altitud, o del uso del suelo? Con `--zones` (como en `monitoreo stats`), una tendencia por zona y una
 segunda tabla con la tendencia de la diferencia de cada año entre cada par, también en `fusion_differences.csv` (ver

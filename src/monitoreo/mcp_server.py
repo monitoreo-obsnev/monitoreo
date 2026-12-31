@@ -49,6 +49,10 @@ INSTRUCTIONS = about_.DESCRIPTION['en'] + ' ' + about_.ACKNOWLEDGEMENTS['en'] + 
 when results of MonitorEO go into a report, a paper or a map, or the user asks how to cite it (the tool about gives
 both with the logos). MonitorEO computes in Google Earth Engine, so cite it too: """ + about_.EARTH_ENGINE + """.
 
+Disclaimer of MonitorEO: """ + about_.DISCLAIMER['en'] + """ Say it, briefly and in the language of the user, when
+results go into a report, a paper or a map, or when the user draws conclusions or decides something from them (""" + \
+	about_.LIMITATIONS['en'] + """).
+
 Every result that writes files has also readme: the path of a README next to them (what each column or band is,
 with its unit in UDUNITS, how it was computed, how to reproduce it and how to cite it); give it with the files. Every
 result has references and credits: the references (with DOI) of the formula or algorithm of the variable, of
@@ -192,8 +196,9 @@ and vmax; timelapse with same_colours false gives each frame its own range. Maps
 region) and download_variables (several variables and metrics on aligned grids over a study area and, at a coarser
 pixel size, over its ecoregions: the input variables of a model). Seasonal trends (Mann-Kendall test and Sen's slope
 of each month, 16 days or year over the years): trend_table (over regions), trend_map and download_trend (on each
-pixel); with test 'hamed-rao' (Hamed & Rao 1998) or 'tfpw' (trend-free pre-whitening, Yue et al. 2002), corrected for
-the autocorrelation of the yearly values, which makes the plain test find significant trends too often; whether a trend
+pixel); with test 'mk-ar1', corrected for the
+autocorrelation of the yearly values, which makes the plain test find significant trends too often (p_ar1 of every table;
+'hamed-rao' and 'tfpw' do not mend it with few years); whether a trend
 depends on the elevation or the land cover: trend_table with zones, read only in its zone_differences (one significant
 trend and another that is not are no evidence of a difference: never compare them so, nor separate calls); on a map, fdr
 (e.g. 0.1) keeps the pixels significant at that false discovery rate of Benjamini-Hochberg over the region, instead
@@ -623,11 +628,12 @@ def _profile_answer(summary, res):
 @tool
 def about(lang: str = 'en'):
 	"""What MonitorEO-OBSNEV is, who funds it and how to cite it (description, acknowledgements, citation and DOI, and
-	the citation of Google Earth Engine, where it computes, in 'en' or 'es'), with the logos of the institutions and
-	projects."""
+	the citation of Google Earth Engine, where it computes, in 'en' or 'es') and its disclaimer
+	(errors of the data and the algorithms, false positives and negatives of the tests), with the logos of the
+	institutions and projects."""
 	a = services.about(lang)
-	keys = ('name', 'description', 'acknowledgements', 'citation', 'doi', 'earth_engine', 'cite_also', 'manual',
-	        'repository')
+	keys = ('name', 'description', 'acknowledgements', 'citation', 'doi', 'earth_engine', 'cite_also', 'disclaimer',
+	        'limitations', 'manual', 'repository')
 	return [_text({k: a[k] for k in keys})] + \
 	       [Image(path=p) for p in a['logos']]
 
@@ -897,6 +903,33 @@ def map_layer(region: dict, variable: Optional[str] = None, sensor: Optional[str
 
 
 @tool
+def class_map(region: dict, variable: Optional[str] = None, sensor: Optional[str] = None,
+              start: Optional[str] = None, end: Optional[str] = None, landcover: Optional[str] = None,
+              year: Optional[int] = None, breaks: Optional[List[float]] = None, trend: bool = False,
+              metric: Optional[str] = None, temporal: str = 'period', interannual: str = 'mean', step: Optional[str] = None,
+              part: Optional[int] = None, alpha: float = 0.05, test: str = 'mk', season: Optional[List[str]] = None,
+              quality: Optional[dict] = None, scale: Optional[float] = None, collection: Optional[str] = None,
+              image: Optional[str] = None, band: Optional[Union[str, List[str]]] = None,
+              band_reducer: Optional[str] = None, band_scale: Optional[float] = None, band_offset: Optional[float] = None,
+              unit: Optional[str] = None, terrain: Optional[str] = None, categorical: bool = False,
+              min_years: Optional[int] = None, where: Optional[list] = None, preview: bool = True):
+	"""Map of the classes whose hectares area_by_class gives, with the same arguments and colours (one period: not by
+	steps): its Earth Engine tiles (XYZ, valid for some hours), the legend of its classes and a PNG preview with the
+	outline of the region. To check that the hectares are those of what they should be (the water of a reservoir, not
+	the shadows of its hills) and whether the breaks are good."""
+	_ready()
+	source = {} if landcover else _source(variable, sensor, collection, image, band, band_scale, band_offset, unit, terrain,
+	                                      band_reducer=band_reducer, categorical=categorical)
+	if trend:
+		_dates(variable, sensor, source, 'trends', start=start, end=end)
+	what = f"landcover_{landcover}_{year or ''}" if landcover else _data(variable, sensor, source)
+	png = _out(_stem('classes', what, 'trend' if trend else 'breaks' if breaks else '', start, end), 'png') if preview else None
+	res = services.class_map(region, variable, sensor, start, end, metric, temporal, interannual, season, quality, landcover,
+	                         year, breaks, trend, step, part, alpha, test, scale, min_years, thumbnail=png, where=where, **source)
+	return [_text(res)] + _preview(res)
+
+
+@tool
 def timelapse(region: dict, variable: Optional[str] = None, sensor: Optional[str] = None, *, start: str, end: str,
               step: str = 'annual', metric: str = 'median', season: Optional[List[str]] = None,
               quality: Optional[dict] = None, vmin: Optional[float] = None, vmax: Optional[float] = None,
@@ -994,7 +1027,8 @@ def area_by_class(region: dict, variable: Optional[str] = None, sensor: Optional
 	(landcover_maps; e.g. "CORINE", 2018), with the broad land cover of each class, without variable (with other_year, its
 	changes: each pair of classes and a Sankey diagram); breaks, the map of a variable (as map_layer, also the fixed layers) cut
 	at those values, e.g. [1500, 2000, 2500] for the ELEVATION, and with step ("annual", "monthly", "16-day") in each step, e.g.
-	the water of a reservoir each year: NDWI, breaks [0] (summary: first, lowest, highest, last); or trend true, the trend on
+	the open water of a reservoir each year: NDWI, breaks [0] (flooded crops can stay below 0: LSWI in the weeks of the flooding,
+	quality {"water": false}, with the NDVI); or trend true, the trend on
 	each pixel (as trend_map: step, part, min_years, metric of each year, default mean): significant decrease, increase or none
 	(p < alpha). The % is of the area with a class. Writes a CSV and a chart."""
 	_ready()
@@ -1015,7 +1049,7 @@ def area_by_class(region: dict, variable: Optional[str] = None, sensor: Optional
 	                             chart=_out(stem, 'png'), where=where, other_year=other_year,
 	                             min_years=min_years, **source)
 	summary = {k: res.get(k) for k in ('title', 'mode', 'step', 'season', 'unit', 'scale', 'by_landcover', 'by_group', 'changed_ha',
-	                                    'unchanged_ha', 'summary', 'n_steps', 'rows', 'csv', 'chart', 'readme', 'parameters', 'references', 'credits', 'manual')
+	                                    'unchanged_ha', 'summary', 'empty_steps', 'n_steps', 'rows', 'csv', 'chart', 'readme', 'parameters', 'references', 'credits', 'manual')
 	           if res.get(k) is not None}
 	_notes(summary, res)
 	if len(summary.get('rows') or []) > MAX_ROWS_SHOWN:
@@ -1468,8 +1502,8 @@ def trend_table(region: dict, variable: Optional[str] = None, sensor: Optional[s
                 common_pixels: Optional[bool] = None, deseasonalize: bool = False, zones: Optional[dict] = None):
 	"""Seasonal trends of a variable over each feature of a region:
 	the spatial STAT of the METRIC of each part of the year (step 'monthly', '16-day' or 'annual') in each year, and its
-	trend: Mann-Kendall (significant if p < alpha) and Sen's slope. Use 8 or more years. test: 'mk', 'hamed-rao' or 'tfpw'
-	(autocorrelated). deseasonalize (annual): each year from its monthly anomalies, so the months with more clear images
+	trend: Mann-Kendall (significant if p < alpha) and Sen's slope. Use 8 or more years. test: 'mk', 'mk-ar1'
+	(autocorrelated years), 'hamed-rao' or 'tfpw'. deseasonalize (annual): each year from its monthly anomalies, so the months with more clear images
 	(summer) do not weigh more. zones (as region_stats): the trend of each elevation band or land cover and
 	zone_differences, whether they differ. CSV and chart. Required: region, start and end, and variable and sensor or collection and band."""
 	source = _source(variable, sensor, collection, image, band, band_scale, band_offset, unit,

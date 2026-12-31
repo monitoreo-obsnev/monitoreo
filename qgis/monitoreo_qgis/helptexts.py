@@ -40,6 +40,14 @@ def cite_html(refs, credits=(), title='References'):
 	return f'<p><b>{title}</b></p><ul>{items}</ul>' + (f"<p>{esc(' · '.join(credits))}</p>" if credits else '')
 
 
+def disclaimer_html():
+	"""The disclaimer of every tool of MonitorEO (monitoreo.about.DISCLAIMER) as rich text, in the language of the
+	plugin, with the link to its section of the manual."""
+	from .i18n import lang
+	return f'<b>{esc(about.DISCLAIMER_TITLE[lang()])}:</b> {esc(about.DISCLAIMER[lang()])} ' \
+	       f'<a href="{esc(about.LIMITATIONS[lang()])}">Manual</a>'
+
+
 def method_references(name):
 	"""The references of a method of the catalog (trends, burn_severity, rbr)."""
 	from monitoreo import catalog
@@ -567,13 +575,19 @@ HELP = {
 		'the autocorrelation of the yearly values. Values that depend on those of the years before (a slow recovery '
 		'of the vegetation after a fire, several dry years in a row) make the Mann-Kendall test find significant '
 		'trends too often.</p><ul>'
+		'<li><b>MK-AR1</b>: the test for years that depend on the one before: its Z divided by the square root of n/n*, '
+		'computed from φ, how much a year depends on the one before (0: nothing). The table gives its p and φ with every '
+		'test, and a warning when a significant trend is not so with it. It misses more real trends, and an abrupt change '
+		'(a fire) looks to it as dependent years; on the map it takes 4 to 8 times as long.</li>'
 		'<li><b>Hamed-Rao</b>: the variance of the test multiplied by n/n*, from the significant autocorrelations of '
 		'the ranks of the values without their trend (the table gives n/n*; 1, not corrected).</li>'
 		'<li><b>TFPW</b> (trend-free pre-whitening): the test on the values without their lag-1 autocorrelation (r1 in '
 		'the table), after removing their trend and adding it back; one year less.</li></ul>'
-		'<p>Sen\'s slope is the same with every test. A correction needs 3 years or more with data, and with few '
+		'<p>With the few years of the satellites, Hamed-Rao and TFPW find more false trends than Mann-Kendall: in simulated '
+		'series of 26 years with φ 0.3, 16 and 14 % instead of 5 % (Mann-Kendall 13 %, MK-AR1 6 %).</p>'
+		'<p>Sen\'s slope is the same with every test. A correction needs 3 years or more with data (MK-AR1, 8), and with few '
 		'years the autocorrelation is poorly estimated: better 10 years or more.</p>'
-		+ cite_html(method_references('trends_hamed-rao') + method_references('trends_tfpw'))
+		+ cite_html(method_references('trends_mk-ar1') + method_references('trends_tfpw'))
 		+ manual('Concepts#seasonal-trends-mann-kendall-and-sen'),
 	'trend_part':
 		'<p>The part of the year that the <b>Trend map</b> paints: a month or a block of 16 days (with <b>Year</b>, '
@@ -611,8 +625,10 @@ HELP = {
 		'the broad land covers (of the first feature of the region, named in its title, when it has several).</li>'
 		'<li><b>Classes of the variable</b>: its map (with the options of the group <b>Map</b>) cut at the '
 		'<b>Breaks</b>, e.g. <code>1500, 2000, 2500</code> for the elevation bands (below 1500, 1500 to 2000, ...). '
-		'<b>A table of</b> each year, month or 16 days gives them through time, e.g. the hectares of water of a reservoir each '
-		'September: NDWI, break 0, each year, and the <b>Season</b> from 09-01 to 09-30. Each step is then the metric of its '
+		'<b>A table of</b> each year, month or 16 days gives them through time, e.g. the hectares of open water of a reservoir '
+		'each September: NDWI, break 0, each year, and the <b>Season</b> from 09-01 to 09-30. Turbid or very shallow water and '
+		'flooded crops can stay below 0: for the paddies, the LSWI in the weeks of the flooding, without the water filter, '
+		'together with the NDVI (see the manual). Each step is then the metric of its '
 		'images (without the temporal aggregation of the group Map), with a chart over time; the steps that see less of '
 		'the region than the others (clouds), or that are not whole, are marked: do not compare their hectares.</li>'
 		'<li><b>Trend of the variable</b>: its trend on each pixel (with the options of the group <b>Trends</b>) in '

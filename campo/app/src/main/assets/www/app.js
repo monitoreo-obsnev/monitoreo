@@ -1335,8 +1335,9 @@
             });
             var yearly = marked.value;
             var t = mo.trendRows(yearly, 'annual', first, i18n.lang, undefined, undefined, params.test)[0];
+            var depend = [mo.testWarning(params.test, i18n.lang), t ? mo.ar1Warning([t], null, params.test, i18n.lang) : null].filter(Boolean);
             resolve({id: resultId('trend', p.id, params), kind: 'trend', params: params, scale: scale, crs: crs,
-              project: project, source: c.source, warnings: c.warnings.concat(partial.warnings, marked.warnings, dust ? [dust] : [], placeWarnings(e, [p]), meanWarnings(e, r, c.params.metric)), first: first, trend: t,
+              project: project, source: c.source, warnings: c.warnings.concat(partial.warnings, marked.warnings, dust ? [dust] : [], depend, placeWarnings(e, [p]), meanWarnings(e, r, c.params.metric)), first: first, trend: t,
               years: yearly.map(function (x) { return {year: x.year, value: x.value, n_images: x.n_images, coverage: x.coverage}; })});
           } catch (err) { reject(err); }
         }, progress, null, true);  // with the coverage of each year
@@ -1547,7 +1548,7 @@
   // Results ----------------------------------------------------------------------------------------------------------
 
   var charts = [];
-  var TEST_NAMES = {'mk': 'Mann-Kendall', 'hamed-rao': 'Hamed-Rao', 'tfpw': 'TFPW'};
+  var TEST_NAMES = {'mk': 'Mann-Kendall', 'mk-ar1': 'MK-AR1', 'hamed-rao': 'Hamed-Rao', 'tfpw': 'TFPW'};
   var KIND = {ficha: t('Ficha rápida'), value: t('Valor del periodo'), series: t('Serie temporal'), trend: t('Tendencia'), layer: t('Capa')};
 
   function meta(r) {
@@ -1660,7 +1661,9 @@
         '<tr><td>' + i18n.t('Pendiente de Sen') + '</td><td class="num"><b>' + num(t.slope) + '</b> ' + esc((ut || '') + i18n.t('/año')) + '</td></tr>' +
         '<tr><td>' + i18n.t('τ de Kendall') + '</td><td class="num">' + num(t.tau, 3) + '</td></tr>' +
         '<tr><td>p (' + esc(TEST_NAMES[r.params.test || 'mk']) + ')</td><td class="num">' + num(t.p_value, 3) + '</td></tr>' +
-        '<tr><td>' + esc(i18n.t('Significativa (p < {0})', dec('0.05'))) + '</td><td class="num">' + (t.significant ? i18n.t('sí') : i18n.t('no')) + '</td></tr></table>';
+        '<tr><td>' + esc(i18n.t('Significativa (p < {0})', dec('0.05'))) + '</td><td class="num">' + (t.significant ? i18n.t('sí') : i18n.t('no')) + '</td></tr>' +
+        (typeof t.p_ar1 === 'number' ? '<tr><td>p (MK-AR1)</td><td class="num">' + num(t.p_ar1, 3) + '</td></tr>' +
+          '<tr><td>' + i18n.t('φ (cuánto depende un año del anterior)') + '</td><td class="num">' + num(t.phi, 2) + '</td></tr>' : '') + '</table>';
     } else if (r.kind === 'layer') {
       var ul = unitText(e, r.params.metric || 'mean');
       body = '<img class="layer-img" data-img="' + i + '" alt="">' +
@@ -1675,6 +1678,11 @@
   }
 
   var shown = [], imgUrls = [];
+  // The disclaimer of every tool of MonitorEO (monitoreo.about.DISCLAIMER, in the catalog), in the language of the app
+  function disclaimerHtml() {
+    var a = mo.CATALOG.about || {}, l = i18n.lang === 'en' ? 'en' : 'es';
+    return a.disclaimer ? '<p class="muted small disclaimer"><b>' + t('Aviso') + ':</b> ' + esc(a.disclaimer[l]) + '</p>' : '';
+  }
   function drawResults() {
     charts.forEach(function (c) { c.destroy(); });
     charts = [];
@@ -1687,7 +1695,7 @@
       rs.sort(function (a, b) { return a.computed < b.computed ? 1 : -1; });
       shown = rs;
       $('an-results').innerHTML = rs.length ? '<div class="muted small" style="margin:0 2px 8px">' + t('Resultados guardados en el teléfono ({0})', rs.length) + '</div>' +
-        rs.map(cardHtml).join('') : '<div class="muted small">' + t('Aún no hay resultados guardados para este punto.') + '</div>';
+        rs.map(cardHtml).join('') + disclaimerHtml() : '<div class="muted small">' + t('Aún no hay resultados guardados para este punto.') + '</div>';
       rs.forEach(function (r, i) {
         var im = document.querySelector('img[data-img="' + i + '"]');
         if (im && r.image) { var u = URL.createObjectURL(r.image); imgUrls.push(u); im.src = u; }
@@ -1811,7 +1819,7 @@
     (about.version ? ' (' + t('versión {0}', esc(about.version)) + ')' : '') + '.<br>' + t('Cita:') + ' Observatorio de Cambio Global de Sierra ' +
     'Nevada (2026). MonitorEO [Software]. Zenodo. https://doi.org/10.5281/zenodo.23814894 · Gorelick et al. (2017). ' +
     'Google Earth Engine. Remote Sensing of Environment, 202, 18–27. https://doi.org/10.1016/j.rse.2017.06.031. ' +
-    t('Contiene datos modificados de Copernicus Sentinel; Landsat por cortesía del USGS.');
+    t('Contiene datos modificados de Copernicus Sentinel; Landsat por cortesía del USGS.') + disclaimerHtml();
 
   // Suggest a change or report an error, as in the other tools of MonitorEO (monitoreo.about.feedback('campo', version)):
   // an issue of GitHub or the anonymous form, both filled with the tool and the version

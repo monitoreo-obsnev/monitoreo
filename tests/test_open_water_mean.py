@@ -33,7 +33,9 @@ def test_only_the_open_water_ndwi_and_its_mean_or_median():
 
 def test_only_the_tools_whose_values_are_of_the_region():
 	for tool in services.OF_THE_REGION:
-		assert 'break 0' in services.open_water_warning(tool, S2), tool
+		text = services.open_water_warning(tool, S2)
+		assert 'break 0' in text and 'open water' in text, tool
+		assert 'flooded crops can stay below 0' in text and 'LSWI' in text and 'NDVI' in text, tool  # not for the paddies
 		assert hasattr(services, tool)
 	for tool in ('trend_map', 'compare_map', 'map_layer', 'area_by_class', 'region_stats', 'image_count'):
 		assert services.open_water_warning(tool, S2) is None, tool

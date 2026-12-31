@@ -17,6 +17,13 @@
   earth_engine = "Gorelick, N., Hancher, M., Dixon, M., Ilyushchenko, S., Thau, D., & Moore, R. (2017). Google Earth Engine: Planetary-scale geospatial analysis for everyone. Remote Sensing of Environment, 202, 18\u201327. https://doi.org/10.1016/j.rse.2017.06.031",
   cite_also = c(en = "MonitorEO computes with Google Earth Engine; cite it too, and the references of each result (of its variables, data and methods)",
                 es = "MonitorEO calcula con Google Earth Engine; c\u00edtalo tambi\u00e9n, y las referencias de cada resultado (de sus variables, datos y m\u00e9todos)"),
+  # the disclaimer of every tool (monitoreo.about.DISCLAIMER) and its section of the manual
+  disclaimer = c(en = "The input data (satellite images, models and maps) and the algorithms of MonitorEO are subject to errors and under continuous revision, so the results may change from one version to another. The statistical tests can give false positives (a change that is not real) and false negatives (a real change that goes undetected). Check the results with field data or other independent sources before making decisions with them.",
+                 es = "Tanto los datos de entrada (im\u00e1genes de sat\u00e9lite, modelos y mapas) como los algoritmos de MonitorEO est\u00e1n sujetos a errores y en continua revisi\u00f3n, por lo que los resultados pueden cambiar de una versi\u00f3n a otra. Los tests estad\u00edsticos pueden dar falsos positivos (un cambio que no es real) y falsos negativos (un cambio real que no se detecta). Contrasta los resultados con datos de campo u otras fuentes independientes antes de tomar decisiones con ellos."),
+  disclaimer_short = "The input data and the algorithms are subject to errors and under continuous revision, and the statistical tests can give false positives or negatives.",  # when the package is attached
+  disclaimer_title = c(en = "Disclaimer", es = "Aviso"),
+  limitations = c(en = "https://github.com/monitoreo-obsnev/monitoreo/wiki/Concepts#limitations-and-errors",
+                  es = "https://github.com/monitoreo-obsnev/monitoreo/wiki/Conceptos#limitaciones-y-errores"),
   how_to_cite = c(en = "How to cite", es = "C\u00f3mo citar"),
   # the message when the package is attached: the projects of the acknowledgements, each with its code
   short = c(en = paste("MonitorEO-OBSNEV (University of Granada), an output of the projects EVEREST (PID2023-151939OB-I00,",
@@ -26,18 +33,22 @@
   repository = "https://github.com/monitoreo-obsnev/monitoreo")
 
 .onAttach <- function(libname, pkgname) {
-  # two lines: the projects that fund it (its acknowledgements in full, the citation of Google Earth Engine and the
-  # description: mo_about()) and how to cite it
-  packageStartupMessage(.about$short[["en"]], "\n", .about$how_to_cite[["en"]], ": ", .about$citation)
+  # three lines: the projects that fund it (its acknowledgements in full, the citation of Google Earth Engine and the
+  # description: mo_about()), how to cite it and the disclaimer
+  packageStartupMessage(.about$short[["en"]], "\n", .about$how_to_cite[["en"]], ": ", .about$citation, "\n",
+                        .about$disclaimer_title[["en"]], ": ", .about$disclaimer_short)
 }
 
 #' What MonitorEO-OBSNEV is, who funds it and how to cite it
 #'
 #' Prints the description, the acknowledgements, the citation of MonitorEO (with its DOI) and that of Google Earth
-#' Engine, where it computes, and returns them invisibly. The citation is also that of \code{citation("monitoreo")}.
+#' Engine, where it computes, and the disclaimer (the data and the algorithms have errors, and the statistical tests give
+#' false positives and false negatives), and returns them invisibly. The citation is also that of
+#' \code{citation("monitoreo")}.
 #' @param lang language of the texts: \code{"en"} or \code{"es"}.
-#' @return A list (description, acknowledgements, citation, doi, earth_engine, manual, repository and logos: the paths
-#'   of the logos when the Python package monitoreo is available), invisibly.
+#' @return A list (description, acknowledgements, citation, doi, earth_engine, disclaimer, limitations (the section of
+#'   the manual that explains it), manual, repository and logos: the paths of the logos when the Python package
+#'   monitoreo is available), invisibly.
 #' @references Gorelick, N., Hancher, M., Dixon, M., Ilyushchenko, S., Thau, D., & Moore, R. (2017). Google Earth
 #'   Engine: Planetary-scale geospatial analysis for everyone. Remote Sensing of Environment, 202, 18--27.
 #'   \doi{10.1016/j.rse.2017.06.031}
@@ -50,12 +61,14 @@ mo_about <- function(lang = "en") {
   lang <- if (lang %in% c("en", "es")) lang else "en"
   out <- list(description = .about$description[[lang]], acknowledgements = .about$acknowledgements[[lang]],
               citation = .about$citation, doi = .about$doi, earth_engine = .about$earth_engine,
+              disclaimer = .about$disclaimer[[lang]], limitations = .about$limitations[[lang]],
               manual = .about$manual, repository = .about$repository, logos = character())
   if (reticulate::py_module_available("monitoreo")) {
     out$logos <- unlist(reticulate::import("monitoreo.about", convert = TRUE)$about(lang)$logos)
   }
   cat("MonitorEO-OBSNEV\n\n", out$description, "\n\n", out$acknowledgements, "\n\n", .about$how_to_cite[[lang]],
-      ": ", out$citation, "\n", .about$cite_also[[lang]], ": ", out$earth_engine, "\n\n", out$manual, "\n",
+      ": ", out$citation, "\n", .about$cite_also[[lang]], ": ", out$earth_engine, "\n\n", .about$disclaimer_title[[lang]], ": ",
+      out$disclaimer, "\n", out$limitations, "\n\n", out$manual, "\n",
       sep = "")
   invisible(out)
 }
@@ -1967,7 +1980,7 @@ axis_numbers <- function(x) if (length(x) == 2) as.numeric(unlist(x)) else NULL
 #' the RBR, the range of the index in each region (minimum to maximum, thin; p10 to p90, thick; the median, a point).
 #'
 #' The points of a series and the bars of the anomalies are hollow where less than half of the pixels of the region have
-#' data (coverage below 0.5), and the points of the incomplete steps (partial 1: a sum, or snow cover days, of a year that
+#' data (coverage below 0.5), and the points of the incomplete steps (partial 1: a year or a season that
 #' is not over or that the period cuts, or a step with a gap of the collection) are hollow diamonds (hollow bars), which
 #' a line under the chart says.
 #'
@@ -3128,6 +3141,7 @@ area_summary <- function(items) {
       out[[paste0(k, "_ha")]] <- as.numeric(one(i[[k]]$ha))
     }
     for (k in c("first_last", "first_lowest", "lowest_last")) {
+      out[[paste0(k, "_ha")]] <- as.numeric(one(i$changes[[k]]$ha))
       out[[paste0(k, "_percent")]] <- as.numeric(one(i$changes[[k]]$percent))
       out[[paste0(k, "_unsure")]] <- as.logical(one(i$changes[[k]]$unsure))
     }
@@ -3163,7 +3177,7 @@ area_summary <- function(items) {
 #'   trend (default: \code{"annual"}). With a land cover map or the classes of a categorical layer it is an error.
 #' @param part,alpha with \code{trend}: the part of the year (month 1-12 or 16 days 1-23) and the p-value below which a
 #'   trend is significant.
-#' @param test with \code{trend}: the trend test, \code{"mk"}, \code{"hamed-rao"} or \code{"tfpw"} (see
+#' @param test with \code{trend}: the trend test, \code{"mk"}, \code{"mk-ar1"}, \code{"hamed-rao"} or \code{"tfpw"} (see
 #'   \code{mo_trend_table()}).
 #' @param min_years with \code{trend}: the years with data that each pixel needs (see \code{mo_trend_map()}).
 #' @param metric the temporal metric (default: the median; with \code{trend}, that of each year, the mean).
@@ -3178,7 +3192,8 @@ area_summary <- function(items) {
 #'   (1: the step sees less than 0.8 of what the best step of the region sees, too few hectares); and the attributes step,
 #'   season and summary (a row per region and class: the date, name and hectares of the first, lowest, highest and last
 #'   step, first_last_percent, first_lowest_percent and lowest_last_percent, the changes in \%, with first_last_unsure,
-#'   ..., \code{TRUE} if the pixels without data could turn the change round, and n_steps, without the steps marked);
+#'   ..., \code{TRUE} if the pixels without data could turn the change round, first_last_ha, ..., the changes in hectares,
+#'   to read instead of a percent of a base close to 0, and n_steps, without the steps marked);
 #'   \code{mo_plot()} then draws the hectares over time, a panel per class.
 #' @section References: The result carries its references (with DOI): those of the land cover map and of its table of
 #'   correspondences, or of the formula or algorithm of the variable, of its Earth Engine datasets, of the method
@@ -3487,27 +3502,29 @@ mo_download_variables <- function(recipe, area, folder, layer = NULL, only = NUL
 #' @param alpha significance level of the trend test.
 #' @param deseasonalize with \code{step = "annual"}: each year from its monthly anomalies, every month weighing the
 #'   same (not the mean of its images, which weighs more the months with more clear images, as the summer LST).
-#' @param test the trend test: \code{"mk"} (Mann-Kendall), \code{"hamed-rao"} (its variance corrected for the
-#'   autocorrelation of the yearly values, Hamed & Rao 1998) or \code{"tfpw"} (trend-free pre-whitening, Yue et al.
+#' @param test the trend test: \code{"mk"} (Mann-Kendall), \code{"mk-ar1"} (corrected for years that depend on the
+#'   one before), \code{"hamed-rao"} (its variance corrected for the autocorrelation of the yearly values, Hamed & Rao 1998) or \code{"tfpw"} (trend-free pre-whitening, Yue et al.
 #'   2002). Yearly values that depend on those of the years before make the Mann-Kendall test find significant trends
-#'   too often.
+#'   too often; with the few years of the satellites, \code{"hamed-rao"} and \code{"tfpw"} do not mend it. \code{"mk-ar1"}
+#'   needs 8 years. The table of \code{mo_trend_table()} has its p-value (p_ar1) and phi, how much a year depends on the one
+#'   before, whatever the test, with a warning when a significant trend is not so with it; the maps only have the test chosen. On a map, mk-ar1 takes 4 to 8 times as long as mk.
 #' @param zones the trend of each zone of each feature instead, to know whether it depends on the elevation, the land
 #'   cover..., as in \code{mo_region_stats()}: the bands of a variable, e.g.
 #'   \code{list(variable = "ELEVATION", sensor = "Copernicus", breaks = c(2000, 2400))}, the classes of a categorical
 #'   layer or the land covers of a map, \code{list(landcover = "CORINE", year = 2018)}. A row per zone (with the columns
 #'   feature, zone, zone_label, zone_from and zone_to; region: the feature and its zone), and the attribute
 #'   zone_differences: the trend of the yearly difference between each pair of zones (zone minus other_zone), with its
-#'   p-value corrected for the number of pairs (p_adjusted, Holm 1979). Only there can be read whether the trends differ
+#'   p-value corrected for the number of pairs (p_adjusted, Holm 1979; p_ar1_adjusted, the same of p_ar1). Only there can be read whether the trends differ
 #'   (significant: p_adjusted < \code{alpha}): a zone with a significant trend and another without one is no evidence of
 #'   it (Gelman & Stern 2006).
 #' @return A data.frame (region, part (the part of the year as a number: the month, the 16-day period or 0 for
 #'   the year; that of \code{part} of the trend maps), key, label, n, tau, z, p_value, significant, slope (per year), intercept, first_year,
-#'   last_year, n_ratio (n/n* of hamed-rao), r1 (the lag-1 autocorrelation removed by tfpw)) with the attributes yearly (the yearly values), chart and the attributes title, unit, ylabel (title of
+#'   last_year, n_ratio (n/n* of hamed-rao and mk-ar1), r1 (the lag-1 autocorrelation removed by tfpw), p_ar1, phi) with the attributes yearly (the yearly values), chart and the attributes title, unit, ylabel (title of
 #'   the y axis of the chart), scale, csv, references and credits (see \code{mo_references()}), and seasonal and
 #'   regional: data.frames of the seasonal Kendall test of each region over the parts of a monthly or 16-day step
 #'   (Hirsch et al. 1982; z_corrected and p_corrected with the covariance of the parts, Hirsch & Slack 1984) and of the
 #'   regional Kendall test of each part over the regions (Helsel & Frans 2006), with series, n, years, S, tau, z,
-#'   p_independent, z_corrected, p_corrected, slope (the median of the slopes within each series), significant
+#'   p_independent, z_corrected, p_corrected, p_ar1 (p_corrected if each year depends on the one before), phi, slope (the median of the slopes within each series), significant
 #'   (p_corrected < alpha), and the homogeneity test of van Belle & Hughes (1984), whether the series share the trend:
 #'   chi2_homogeneity, p_homogeneity (independent series), p_homogeneity_corrected (with their covariance) and
 #'   homogeneous (FALSE, with a warning, if they differ at alpha: read the trend of each one, not the common one).
@@ -3539,6 +3556,12 @@ mo_download_variables <- function(recipe, area, folder, layer = NULL, only = NUL
 #'
 #' Hamed, K. H., & Rao, A. R. (1998). A modified Mann-Kendall trend test for autocorrelated data. Journal of
 #'   Hydrology, 204(1--4), 182--196. \doi{10.1016/S0022-1694(97)00125-X}
+#'
+#' Marriott, F. H. C., & Pope, J. A. (1954). Bias in the estimation of autocorrelations. Biometrika, 41(3--4),
+#'   390--402. \doi{10.1093/biomet/41.3-4.390}
+#'
+#' van Giersbergen, N. P. A. (2005). On the effect of deterministic terms on the bias in stable AR models. Economics
+#'   Letters, 89(1), 75--82. \doi{10.1016/j.econlet.2005.05.013}
 #'
 #' Yue, S., Pilon, P., Phinney, B., & Cavadias, G. (2002). The influence of autocorrelation on the ability to detect
 #'   trend in hydrological series. Hydrological Processes, 16(9), 1807--1829. \doi{10.1002/hyp.1095}
@@ -3628,6 +3651,12 @@ mo_trend_table <- function(region, variable = NULL, sensor = NULL, start, end, s
 #' Hamed, K. H., & Rao, A. R. (1998). A modified Mann-Kendall trend test for autocorrelated data. Journal of
 #'   Hydrology, 204(1--4), 182--196. \doi{10.1016/S0022-1694(97)00125-X}
 #'
+#' Marriott, F. H. C., & Pope, J. A. (1954). Bias in the estimation of autocorrelations. Biometrika, 41(3--4),
+#'   390--402. \doi{10.1093/biomet/41.3-4.390}
+#'
+#' van Giersbergen, N. P. A. (2005). On the effect of deterministic terms on the bias in stable AR models. Economics
+#'   Letters, 89(1), 75--82. \doi{10.1016/j.econlet.2005.05.013}
+#'
 #' Yue, S., Pilon, P., Phinney, B., & Cavadias, G. (2002). The influence of autocorrelation on the ability to detect
 #'   trend in hydrological series. Hydrological Processes, 16(9), 1807--1829. \doi{10.1002/hyp.1095}
 #'
@@ -3698,6 +3727,12 @@ mo_trend_map <- function(region, variable = NULL, sensor = NULL, start, end, ste
 #'
 #' Hamed, K. H., & Rao, A. R. (1998). A modified Mann-Kendall trend test for autocorrelated data. Journal of
 #'   Hydrology, 204(1--4), 182--196. \doi{10.1016/S0022-1694(97)00125-X}
+#'
+#' Marriott, F. H. C., & Pope, J. A. (1954). Bias in the estimation of autocorrelations. Biometrika, 41(3--4),
+#'   390--402. \doi{10.1093/biomet/41.3-4.390}
+#'
+#' van Giersbergen, N. P. A. (2005). On the effect of deterministic terms on the bias in stable AR models. Economics
+#'   Letters, 89(1), 75--82. \doi{10.1016/j.econlet.2005.05.013}
 #'
 #' Yue, S., Pilon, P., Phinney, B., & Cavadias, G. (2002). The influence of autocorrelation on the ability to detect
 #'   trend in hydrological series. Hydrological Processes, 16(9), 1807--1829. \doi{10.1002/hyp.1095}

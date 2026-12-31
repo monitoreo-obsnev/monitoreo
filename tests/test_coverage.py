@@ -606,6 +606,8 @@ def test_the_panel_of_the_app_keeps_the_notes_of_each_computation():
 	                     timeout=120)
 	assert run.returncode == 0, run.stderr
 	out = json.loads(run.stdout)
+	for name in ('noData', 'zones', 'profile', 'held'):  # under each result, the disclaimer (about.DISCLAIMER)
+		assert out[name].pop().startswith('Disclaimer: ')
 	ndwi = coverage.of_entry(catalog.find('NDWI', 'Modis', 'MODIS/MOD09GA_006_NDWI'))['text']
 	assert out['noData'] == [
 		f'⚠ The images of {ndwi} end on 2023-02-17 (in the copy of the Earth Engine data catalog of '

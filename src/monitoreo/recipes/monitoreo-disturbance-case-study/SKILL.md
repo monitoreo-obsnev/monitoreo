@@ -57,7 +57,7 @@ Concepts) explains each one.
   for series that cross 2013 (not the LST, SCF, SCD, SMOD, CF, NDWI and NDSI).
 - `anomalies` (z of each step against the same part of the year in the years before the event, and the episodes of
   consecutive anomalous steps); `trend_table` / `trend_map` before and after the event (Mann-Kendall and Sen;
-  `hamed-rao` for autocorrelated series). Read the difference affected - control: the change of Landsat sensor and the
+  `p_ar1` of the table, or the test `mk-ar1`, if the years depend on the one before). Read the difference affected - control: the change of Landsat sensor and the
   climate of the region move both.
 
 ## 4. Recovery
