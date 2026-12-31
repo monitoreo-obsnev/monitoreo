@@ -108,6 +108,12 @@ METHODS = {
 	'area_by_class_breaks': 'El mapa de la variable (la métrica temporal de las imágenes del periodo en cada píxel) cortado en '
 	                        'los límites (un valor igual a un límite va a la clase de encima), y la superficie real de cada '
 	                        'píxel sumada por clase sobre cada entidad; % de la superficie con valores.',
+	'area_by_class_steps': 'El mapa de la variable en cada paso (la métrica temporal de las imágenes de cada año, temporada, mes o '
+	                       '16 días en cada píxel) cortado en los límites, los mismos en todos los pasos (un valor igual a un límite '
+	                       'va a la clase de encima), y la superficie real de cada píxel sumada por clase sobre cada entidad; % de la '
+	                       'superficie con valores en el paso. Los píxeles sin datos no son de ninguna clase, así que las hectáreas de '
+	                       'un paso con muchos son demasiado bajas: los pasos que ven menos de 0,8 de lo que ve el mejor, y los '
+	                       'incompletos, se marcan y se dejan fuera del primero, el más bajo, el más alto y el último.',
 	'area_by_class_trend': 'La tendencia en cada píxel (prueba de Mann-Kendall, véase Prueba de tendencia, y pendiente de Sen '
 	                       'de los valores anuales) en tres clases: descenso significativo (valor p menor que alpha, pendiente '
 	                       'menor que 0), sin tendencia significativa y aumento significativo; la superficie real de cada píxel '
@@ -201,7 +207,7 @@ LABELS = {
 	'Coverage (reference)': 'Cobertura (referencia)', 'Coverage (other)': 'Cobertura (otro)', 'Zone': 'Zona',
 	'Majority class': 'Clase mayoritaria', 'Mean': 'Media', 'Median': 'Mediana', 'Std. dev.': 'Desv. típica',
 	'Min.': 'Mín.', 'Max.': 'Máx.', 'File': 'Archivo', 'Discarded pixels': 'Píxeles descartados', 'Class': 'Clase',
-	'Biome': 'Bioma', 'Land cover': 'Cubierta del suelo', 'From': 'De', 'To': 'A', 'Hectares': 'Hectáreas',
+	'Biome': 'Bioma', 'Land cover': 'Cubierta del suelo', 'From': 'De', 'To': 'A', 'Hectares': 'Hectáreas', 'Hectares without data': 'Hectáreas sin datos',
 	'% of the area with classes': '% de la superficie con clases', 'Distance (m)': 'Distancia (m)',
 	'Elevation (m)': 'Elevación (m)', 'Elevation': 'Elevación', 'Longitude': 'Longitud', 'Latitude': 'Latitud',
 	'Severity class': 'Clase de severidad', 'dNBR from': 'dNBR desde', 'dNBR to': 'dNBR hasta',

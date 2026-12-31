@@ -227,9 +227,10 @@ def _cited(fn):
 
 def drift_warning(tool, args):
 	"""The warning of the change of the hour of MODIS or of Landsat (coverage.drift_warning) for the call of TOOL with the arguments
-	ARGS, if its result is a change between years (coverage.CHANGES, and area_by_class of a trend) of a land surface
+	ARGS, if its result is a change between years (coverage.CHANGES, and area_by_class of a trend or in steps) of a land surface
 	temperature of them, of the catalog or by its ID (collection and band); else None."""
-	if tool not in coverage.CHANGES and not (tool == 'area_by_class' and args.get('trend')):
+	if tool not in coverage.CHANGES and not (
+			tool == 'area_by_class' and (args.get('trend') or args.get('breaks') is not None and args.get('step'))):
 		return None
 	var = args.get('variable')
 	entry = references._entry(var, args.get('sensor'), args.get('collection'), args.get('ref')) \
@@ -3219,8 +3220,10 @@ def ramp_entry(spec):
 	a logarithmic scale (maps.is_log): it is not the variable."""
 	entry = variable_entry(spec)
 	if entry is None or not spread(spec):
+		if entry and entry.get('class_colours') and spec.get('metric') == 'count':  # images: neither water nor land
+			return dict(entry, class_colours=None)
 		return entry
-	entry = dict(entry, log_ramp=False)
+	entry = dict(entry, log_ramp=False, class_colours=None)
 	if catalog.is_cv(spec.get('metric'), _between(spec)):
 		return dict(entry, minp=0, maxp=100)
 	lo, hi = entry.get('minp'), entry.get('maxp')
@@ -3702,44 +3705,37 @@ def unit_text_of(unit):
 	return unit_text(unit)
 
 
-@_cited
-def area_by_class(region, variable=None, sensor=None, start=None, end=None, metric=None, temporal='period',
-                  interannual='mean', season=None, quality=None, landcover=None, year=None, breaks=None, trend=False,
-                  step='annual', part=None, alpha=0.05, test='mk', scale=None, csv=None, chart=None, other_year=None,
-                  min_years=None, **source):
-	"""Hectares and % of each class over each feature of REGION (see monitoreo.classes), of one of:
-	LANDCOVER, a land cover map of YEAR (see landcover_maps; default: its last year), each class of the map with its
-	broad land cover; BREAKS, the map of a variable (as map_layer: METRIC, by default the median, TEMPORAL, INTERANNUAL;
-	also the fixed layers) cut at those values, e.g. [0.2, 0.4, 0.6] (below 0.2, 0.2 to 0.4, 0.4 to 0.6, 0.6 or more);
-	or TREND, the trend of a variable on each pixel (as trend_map: STEP, PART and METRIC of each year, by default the
-	mean), in significant
-	decrease, no significant trend and significant increase (p-value below ALPHA of the trend test TEST: 'mk',
-	'hamed-rao' or 'tfpw', see trend_table), the pixels with data in fewer than MIN_YEARS years (see trend_map) counted
-	as without data; or, for a categorical
-	layer (ECOREGION, BIOME, sensor RESOLVE) without breaks nor trend, its own classes (mode 'classes'): those with area
-	in some feature, the ecoregions with their biome (group, group_label) and the hectares of each biome
-	('by_group'), with the colours of the classes. The area of each pixel is
-	its true area, on pixels of SCALE metres (default: those of the data, bigger over big regions); the % is of the
-	area with a class (the pixels without data are not counted). Writes the table to CSV and a bar chart to CHART (PNG).
-	With a land cover map and OTHER_YEAR, its changes from YEAR to OTHER_YEAR instead (see monitoreo.classes): the
-	hectares of each pair of classes (mode 'transitions'), 'by_landcover' (those of each pair of broad land covers),
-	'changed_ha' and 'unchanged_ha' of each region, and a Sankey diagram of the broad land covers in CHART (of the
-	first feature of the region, named in its title, when it has several); features with the same name are numbered
-	('Sierra Nevada (2)').
-	With BREAKS or TREND, each row also has coverage: the fraction of the area of the feature (what where and
-	exclude_landcover keep) that has data. Below classes.MIN_COVERAGE a warning says so, since the hectares are only those
-	of that part; without any data, ha is None, not 0.
-	Returns {'rows': [{region, class, label, ..., ha, percent}] (every class in each feature, also in the features with
-	the same name), 'mode', 'classes': [{class, label, colour}], 'scale', 'unit', 'title', 'csv', 'chart'} and, for a
-	land cover map, 'by_landcover' (the hectares of each broad land cover in each feature)."""
+STEPS_OF_AREAS = ('annual', 'monthly', '16-day')
+
+
+def _check_area_step(mode, step, temporal):
+	"""ValueError (before Earth Engine) if the classes of MODE (classes.mode_of, not a trend) do not take STEP, or not with the
+	aggregation TEMPORAL of the map."""
+	if not step:
+		return
+	if mode == 'landcover':
+		raise ValueError('step is for the classes of a variable (breaks, trend): a land cover map has one map per year; for its '
+		                 'changes, give year and other_year')
+	if mode == 'classes':
+		raise ValueError('step is for the classes of a variable with dates (breaks, trend), not for those of a categorical layer')
+	if step not in STEPS_OF_AREAS:
+		raise ValueError(f"unknown step {step} for the area by class: use {', '.join(STEPS_OF_AREAS)}")
+	if temporal not in (None, '', 'period'):
+		raise ValueError(f"temporal '{temporal}' gives one map of all the years, and step '{step}' a map of each step: give one of "
+		                 'them (with step, metric is that of the images of each step)')
+
+
+def _class_image(region, variable=None, sensor=None, start=None, end=None, metric=None, temporal='period', interannual='mean',
+                 season=None, quality=None, landcover=None, year=None, breaks=None, trend=False, step=None, part=None,
+                 alpha=0.05, test='mk', scale=None, min_years=None, **source):
+	"""The image of the classes of area_by_class (its arguments, for one period), without computing their hectares: {'mode',
+	'image' (band 'class': the code of each pixel, not clipped, masked without data), 'regions' (ee.FeatureCollection),
+	'legend' ([(code, label, {more columns})]; None for a categorical layer, whose legend is that of its classes with area),
+	'colours' ({label: hex}), 'spec' (None for a land cover map), 'extra' (the columns of every row), 'unit', 'title', 'scale'
+	(m)}."""
 	klass = None if landcover else _categorical(variable, sensor, source)
 	mode = classes.mode_of(landcover, breaks, trend, klass)
-	if mode == 'landcover' and (variable or sensor or source.get('collection') or source.get('image')):
-		raise ValueError('a land cover map has its own classes: give landcover and year, without a variable nor sensor')
-	if other_year not in (None, ''):
-		if mode != 'landcover':
-			raise ValueError('other_year is for the changes of a land cover map between two years (with landcover)')
-		return _transitions(region, landcover, year, other_year, scale, csv, chart, source)  # the map, by its key
+	spec = None
 	if mode == 'landcover':
 		if source.get('where') or source.get('exclude_landcover'):
 			raise ValueError('where is for the classes of a variable (breaks, trend), not for those of a land cover map')
@@ -3763,8 +3759,7 @@ def area_by_class(region, variable=None, sensor=None, start=None, end=None, metr
 		img = classes.classify_breaks(value, cuts)
 		legend = [(c, label, {'value_from': lo, 'value_to': hi})
 		          for c, label, lo, hi in classes.break_classes(cuts, unit_text(unit))]
-		palette = maps.ramp(ramp_entry(spec))
-		colours = {label: _ramp_colour(palette, (i + 0.5) / len(legend)) for i, (_, label, _) in enumerate(legend)}
+		colours = dict(zip((label for _, label, _ in legend), classes.break_colours(cuts, ramp_entry(spec))))
 		extra = {}
 		title = f"Area of each class of {_named(spec, metric)}"
 	elif mode == 'classes':  # its own classes, on its pixels of the data (the mode would favour the biggest classes)
@@ -3777,7 +3772,7 @@ def area_by_class(region, variable=None, sensor=None, start=None, end=None, metr
 	else:
 		metric = metric or 'mean'  # the metric of each year of the trends
 		spec, regions, trend_img, part, native, name, unlimited, min_years, years = _trend(
-			region, variable, sensor, start, end, step, part, metric, season, quality, None, source, clip=False, test=test,
+			region, variable, sensor, start, end, step or 'annual', part, metric, season, quality, None, source, clip=False, test=test,
 			min_years=min_years)
 		if min_years > trends.MIN_YEARS:
 			_few_years(unlimited, regions, native, min_years, years, sample=_p_sample(regions, native))
@@ -3787,6 +3782,138 @@ def area_by_class(region, variable=None, sensor=None, start=None, end=None, metr
 		colours = {label: colour for _, label, colour in classes.trend_classes(diverging(spec))}
 		extra, unit = {}, _unit(spec)
 		title = f"Area of each class of the trend of {name} (p < {alpha:g})"  # the name says the test
+	return {'mode': mode, 'image': img, 'regions': regions, 'legend': legend, 'colours': colours, 'spec': spec, 'extra': extra,
+	        'unit': unit, 'title': title, 'scale': res}
+
+
+def _areas_by_step(region, variable, sensor, start, end, metric, season, quality, breaks, step, scale, csv, chart, progress,
+                   source):
+	"""area_by_class of the variable cut at BREAKS in each STEP of the period (see its docstring)."""
+	cuts = classes.check_breaks(breaks)
+	spec = make_spec(variable, sensor, start, end, metric=metric, season=season, quality=quality, **source)
+	variables.check_dates(spec, 'area by class in steps')
+	variables.check_step(spec, step, metric)
+	regions = areas.region(region)
+	geom = regions.geometry()
+	steps = timeseries.bins(spec, step)
+	native = float(variables.native_scale(spec))
+	res = scale or classes.scale_for(native, regions)
+	crs = timeseries.region_crs(regions)
+	unit = _unit(spec)
+	legend = [(c, label, {'value_from': lo, 'value_to': hi})
+	          for c, label, lo, hi in classes.break_classes(cuts, unit_text_of(unit))]
+	colours = dict(zip((label for _, label, _ in legend), classes.break_colours(cuts, ramp_entry(spec))))
+	partial = _warn_partial_sums(spec, step, metric)  # the totals with a part of their days
+	coverage.filtered_warning(spec)
+	variables.filled(spec, regions, steps, step)
+	col = variables.collection(spec, geom, res)
+	kept = variables.mask(spec, geom, res) if variables.kind(spec) == 'catalog' or spec.get('where') or \
+		spec.get('exclude_landcover') else None
+	images = [classes.with_no_data(classes.classify_breaks(variables.step_image(spec, col, a, b), cuts), kept) for a, b in steps]
+	coarse = timeseries.is_coarse(spec, res)
+	by_step = classes.hectares_steps(images, [c for c, _, _ in legend], regions, timeseries.fine_pixel(
+		res, areas.max_area(regions)) if coarse else res, crs, progress)
+	rows = classes.step_rows(steps, by_step, legend, variables.step_counts(spec, geom, steps))
+	# as the steps of a time series: a row per region and step, with its hectares with data as the value
+	n = len(legend)
+	series = [{'region': g[0]['region'], 'date': g[0]['date'], 'coverage': g[0]['coverage'] or 0, 'n_images': g[0]['n_images'],
+	           'value': None if g[0]['ha'] is None else sum(r['ha'] for r in g)}
+	          for g in (rows[i:i + n] for i in range(0, len(rows), n))]
+	marked = coverage.mark_partial(spec, series, steps, partial)
+	_, partial_steps = _seen_in_part(spec, marked, step, None, None, regions, left_out=False, steps=steps, scale=res)
+	cut = [s for s in classes.cut_steps(steps, step, spec['period'], spec.get('season')) if s[0] not in partial]
+	text = classes.cut_text([s for s in cut if any(r['date'] == s[0] and r['value'] is not None for r in series)], step,
+	                        spec.get('season'))
+	if text:
+		coverage._warn(text)
+	not_whole = {(r['region'], r['date']) for r in marked if r.get('partial')} | {
+		(r['region'], r['date']) for r in series if r['date'] in {a for a, _ in cut} and r['value'] is not None}
+	seen_less = {(p['region'], p['step']) for p in partial_steps} - {(r['region'], r['date']) for r in series if r['value'] is None}
+	for r in rows:
+		r.update({k: 1 for k, those in (('partial', not_whole), ('low_coverage', seen_less)) if (r['region'], r['date']) in those})
+	_few_pixels([{'region': r['region'], 'date': r['date'], 'n_pixels': (r['value'] or 0) * 1e4 / res ** 2} for r in series], spec,
+	            res)
+	title = f'Area of each class of {_title(spec)} | {step} {metric}'
+	out = {'rows': rows, 'mode': 'breaks', 'step': step, **_own_season(spec), 'scale': res, 'unit': unit, 'title': title,
+	       'csv': None, 'chart': None, 'summary': classes.summary(rows, step, spec.get('season')),
+	       'n_steps': len(steps), 'classes': [{'class': c, 'label': label, 'colour': colours[label]} for c, label, _ in legend]}
+	if partial_steps:
+		out['partial_steps'] = partial_steps
+	if csv:
+		meta = {'variable': _source_name(variable, source), 'sensor': sensor or '', 'step': step, 'metric': metric, 'scale_m': res,
+		        'period': '/'.join(spec['period'])}
+		out['csv'] = timeseries.write_csv(rows, csv, meta, classes.COLUMNS['steps'] + [
+			k for k in ('partial', 'low_coverage') if any(k in r for r in rows)])
+	if chart and rows:
+		try:
+			charts.area_steps_png(rows, colours, chart, title, source=coverage.source(), step=step, season=spec.get('season'))
+			out['chart'] = chart
+		except ImportError:  # no matplotlib: the table and the CSV are still there
+			pass
+	return out
+
+
+@_cited
+def area_by_class(region, variable=None, sensor=None, start=None, end=None, metric=None, temporal='period',
+                  interannual='mean', season=None, quality=None, landcover=None, year=None, breaks=None, trend=False,
+                  step=None, part=None, alpha=0.05, test='mk', scale=None, csv=None, chart=None, other_year=None,
+                  min_years=None, progress=None, **source):
+	"""Hectares and % of each class over each feature of REGION (see monitoreo.classes), of one of:
+	LANDCOVER, a land cover map of YEAR (see landcover_maps; default: its last year), each class of the map with its
+	broad land cover; BREAKS, the map of a variable (as map_layer: METRIC, by default the median, TEMPORAL, INTERANNUAL;
+	also the fixed layers) cut at those values, e.g. [0.2, 0.4, 0.6] (below 0.2, 0.2 to 0.4, 0.4 to 0.6, 0.6 or more);
+	or TREND, the trend of a variable on each pixel (as trend_map: STEP, by default annual, PART and METRIC of each year, by
+	default the mean), in significant
+	decrease, no significant trend and significant increase (p-value below ALPHA of the trend test TEST: 'mk',
+	'hamed-rao' or 'tfpw', see trend_table), the pixels with data in fewer than MIN_YEARS years (see trend_map) counted
+	as without data; or, for a categorical
+	layer (ECOREGION, BIOME, sensor RESOLVE) without breaks nor trend, its own classes (mode 'classes'): those with area
+	in some feature, the ecoregions with their biome (group, group_label) and the hectares of each biome
+	('by_group'), with the colours of the classes. The area of each pixel is
+	its true area, on pixels of SCALE metres (default: those of the data, bigger over big regions); the % is of the
+	area with a class (the pixels without data are not counted). Writes the table to CSV and a bar chart to CHART (PNG).
+	With a land cover map and OTHER_YEAR, its changes from YEAR to OTHER_YEAR instead (see monitoreo.classes): the
+	hectares of each pair of classes (mode 'transitions'), 'by_landcover' (those of each pair of broad land covers),
+	'changed_ha' and 'unchanged_ha' of each region, and a Sankey diagram of the broad land covers in CHART (of the
+	first feature of the region, named in its title, when it has several); features with the same name are numbered
+	('Sierra Nevada (2)').
+	With BREAKS and a STEP ('annual', 'monthly' or '16-day'), the classes through time, e.g. the hectares of water of a
+	reservoir each September (NDWI, BREAKS [0], STEP 'annual', SEASON ['09-01', '09-30']): the METRIC of the images of each
+	step of the period (and SEASON) on each pixel, cut at the breaks. The rows have also date (the first day of the step),
+	no_data_ha (the hectares of the region without data in it) and n_images, and partial (1) in those of an incomplete step
+	and low_coverage (1) in those of a step that sees less than 0.8 of what the best step of their region sees;
+	the features with the same name are numbered. The answer has also 'step', 'season', 'summary' (the first, lowest, highest
+	and last step of each class and the changes between them: monitoreo.classes.summary) and 'partial_steps' (those of
+	low_coverage or without data, as in time_series); the summary leaves out the partial and the low_coverage ones; CHART is a line of the hectares per class. PROGRESS(done, total): the steps computed. Without a STEP, a
+	single table of the whole period.
+	With BREAKS or TREND, each row also has coverage: the fraction of the area of the feature (what where and
+	exclude_landcover keep) that has data. Below classes.MIN_COVERAGE a warning says so, since the hectares are only those
+	of that part; without any data, ha is None, not 0.
+	Returns {'rows': [{region, class, label, ..., ha, percent}] (every class in each feature, also in the features with
+	the same name), 'mode', 'classes': [{class, label, colour}], 'scale', 'unit', 'title', 'csv', 'chart'} and, for a
+	land cover map, 'by_landcover' (the hectares of each broad land cover in each feature)."""
+	klass = None if landcover else _categorical(variable, sensor, source)
+	mode = classes.mode_of(landcover, breaks, trend, klass)
+	step = step or None
+	if mode != 'trend':  # an option that the classes do not take is an error, never ignored
+		_check_area_step(mode, step, temporal)
+		given = [k for k, v in (('part', part), ('min_years', min_years)) if v not in (None, '')]
+		if given:
+			raise ValueError(f"{' and '.join(given)}: only for the classes of the trend (trend)"
+			                 + ('; for a part of the year, give a season' if 'part' in given and mode == 'breaks' else ''))
+	if mode == 'landcover' and (variable or sensor or source.get('collection') or source.get('image')):
+		raise ValueError('a land cover map has its own classes: give landcover and year, without a variable nor sensor')
+	if other_year not in (None, ''):
+		if mode != 'landcover':
+			raise ValueError('other_year is for the changes of a land cover map between two years (with landcover)')
+		return _transitions(region, landcover, year, other_year, scale, csv, chart, source)  # the map, by its key
+	if step and mode == 'breaks':
+		return _areas_by_step(region, variable, sensor, start, end, metric or 'median', season, quality, breaks, step, scale, csv,
+		                      chart, progress, source)
+	made = _class_image(region, variable, sensor, start, end, metric, temporal, interannual, season, quality, landcover, year,
+	                    breaks, trend, step, part, alpha, test, scale, min_years, **source)
+	spec, regions, img, legend, colours, extra, unit, title, res = (made[k] for k in (
+		'spec', 'regions', 'image', 'legend', 'colours', 'extra', 'unit', 'title', 'scale'))
 	crs = timeseries.region_crs(regions)
 	coarse = mode != 'landcover' and timeseries.is_coarse(spec, res)  # the climate: on finer pixels, as region_stats
 	covered = mode in ('breaks', 'trend')  # the area without data too, to tell it from that of no class
@@ -3874,11 +4001,6 @@ def _landcover_used(m, year):
 	"""Note that the values of the call come from the land cover map M of YEAR (its dataset of that year, see
 	landcover.dataset): its data_source and the line «Data: ...» of its chart (see monitoreo.coverage)."""
 	coverage.used({'image': landcover.dataset(m, year)})
-
-
-def _ramp_colour(palette, t):
-	"""The colour (hex) at T (0 to 1) of the ramp PALETTE, as Earth Engine interpolates it."""
-	return '%02x%02x%02x' % animation.ramp(palette, 101)[int(round(max(0.0, min(1.0, t)) * 100))]
 
 
 # Exports -----------------------------------------------------------------------------------------------------------

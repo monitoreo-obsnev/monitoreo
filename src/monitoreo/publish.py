@@ -768,6 +768,10 @@ def _stat_es(s):
 	return f"percentil {m.group(1).replace('.', ',')}" if m else STATS_ES.get(s, s)
 
 
+# the classes of a variable in each step (area_by_class with breaks and step), in a title: in English and in Spanish
+AREA_STEPS = {'annual': ('each year', 'cada año'), 'monthly': ('each month', 'cada mes'), '16-day': ('each 16 days', 'cada 16 días')}
+
+
 def _title_es(tool, args):
 	"""A title in Spanish of the result of a call (as default_title)."""
 	var, season = _var(args), season_text(args.get('season'), 'es')
@@ -840,6 +844,8 @@ def _title_es(tool, args):
 			what = f'la tendencia de {var}' if step == 'annual' or not part else \
 				f'la tendencia de {MONTHS_ES[int(part) - 1]} de {var}' if step == 'monthly' else \
 				f'la tendencia del periodo de 16 días {part} de {var}'
+		elif args.get('breaks') is not None and args.get('step') in AREA_STEPS:
+			what += f", {AREA_STEPS[args['step']][1]}"
 		return f'Superficie de cada clase de {what}{dated}'
 	return var or 'Resultado'
 
@@ -939,6 +945,8 @@ def _default_title(tool, args, lang='en'):
 			what = f'the trend of {var}' if step == 'annual' or not part else \
 				f'the trend of {MONTHS[int(part) - 1]} of {var}' if step == 'monthly' else \
 				f'the trend of 16-day period {part} of {var}'
+		elif args.get('breaks') is not None and args.get('step') in AREA_STEPS:
+			what += f", {AREA_STEPS[args['step']][0]}"
 		return f'Area of each class of {what}' + (f', {period}{season}' if period and not is_static(args) else '')
 	return var or 'Result'
 
@@ -1429,9 +1437,8 @@ def breaks_legend(breaks, labels=None, colours=None, entry=None, unit='', lang='
 	"""The legend of a map drawn in the classes of its values, as area_by_class with BREAKS: {'type': 'breaks',
 	'breaks', 'classes': [{label, color}]}, the classes of classes.break_classes (below the first break, ..., the last
 	one or more), named by LABELS (class_labels) and with COLOURS (palette: one per class) if given, else with those of
-	area_by_class (the ramp of the variable of the catalog ENTRY)."""
+	area_by_class (classes.break_colours of the variable of the catalog ENTRY)."""
 	from . import classes
-	from .services import _ramp_colour
 	b = classes.check_breaks(breaks)
 	cl = classes.break_classes(b, unit_text(unit))
 	auto = _break_labels_es(b, unit_text(unit, lang='es')) if _es(lang) else [c[1] for c in cl]
@@ -1441,8 +1448,7 @@ def breaks_legend(breaks, labels=None, colours=None, entry=None, unit='', lang='
 		                 + ', '.join(auto))
 	cols = [str(c).lstrip('#').lower() for c in _list(colours)] if colours is not None else []
 	if len(cols) != len(cl) or not all(re.fullmatch(r'[0-9a-f]{6}', c) for c in cols):
-		ramp = maps.ramp(entry)
-		cols = [_ramp_colour(ramp, (i + 0.5) / len(cl)) for i in range(len(cl))]
+		cols = classes.break_colours(b, entry)
 	return {'type': 'breaks', 'breaks': b, 'classes': [{'label': n, 'color': f'#{c}'} for n, c in zip(names, cols)]}
 
 
@@ -1703,20 +1709,26 @@ def _area_classes(args, path):
 	services.area_by_class, for a result without them (the answer of the MCP server and its log): those of the broad
 	land covers, of the trend, of the colour ramp of the variable (ARGS) for its breaks, or of the classes of a
 	categorical layer."""
-	from . import classes
-	from .services import _ramp_colour
+	from . import classes, services
 	first = {}
 	for r in _read_csv(path):  # each feature has every class, in their order
 		first.setdefault(r['label'], r)
 	entry = _entry(args.get('variable'), args.get('sensor'), args.get('collection'), args.get('ref'))
 	trend = {c: colour for c, _, colour in classes.trend_classes(_change_ramp(entry, args))}
-	ramp = maps.ramp(entry)  # the data outside the catalog: the default one
+	cuts = [float(r['value_from']) for r in first.values() if r.get('value_from') not in (None, '')]
+	try:  # the ramp of a spread (std, cv) has another range
+		spec = services.make_spec(**{k: args[k] for k in ('variable', 'sensor', 'start', 'end', 'metric', 'collection', 'ref',
+		                                                  'temporal', 'interannual') if args.get(k)}) if entry else None
+		ramp = services.ramp_entry(spec) if spec else entry
+	except (ValueError, KeyError, TypeError):
+		ramp = entry
+	ramp = classes.break_colours(cuts, ramp) if cuts else []  # the data outside the catalog: the default one
 	out = []
 	for i, r in enumerate(first.values()):
 		code = int(float(r['class']))
 		colour = categorical.colour(entry, code) if categorical.is_categorical(entry) and not args.get('breaks') else \
 			classes.LANDCOVER_COLOURS.get(r['landcover'], '9e9e9e') if 'landcover' in r else \
-			_ramp_colour(ramp, (i + 0.5) / len(first)) if 'value_from' in r else trend.get(code)
+			ramp[i] if 'value_from' in r and i < len(ramp) else trend.get(code)
 		out.append({'class': code, 'label': r['label'], 'colour': colour})
 	return out
 

@@ -40,6 +40,8 @@ def bar_width(dates):
 HOLLOW_LABEL = 'data on less than 50 % of the region'  # the points drawn hollow (timeseries.hollow)
 
 
+# the hollow points of the hectares of a class (area_steps_png)
+LOW_AREA_LABEL = 'less of the region seen than in the other steps: too few hectares, do not compare'
 PARTIAL_LABEL = 'only a part of the days or images of the step: do not compare'  # hollow diamonds (timeseries.partial)
 
 
@@ -65,7 +67,7 @@ def _hollow_keys(drawn):
 	from matplotlib.lines import Line2D
 	return [Line2D([], [], linestyle='none', marker=marker, markersize=4, markerfacecolor='white',
 	               markeredgecolor='#555555', markeredgewidth=0.9, label=label)
-	        for label, marker in ((HOLLOW_LABEL, 'o'), (PARTIAL_LABEL, 'D')) if label in drawn]
+	        for label, marker in ((HOLLOW_LABEL, 'o'), (LOW_AREA_LABEL, 'o'), (PARTIAL_LABEL, 'D')) if label in drawn]
 
 
 def time_series_png(rows, path=None, title=None, ylabel=None, width=10, height=4.5, dpi=150, source=None, bars=False,
@@ -361,6 +363,63 @@ def areas_png(rows, colours=None, path=None, title=None, dpi=120, max_regions=6,
 	if title:
 		fig.suptitle(textwrap.fill(title, 100), fontsize=10)
 	fig.tight_layout(rect=(0, _with_source(fig, source), 1, 1))
+	return _png(fig, path)
+
+
+def area_steps_png(rows, colours=None, path=None, title=None, dpi=120, source=None, step='annual', season=None, max_classes=8,
+                   max_regions=10):
+	"""PNG (bytes) of the hectares of each class through time (ROWS: [{region, date, label, ha, coverage, partial}], see
+	monitoreo.classes.step_rows): a panel per class (the first MAX_CLASSES), each with its own axis from 0, so that a small
+	class (the water of a reservoir) is seen beside a big one (the land around it), with a line per region (the first
+	MAX_REGIONS); with a single region, a dark line over the colour of the class (COLOURS: {label: 'rrggbb'}), which may be almost
+	white. Gaps where a step has no data,
+	hollow points where it sees less of the region than the others (low_coverage: its hectares are too low), hollow diamonds in
+	the incomplete steps (partial).
+	The steps are named as STEP and SEASON say (composite.step_name)."""
+	from matplotlib.figure import Figure
+
+	labels = list(dict.fromkeys(r['label'] for r in rows))
+	regions = list(dict.fromkeys(r['region'] for r in rows))
+	shown, drawn = labels[:max_classes], regions[:max_regions]
+	fig = Figure(figsize=(9, 1.4 + 1.9 * len(shown)), dpi=dpi)
+	day = lambda r: dt.date.fromisoformat(r['date'])  # noqa: E731
+	low, first = set(), None
+	for i, label in enumerate(shown):
+		ax = fig.add_subplot(len(shown), 1, i + 1, **({'sharex': first} if first is not None else {}))
+		first = first or ax
+		for k, name in enumerate(drawn):
+			pts = [dict(r, value=r['ha']) for r in rows if r['label'] == label and r['region'] == name]
+			colour = '#404040' if len(regions) == 1 else f'C{k % 10}'
+			values = [r['value'] if r['value'] is not None else float('nan') for r in pts]
+			if len(regions) == 1:
+				ax.fill_between([day(r) for r in pts], values, color=f"#{(colours or {}).get(label, '6baed6')}", alpha=0.75, linewidth=0)
+			ax.plot([day(r) for r in pts], values, marker='o', markersize=4, linewidth=1.4, color=colour, label=name)
+			for text, marker, which in ((LOW_AREA_LABEL, 'o', lambda r: r.get('low_coverage') and not r.get('partial')),
+			                            (PARTIAL_LABEL, 'D', lambda r: r.get('partial'))):
+				hollow = [r for r in pts if r['value'] is not None and which(r)]
+				if hollow:
+					low.add(text)
+					ax.plot([day(r) for r in hollow], [r['value'] for r in hollow], color=colour, linestyle='none', marker=marker,
+					        markersize=5, markerfacecolor='white', markeredgecolor=colour, markeredgewidth=0.9, zorder=4)
+		top = max((r['ha'] for r in rows if r['label'] == label and r['region'] in drawn and r['ha'] is not None), default=0)
+		ax.set_ylim(0, 1.12 * top or 1)
+		ax.set_title(str(label), fontsize=9, loc='left')
+		ax.set_ylabel('ha', fontsize=8)
+		ax.tick_params(labelsize=8, labelbottom=i == len(shown) - 1)
+		ax.grid(alpha=0.3)
+	dates = sorted({day(r) for r in rows})
+	most = {'annual': 12 if composite.crosses_year(season) else 18, 'monthly': 12}.get(step, 10)
+	ticks = dates[::max(1, -(-len(dates) // most))]
+	first.set_xticks(ticks, [composite.step_name(d, step, season) for d in ticks])
+	left = [f'{len(v) - len(s)} more {what}' for v, s, what in ((labels, shown, 'classes'), (regions, drawn, 'regions'))
+	        if len(v) > len(s)]
+	if title:
+		fig.suptitle(textwrap.fill(title + (f" ({' and '.join(left)} in the table)" if left else ''), 100), fontsize=10)
+	handles = (first.get_legend_handles_labels()[0] if len(regions) > 1 else []) + _hollow_keys(low)
+	if handles:
+		_legend_below(fig, handles, source)
+	else:
+		fig.tight_layout(rect=(0, _with_source(fig, source), 1, 1))
 	return _png(fig, path)
 
 
