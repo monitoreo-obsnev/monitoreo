@@ -545,6 +545,8 @@ const ES = {
   'Warnings': 'Avisos', 'Earth Engine': 'Earth Engine',
   'No significant pixel': 'Ningún píxel significativo', 'No valid pixel': 'Ningún píxel válido',
   'Press one to compute with it.': 'Pulsa uno para calcular con él.',
+  'No name has that text: these are the closest ones. Press the one you meant.':
+    'Ningún nombre tiene ese texto: estos son los más parecidos. Pulsa el que querías.',
   'Press one to compute over it (IHO sea areas, Marine Regions).': 'Pulsa uno para calcular sobre él (áreas marinas de la IHO, Marine Regions).',
   ' · matches your request': ' · coincide con tu petición',
   'The highlighted one matches your request and is the one used; press another one to compute with it (also while computing: it is done afterwards).':
@@ -1628,7 +1630,8 @@ function unitsCard(e) {  // the administrative units found (FAO GAUL 2025; level
     list.append(b);
   }
   return el('article', {class: 'card'}, el('h3', {text: `Administrative units named «${e.query}»`}),
-            e.units.length ? el('p', {class: 'muted', text: 'Press one to compute with it.'}) : el('p', {text: 'None.'}), list);
+            e.units.length ? el('p', {class: 'muted', text: e.units[0].closest ?
+              'No name has that text: these are the closest ones. Press the one you meant.' : 'Press one to compute with it.'}) : el('p', {text: 'None.'}), list);
 }
 
 function seasCard(e) {  // the oceans and seas found (the sea areas of the IHO, Marine Regions): pressing one computes
@@ -1675,7 +1678,8 @@ function areasCard(e) {
     list.append(b);
   }
   const matching = e.areas.filter(a => a.match).length;  // several: none is used until the user chooses one
-  const help = matching > 1 ? 'The highlighted ones match your request: press the one to compute with.' :
+  const help = e.areas.length && e.areas[0].closest ?
+    'No name has that text: these are the closest ones. Press the one you meant.' : matching > 1 ? 'The highlighted ones match your request: press the one to compute with.' :
     matching ? 'The highlighted one matches your request and is the one used; press another one to compute with it ' +
     '(also while computing: it is done afterwards).' : 'Press one to compute with it.';
   return el('article', {class: 'card'}, el('h3', {text: `Protected areas named «${e.query}»`}),

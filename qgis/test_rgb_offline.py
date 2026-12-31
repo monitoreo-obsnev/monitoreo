@@ -428,4 +428,5 @@ assert dock.put_doy(True, True, 'doy') and not dock.doy.isChecked()
 print('SMOD and the right axis: OK')
 plugin.unload()
 QgsProject.instance().removeAllMapLayers()
-print('OK')
+print('OK', flush=True)
+os._exit(0)  # QGIS on Linux may crash (exit code 139) while Python takes its windows apart, after the test

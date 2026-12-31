@@ -36,7 +36,9 @@ References:
 """
 
 import datetime as dt
+import difflib
 import re
+import unicodedata
 
 from . import catalog
 
@@ -161,13 +163,40 @@ def _keys(names, m=None):
 				                 f"(landcover_maps gives their names; command line: monitoreo landcover --map {m['key']})")
 			k = code
 		elif k not in keys:
-			raise ValueError(f"unknown land cover {x!r}: use {', '.join(keys)}" + (
+			near = closest(x)
+			raise ValueError(f"unknown land cover {x!r}" + (f" (perhaps {' or '.join(near)}?)" if near else '')
+			                 + f": use {', '.join(keys)}" + (
 				f", or the codes of the classes of {m['name']}" if m is not None else
 				'. The zones are these broad land covers: for one class of the map, a condition of where, e.g. '
 				'{"landcover": "CORINE", "year": 2018, "classes": [312]}' if code is not None else ''))
 		if k not in out:
 			out.append(k)
 	return [k for k in out if isinstance(k, str) or m['classes'][str(k)] not in out]
+
+
+def closest(name):
+	"""The broad land covers closest to NAME, which is not one of them, the closest first, at most 2: ['grassland'] of
+	'grass', 'grasslands' or 'pastizal'. Those with a word that begins as NAME, or like it, in their key or their names in
+	English and Spanish; else, in what they include ('forest': trees). [] if none is close."""
+	text = _words(name)
+	if len(text) != 1 or len(text[0]) < 4:
+		return []
+
+	def like(word):
+		same = word.startswith(text[0]) or len(word) > 3 and text[0].startswith(word)
+		return 1.0 if same else difflib.SequenceMatcher(None, text[0], word).ratio()
+	for fields, least in ((('key', 'en', 'es'), 0.75), (('help', 'help_es'), 0.85)):
+		found = [(-max((like(w) for f in fields for w in _words(c.get(f) or '')), default=0), c['key']) for c in classes()]
+		found = [key for score, key in sorted(found, key=lambda x: x[0]) if -score >= least]
+		if found:
+			return found[:2]
+	return []
+
+
+def _words(text):
+	"""The words of TEXT in lower case, without accents."""
+	text = unicodedata.normalize('NFKD', str(text)).encode('ascii', 'ignore').decode('ascii').lower()
+	return re.findall('[a-z]+', text)
 
 
 def codes(m, keys):

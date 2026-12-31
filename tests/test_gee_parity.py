@@ -220,7 +220,11 @@ def test_the_reference_and_the_threshold_refused_as_the_package():
 	         ['monthly', '2015-01-01', '2022-12-31', None, 0, None],
 	         ['monthly', '2015-01-01', '2022-12-31', None, 2, 1],
 	         ['monthly', '2015-01-01', '2022-12-31', ['2015-01-01', '2020-12-31'], 2.5, 4],
-	         ['annual', '2015-01-01', '2022-12-31', ['x', 'y'], None, None]]
+	         ['annual', '2015-01-01', '2022-12-31', ['x', 'y'], None, None],
+	         ['annual', '2015-01-01', '2022-12-31', [2015, 2020], None, None],
+	         ['annual', '2015-01-01', '2022-12-31', ['2015', '2020-06-30'], None, None],
+	         ['annual', '2015-01-01', '2022-12-31', ['2015', '20'], None, None],
+	         ['annual', '2015-01-01', '2022-12-31', '2015', None, None]]
 	out = _node({'years': [], 'pixels': [], 'check': [], 'anomalies': [], 'anomalyCheck': cases, 'stats': []})
 	for c, got in zip(cases, out['anomalyCheck']):
 		args = [x for x in c]

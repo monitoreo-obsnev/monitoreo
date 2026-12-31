@@ -1569,7 +1569,11 @@ With any of them, `within` keeps only its part inside another region
   control may be two boxes: `affected='Casa de Campo', control='Coca'`.
 - **The WDPA ID** (`SITE_ID`) is looked up by name: `find_protected_areas('Doñana')` in Python and MCP,
   `mo_protected_areas("Doñana")` in R, `monitoreo parks Doñana` or the **Search** button of QGIS. The same name usually
-  has several designations (national park, natural park, SAC, SPA...) with different boundaries. Some examples:
+  has several designations (national park, natural park, SAC, SPA...) with different boundaries. The case and the
+  accents do not matter (`monfrague` finds *Monfragüe*; `donana`, *Doñana*): in the name, the longest word of the text may
+  have at most one accent (of a vowel, ñ or ç) that was not written, or the two of «-ção». When no name has the
+  text, the closest ones come (`monfrage` gives *Monfragüe*), marked as suggestions (`closest`): check which one it is before using it. The Earth
+  Engine app does not give the closest ones. Some examples:
 
   | Protected area | WDPA ID |
   |---|---|
@@ -1584,7 +1588,8 @@ With any of them, `within` keeps only its part inside another region
   that the WDPA only has as points (some 300 of the ~2,400) cannot be a region.
 - **The code of an administrative unit** is looked up by name: `find_admin_units('Granada', level=2,
   country='ESP')` in Python and MCP, `mo_admin_units("Granada", level = 2, country = "ESP")` in R, `monitoreo units
-  Granada --level 2 --country ESP`, the **Search** button of QGIS or of the app, or by asking the assistant. The units
+  Granada --level 2 --country ESP`, the **Search** button of QGIS or of the app, or by asking the assistant, with or
+  without accents and with the closest names when none has the text, as the protected areas. The units
   are those of [FAO GAUL 2025](https://data.apps.fao.org) (licence CC BY 4.0): level 1 (autonomous communities,
   regions, states...) and level 2 (provinces, districts, municipalities..., depending on the country). Each is named
   by its full name (*Granada, Andalucía, Spain*), because names repeat from one country to another. A country is the
@@ -3144,6 +3149,8 @@ without a z ends an episode. They are written to a CSV of the steps and another 
 mo.anomalies({'wdpa_id': 555700945}, 'NDVI', 'Modis', '2001-01-01', '2024-12-31', step='annual',
              season=['06-01', '09-30'], reference=['2001-01-01', '2015-12-31'], csv='anomalies.csv')
 ```
+
+The reference may also be given in years: `reference=[2001, 2015]` is from 1 January 2001 to 31 December 2015.
 
 The z says how unusual a step is against the variation of the reference years, not whether the change is lasting (for
 that, the [trends](#seasonal-trends-mann-kendall-and-sen) or the [recovery](#recovery-after-a-disturbance)).

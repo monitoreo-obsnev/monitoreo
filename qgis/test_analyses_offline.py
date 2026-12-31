@@ -926,4 +926,5 @@ for args in ({'variable': 'NDVI', 'sensor': 'Landsat', 'start': '2020-01-01', 'e
 assert layer_credits('A layer of my own') == [] and layer_credits(None) == []
 print('credits of the layers of an earlier plugin, without their heading:', len(old['credits']))
 plugin.unload()
-print('OK')
+print('OK', flush=True)
+os._exit(0)  # QGIS on Linux may crash (exit code 139) while Python takes its windows apart, after the test

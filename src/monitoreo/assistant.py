@@ -60,7 +60,7 @@ import webbrowser
 import zipfile
 
 from . import __released__, __version__, _gdal_data, about, areas, catalog, composite, countries, documents, engine
-from . import logs, manual, report, coverage, report_es, services, timeseries, warnings_es
+from . import logs, manual, placenames, report, coverage, report_es, services, timeseries, warnings_es
 from .variable import bands_of, check_rgb, pin_where
 from .publish import MONTHS, MONTHS_ES, STEPS_ES, _stat_es as stat_es, significant_text, stretch_text_es
 from .report_es import region_text_es
@@ -174,7 +174,8 @@ SIGNIFICANT = '|p<0.05'  # added to the key of a map with only those pixels
 RGB = '|rgb'  # added to the key of a map for that of the true colour of its images (rgb_map: the select Layer)
 RGB_SPEC = ('variable', 'sensor', 'start', 'end', 'temporal', 'interannual', 'season', 'quality',
             'collection')  # the arguments of a map that tell whether it has a true colour (see true_colour)
-AREA_KEYS = ('SITE_ID', 'NAME', 'DESIG', 'DESIG_ENG', 'IUCN_CAT', 'ISO3', 'COUNTRY', 'REP_AREA')  # of the protected areas
+AREA_KEYS = ('SITE_ID', 'NAME', 'DESIG', 'DESIG_ENG', 'IUCN_CAT', 'ISO3', 'COUNTRY', 'REP_AREA',
+             'closest')  # of the protected areas
 _DESIG = (r'(parque (nacional|natural|periurbano)|paraje natural|reserva (natural( concertada)?|de la biosfera)|'
           r'monumento natural|paisaje protegido|espacio natural( protegido)?|zona de especial conservaci[oó]n|zec|zepa|'
           r'lic|national park|natural park|nature park|(natural|nature|biosphere) reserve|natural monument|'
@@ -1134,6 +1135,9 @@ def areas_text(areas, question=''):
 	         + (f", {report._num(a['REP_AREA'])} km²" if a.get('REP_AREA') is not None else '')
 	         + (' (its designation matches the request)' if i < sum(matches) else '')
 	         for i, a in enumerate(ranked)]
+	if areas and areas[0].get('closest'):  # no name contains the text: the closest names, suggestions
+		return (f'No protected area contains that name; the {len(areas)} with the closest names, which the user sees in a '
+		        'list: ask the user which one (a typo?) before using any of them:\n' + '\n'.join(lines))
 	return (f'{len(areas)} protected areas; the user sees this list and can choose one in it:\n' + '\n'.join(lines)
 	        if areas else 'No protected area with that name: ask the user for another name or a layer.')
 
@@ -1271,8 +1275,13 @@ def asks(text):
 def must_choose(areas, said, last=''):
 	"""Whether the user has to choose among the protected AREAS found (with 'match' when their designation is in
 	SAID): several and none, or more than one, with the designation asked for, and none of their SITE_IDs in the
-	LAST message of the user (they have chosen it already, e.g. «... WDPA 389011»)."""
-	if len(areas) < 2 or any(re.search(rf'\b{a.get("SITE_ID")}\b', last) for a in areas):
+	LAST message of the user (they have chosen it already, e.g. «... WDPA 389011»). Always when they are only the closest
+	names (closest: a typo?)."""
+	if any(re.search(rf'\b{a.get("SITE_ID")}\b', last) for a in areas):
+		return False
+	if areas and areas[0].get('closest'):
+		return True
+	if len(areas) < 2:
 		return False
 	return sum(1 for a in areas if a.get('match', designated(a, said))) != 1
 
@@ -1293,7 +1302,8 @@ def units_text(units):
 		        'whole country (ISO3).')
 	source = 'municipalities of Spain, IGN' if all(unit_code(u)[0] == 3 for u in units) else 'FAO GAUL 2025'
 	if units[0].get('closest'):  # no name contains the text: the closest names, suggestions
-		return (f'No municipality of Spain contains that name; the {len(units)} closest names ({source}), which the '
+		what = 'municipality of Spain' if source.startswith('mun') else 'administrative unit'
+		return (f'No {what} contains that name; the {len(units)} closest names ({source}), which the '
 		        'user sees in a list: ask the user which one (a typo?) before using any of them:\n' + '\n'.join(lines))
 	return (f'{len(units)} administrative units ({source}); the user sees this list and can choose one in it:\n'
 	        + '\n'.join(lines))
@@ -1307,9 +1317,9 @@ def units_must_choose(units, text, last=''):
 		return True
 	if len(units) < 2 or any(re.search(rf'\b{unit_code(u)[1]}\b', last) for u in units):
 		return False
-	name = str(text).strip().lower()
+	name = placenames.fold(text)
 	return sum(1 for u in units
-	           if str(u.get(f'GAUL{unit_code(u)[0]}_NAME') or u.get('NAME') or '').strip().lower() == name) != 1
+	           if placenames.fold(u.get(f'GAUL{unit_code(u)[0]}_NAME') or u.get('NAME') or '') == name) != 1
 
 
 def seas_text(seas):
@@ -3788,9 +3798,10 @@ class Assistant:
 			                                 for i in (given if isinstance(given, list) else [given]))
 
 		ids = next((r['wdpa_id'] for r in self._regions(args) if unknown_in(r)), None)
-		if found and not self.unknown_areas(args):  # the ID of the model was among them
+		only_close = bool(found) and bool(found[0].get('closest'))  # a typo?: the user says which one
+		if found and not only_close and not self.unknown_areas(args):  # the ID of the model was among them
 			yield {'args': args}
-		elif len(unknown) == 1 and not isinstance(ids, list) and (len(matches) == 1 or len(found) == 1):
+		elif not only_close and len(unknown) == 1 and not isinstance(ids, list) and (len(matches) == 1 or len(found) == 1):
 			region = json.loads(json.dumps(args[key]))  # the region (or its within) with the protected area found
 			holder = next(r for r in self._regions({key: region}) if unknown_in(r))  # not one whose ID is known
 			holder['wdpa_id'] = (matches or found)[0]['SITE_ID']

@@ -164,4 +164,5 @@ for theme, text, variable, sensor in (('snow', 'CF', 'CF', None), ('vegetation',
 	assert v['variable'] == variable and sensor in (None, v['sensor']), (text, v)
 print('search of the variables: OK')
 plugin.unload()
-print('OK')
+print('OK', flush=True)
+os._exit(0)  # QGIS on Linux may crash (exit code 139) while Python takes its windows apart, after the test

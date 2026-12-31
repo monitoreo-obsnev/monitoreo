@@ -102,7 +102,8 @@ def widths(dock):
 	return {dock.tabs.tabText(i): dock.tabs.widget(i).widget().minimumSizeHint().width() for i in range(dock.tabs.count())}
 
 
-WIDTH = 450
+# the panel follows the font: 450 pixels with that of macOS, some more with a wider one (456 with the DejaVu Sans of Linux)
+WIDTH = max(450, round(1.7 * dock.fontMetrics().horizontalAdvance('The quick brown fox jumps over the lazy dog')))
 assert max(widths(dock).values()) <= WIDTH, widths(dock)
 
 
@@ -168,4 +169,5 @@ assert i18n.lang() == 'en' and plugin.dock.tabs.tabText(0) == 'Data'
 assert max(widths(plugin.dock).values()) <= WIDTH, widths(plugin.dock)
 print('least widths of the tabs:', widths(plugin.dock))
 plugin.unload()
-print('OK')
+print('OK', flush=True)
+os._exit(0)  # QGIS on Linux may crash (exit code 139) while Python takes its windows apart, after the test

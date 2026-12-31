@@ -39,7 +39,7 @@ import warnings
 
 import ee
 
-from . import catalog, countries
+from . import catalog, countries, placenames
 
 ECOREGIONS = 'RESOLVE/ECOREGIONS/2017'
 ECO_FIELDS = ['ECO_ID', 'ECO_NAME', 'BIOME_NAME', 'REALM']
@@ -960,25 +960,35 @@ def _within(fc, inside):
 	return fc.filterBounds(inside).map(lambda f: f.intersection(ee.Feature(inside), WITHIN_MAX_ERROR))
 
 
-def _variants(text):
-	t = str(text).strip()
-	return sorted({t, t.title(), t.upper(), t.lower(), t.capitalize()})
-
-
 def find_protected_areas(text, limit=20, designation=None):
-	"""Protected areas of WDPA whose name (or English name) contains TEXT: [{SITE_ID (the WDPA ID), NAME, COUNTRY
-	(the name of that of its ISO3 code), ...}]; with DESIGNATION 'ramsar', only the Ramsar sites (Wetlands of
-	International Importance)."""
-	variants = _variants(text)
-	f = ee.Filter.Or(*([ee.Filter.stringContains('NAME', s) for s in variants]
-	                   + [ee.Filter.stringContains('NAME_ENG', s) for s in variants]))
+	"""Protected areas of WDPA whose name (or English name) contains TEXT, in any case and with or without accents
+	(monitoreo.placenames): [{SITE_ID (the WDPA ID), NAME, COUNTRY (the name of that of its ISO3 code), ...}]; with
+	DESIGNATION 'ramsar', only the Ramsar sites (Wetlands of International Importance). When no name contains TEXT, the
+	areas with the closest names (a typo), each with closest: True."""
+	fc = ee.FeatureCollection(WDPA)
 	if designation:
 		if str(designation).strip().lower() != 'ramsar':
 			raise ValueError(f'unknown designation {designation}: use "ramsar" (or none)')
-		f = ee.Filter.And(f, ee.Filter.stringContains('DESIG_ENG', RAMSAR))
-	fc = ee.FeatureCollection(WDPA).filter(f).map(lambda x: x.set('RANK', wdpa_rank(x))).sort('RANK').limit(int(limit))
-	rows = fc.map(lambda x: ee.Feature(None, x.toDictionary(WDPA_FIELDS + ['GIS_AREA']))).getInfo()['features']
-	return [wdpa_row(x['properties']) for x in rows]
+		fc = fc.filter(ee.Filter.stringContains('DESIG_ENG', RAMSAR))
+
+	def rows(found, n):
+		found = found.map(lambda x: x.set('RANK', wdpa_rank(x))).sort('RANK').limit(int(n))
+		found = found.map(lambda x: ee.Feature(None, x.toDictionary(WDPA_FIELDS + ['GIS_AREA'])))
+		return [wdpa_row(x['properties']) for x in found.getInfo()['features']]
+	return _found(fc, ['NAME', 'NAME_ENG'], text, limit, rows)
+
+
+def _found(fc, fields, text, limit, rows):
+	"""The features of FC with TEXT in one of their FIELDS as ROWS(features, limit) gives them; without any, those with
+	the closest names (of the first of FIELDS), the closest first, each with closest: True."""
+	found = rows(placenames.search(fc, fields, text), limit)
+	if found:
+		return found
+	names = placenames.closest_names(fc, fields[0], text, limit)
+	if not names:
+		return []
+	near = rows(fc.filter(ee.Filter.inList(fields[0], names)), limit)
+	return [dict(r, closest=True) for r in sorted(near, key=lambda r: names.index(r[fields[0]]))]
 
 
 def wdpa_rank(x):
@@ -1008,11 +1018,11 @@ def wdpa_row(p):
 
 def find_admin_units(text, level=1, country=None, limit=20):
 	"""Administrative units of FAO GAUL 2025 of LEVEL (1: regions, states, provinces...; 2: provinces, districts,
-	municipalities...) whose name contains TEXT, in COUNTRY (ISO3 code) if given: [{GAUL1_CODE or GAUL2_CODE, its name,
-	the names of the country and of the first level, ISO3_CODE, DISP_EN (the full name), level}]. LEVEL 3: the
-	municipalities of Spain, of the Instituto Geográfico Nacional, without Earth Engine (monitoreo.municipalities.find:
-	[{ADMIN3_CODE, NAME, PROVINCE, REGION, ISO3_CODE, DISP_EN, level}], any case and accents; the code of the INE too;
-	when no name contains TEXT, the closest names, each with closest: True)."""
+	municipalities...) whose name contains TEXT, in any case and with or without accents, in COUNTRY (ISO3 code) if
+	given: [{GAUL1_CODE or GAUL2_CODE, its name, the names of the country and of the first level, ISO3_CODE, DISP_EN (the
+	full name), level}]. LEVEL 3: the municipalities of Spain, of the Instituto Geográfico Nacional, without Earth Engine
+	(monitoreo.municipalities.find: [{ADMIN3_CODE, NAME, PROVINCE, REGION, ISO3_CODE, DISP_EN, level}]; the code of the
+	INE too). When no name contains TEXT, the closest names (a typo), each with closest: True."""
 	level = int(level)
 	if level == 3:
 		from . import municipalities
@@ -1022,12 +1032,14 @@ def find_admin_units(text, level=1, country=None, limit=20):
 	if level not in GAUL:
 		raise ValueError('level is 1 (regions, states, provinces...), 2 (provinces, districts, municipalities...) or '
 		                 '3 (the municipalities of Spain)')
-	f = ee.Filter.Or(*[ee.Filter.stringContains(f'GAUL{level}_NAME', s) for s in _variants(text)])
+	fc = ee.FeatureCollection(GAUL[level])
 	if country:
-		f = ee.Filter.And(f, ee.Filter.eq('ISO3_CODE', str(country).strip().upper()))
-	fc = ee.FeatureCollection(GAUL[level]).filter(f).limit(int(limit))
-	rows = fc.map(lambda x: ee.Feature(None, x.toDictionary(GAUL_FIELDS[level]))).getInfo()['features']
-	return [dict(x['properties'], level=level) for x in rows]
+		fc = fc.filter(ee.Filter.eq('ISO3_CODE', str(country).strip().upper()))
+
+	def rows(found, n):
+		found = found.limit(int(n)).map(lambda x: ee.Feature(None, x.toDictionary(GAUL_FIELDS[level])))
+		return [dict(x['properties'], level=level) for x in found.getInfo()['features']]
+	return _found(fc, [f'GAUL{level}_NAME'], text, limit, rows)
 
 
 def is_sea(region):
