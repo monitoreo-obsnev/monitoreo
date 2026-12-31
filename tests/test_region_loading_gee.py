@@ -120,6 +120,30 @@ applyPark(6);
 release(0, outlineOf('Sixth'));
 download.opts.onClick();
 out.downloaded = files.length - files0;
+// the list of areas: the area chosen while it loads and while it is the region; none with another region or a failure
+function list() { return find(controls, 'Select', function (w) { return w.opts.placeholder === 'Choose the area'; })[0]; }
+function value() { return list().opts.value; }
+releaseAll(INFO);
+holding = false;
+answer = {features: [{properties: {SITE_ID: 389011, NAME: 'Sierra Nevada', DESIG_ENG: 'National Park',
+	DESIG: 'Parque Nacional', ISO3: 'ESP', REP_AREA: 859}}]};
+button('Search').opts.onClick();
+out.list = [value()];
+holding = true;
+list().opts.onChange(389011);
+out.list.push(value());
+release(0, null, 'timed out');
+out.list.push(value());
+list().opts.onChange(389011);
+release(0, outlineOf('Sierra Nevada'));
+releaseAll(INFO);
+out.list.push(value());
+selectWith('wdpa').opts.onChange('ecoregion');
+clicked({lon: -3.3, lat: 37.1});
+release(0, ['Iberian conifer forests']);
+releaseAll(INFO);
+selectWith('ecoregion').opts.onChange('wdpa');
+out.list.push(value());
 """
 
 
@@ -179,3 +203,8 @@ def test_the_parameters_shown_while_a_region_loads(out):
 def test_a_region_that_changes_during_a_computation(out):
 	assert 'that computation was stopped' in out['stopped'] and out['late'] == out['stopped']
 	assert out['downloaded'] == 1
+
+
+def test_the_list_of_areas_shows_only_the_region_of_the_panel(out):
+	"""An area that the list still showed chosen, with another region in the panel, could not be chosen again."""
+	assert out['list'] == [None, 389011, None, 389011, None]
