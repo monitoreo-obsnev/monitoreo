@@ -1380,7 +1380,7 @@ def _warn_partial_sums(spec, step, metric):
 
 def _left_out(spec, step, metric):
 	"""The first days of the steps of STEP whose total (METRIC: a sum, or the snow cover days) has data in only a part of
-	their days, with the warning that they are left out, and the other warnings of coverage.partial_sums."""
+	their days, and of the years without a season that are not whole, in any METRIC, with the warning that they are left out, and the other warnings of coverage.partial_sums."""
 	if step == 'daily':  # (the days with images need Earth Engine)
 		return set()
 	return {a for a, _ in coverage.partial_sums(spec, timeseries.bins(spec, step), metric, left_out=True, step=step)}
@@ -2263,7 +2263,7 @@ def recovery_map(region, variable=None, sensor=None, start=None, end=None, event
 	native = float(variables.native_scale(spec))
 	grid, res = _fit_grid(regions, resolution, crs, max_pixels, native)
 	geom = regions.geometry()
-	left = _left_out(spec, 'annual', metric)  # a sum, or snow cover days, of a part of its days would be a false change
+	left = _left_out(spec, 'annual', metric)  # a part of a season or of a year would be a false change
 	steps = [s for s in timeseries.bins(spec, 'annual', geom) if s[0] not in left]
 	left = _gaps(spec, geom, steps, metric)
 	steps = [s for s in steps if s[0] not in left]
@@ -2413,7 +2413,7 @@ def breaks_map(region, variable=None, sensor=None, start=None, end=None, metric=
 	native = float(variables.native_scale(spec))
 	grid, res = _fit_grid(regions, resolution, crs, max_pixels, native)
 	geom = regions.geometry()
-	left = _left_out(spec, 'annual', metric)  # a sum, or snow cover days, of a part of its days would be a false change
+	left = _left_out(spec, 'annual', metric)  # a part of a season or of a year would be a false change
 	steps = [s for s in timeseries.bins(spec, 'annual', geom) if s[0] not in left]
 	left = _gaps(spec, geom, steps, metric)
 	steps = [s for s in steps if s[0] not in left]
@@ -2762,7 +2762,7 @@ def recovery_metrics(region, variable=None, sensor=None, start=None, end=None, e
 	variables.check_step(spec, step, metric)
 	variables.check_dates(spec, 'recovery metrics')
 	regions = areas.region(region)
-	left = _left_out(spec, step, metric)  # a sum, or snow cover days, of a part of its days would be a false change
+	left = _left_out(spec, step, metric)  # a part of a season or of a year would be a false change
 	common = {}
 	if common_pixels:
 		steps = timeseries.bins(spec, step)
@@ -2904,7 +2904,7 @@ def anomalies(region, variable=None, sensor=None, start=None, end=None, step='mo
 	variables.check_step(spec, step, metric)
 	variables.check_dates(spec, 'anomalies')
 	regions = areas.region(region)
-	left = _left_out(spec, step, metric)  # a sum, or snow cover days, of a part of its days would be a false change
+	left = _left_out(spec, step, metric)  # a part of a season or of a year would be a false change
 	wins = composite.windows(spec['period'], spec.get('season')) if step == '16-day' else []
 	common = {}
 	if common_pixels:
