@@ -59,8 +59,9 @@ MIN_COVERAGE = 0.8
 PART_NAMED = 6  # the steps that its warning names, those of the smallest coverage; the others are in partial_steps
 LESS_COVERAGE = 0.5  # the min_coverage that the warning suggests when the analysis loses more than half of its steps (most_left_out)
 # the coverage jumps at a date (jump) when all the steps left out are before it and the others after it, or the other way round, with
-# at least these on each side: by chance, one time in 10 with 3 and 3 steps, and fewer with more. A convention, not a test
-JUMP_STEPS = 3
+# steps of at least these different years on each side: by chance, one time in 10 with 3 and 3 independent years, and fewer with
+# more (the months of a cloudy winter are not independent). A convention, not a test
+JUMP_YEARS = 3
 SATELLITES_OF = 200  # the steps in part, at most, whose images and satellites are asked to Earth Engine
 LATE = 180  # days: the images of a step that ended before are not expected any more (ERA5-Land comes months later)
 ASSET_STEP = 31  # days: the images of the data given by their ID may each cover up to a month (their step is unknown)
@@ -1524,9 +1525,10 @@ def _no_data_text(spec, found, bounds, step, name):
 def jump(found, covered, name):
 	"""(The first day from which the coverage is another, whether it is greater) when the coverage of the regions jumps at a date: in
 	each region with steps left out (FOUND, of the rows COVERED; NAME: {id of a row: its region}) they are all its steps with a value
-	before that date, or all those from it, with JUMP_STEPS or more on each side, and it is the same date in all of them. Else None.
+	before that date, or all those from it, with JUMP_YEARS or more different years on each side, and it is the same date in all of them. Else None.
 	It is what a change of the images or of their processing does (the Chl-a of MODIS in the Mar Menor: 3 pixels until 2021, 8 from
-	2022), and not the clouds or the snow, which come and go."""
+	2022), or a lasting change of the ground that a pixel filter removes (the lava, taken for water), and not the clouds or the snow,
+	which come and go."""
 	left, by = {id(r) for r in found}, {}
 	for r in covered:
 		if r.get('value') is not None:
@@ -1538,7 +1540,7 @@ def jump(found, covered, name):
 		if not any(low):
 			continue
 		k = next((i for i, x in enumerate(low) if x != low[0]), 0)
-		if min(k, len(low) - k) < JUMP_STEPS or len(set(low[k:])) > 1:
+		if min(len({d[:4] for d, _ in part}) for part in (steps[:k], steps[k:])) < JUMP_YEARS or len(set(low[k:])) > 1:
 			return None
 		dates.add((steps[k][0], low[0]))
 	return dates.pop() if len(dates) == 1 else None
@@ -1546,17 +1548,18 @@ def jump(found, covered, name):
 
 def _most_left_out(found, covered, bounds, step, least, default, name, can_common, common, season=None):
 	"""What the warning of the steps FOUND (rows) left out adds on how to keep more of them: when the coverage jumps at a date (jump),
-	the common pixels, or only one side of it if the analysis cannot compare them (CAN_COMMON); else, when they are more than half of
+	the common pixels, or only one side of it if the analysis cannot compare them (CAN_COMMON; not in a comparison, whose periods are
+	its sides); else, when they are more than half of
 	the steps with a value, what this analysis does not use yet: a longer STEP than the annual one does not exist, a smaller
 	min_coverage only if it keeps more, and the common pixels if they are not on (COMMON)."""
 	valued = [r for r in covered if r.get('value') is not None]
 	most = 2 * len({str(r['date'])[:10] for r in found}) > len({str(r['date'])[:10] for r in valued})
 	text = ' That is more than half of the steps with a value' if most else ''
 	at = None if common else jump(found, covered, name)
-	if at:
+	if at and (can_common or not any(r.get('period') for r in found)):
 		label = step_label(*bounds[at[0]], step, season)
 		return (f"{text}{'.' if text else ''} From {label} on, the steps see {'more' if at[1] else 'less'} of the region than before, as when "
-		        'the images or their processing change: '
+		        'the images, their processing or what the pixel filters remove changes: '
 		        + ('compare the common pixels (common_pixels true, with min_coverage 0) and look whether their values jump on that date too.' if can_common else
 		           'compare only the steps of one side of that date.'))
 	if not most:
@@ -1567,6 +1570,8 @@ def _most_left_out(found, covered, bounds, step, least, default, name, can_commo
 		ways.append(f'a smaller min_coverage (e.g. {LESS_COVERAGE})')
 	if can_common and not common:
 		ways.append('common_pixels with min_coverage 0')
+	if common:  # the smaller one is not needed: each step is compared with the same pixels
+		ways = [w for w in ways if 'min_coverage' not in w] + ['min_coverage 0, as the common pixels are on,']
 	return text + (f": {' or '.join([', '.join(ways[:-1]), ways[-1]] if len(ways) > 1 else ways)} would keep more of them" if ways else '') + '.'
 
 

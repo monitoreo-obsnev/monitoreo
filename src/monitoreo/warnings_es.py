@@ -392,8 +392,8 @@ _FILL = r'(?P<fill> The images of Landsat 7 may fill them \(quality landsat7: "f
 
 
 _HALF = (r'(?P<half> That is more than half of the steps with a value(?:: (?P<ways>.+?) would keep more of them)?\.)?'
-         r'(?: From (?P<jump>.+?) on, the steps see (?P<sees>more|less) of the region than before, as when the images or their processing '
-         r'change: compare (?P<common>the common pixels .+?|only the steps of one side of that date)\.)?'
+         r'(?: From (?P<jump>.+?) on, the steps see (?P<sees>more|less) of the region than before, as when the images, their processing or '
+         r'what the pixel filters remove changes: compare (?P<common>the common pixels .+?|only the steps of one side of that date)\.)?'
          r'(?: No year is left of months? (?P<gone>[\d, ]+)\.)?')
 
 
@@ -447,7 +447,8 @@ def _seen(m):
 
 _WAYS = (('a longer step (e.g. annual, with a season)', 'un paso más largo (p. ej. annual, con una temporada)'),
          ('a smaller min_coverage (e.g. 0.5)', 'una min_coverage menor (p. ej. 0,5)'),
-         ('common_pixels with min_coverage 0', 'common_pixels con min_coverage 0'))
+         ('common_pixels with min_coverage 0', 'common_pixels con min_coverage 0'),
+         ('min_coverage 0, as the common pixels are on,', 'min_coverage 0, porque los píxeles comunes están activados,'))
 
 
 def _half(m):
@@ -458,7 +459,7 @@ def _half(m):
 	        + '.') if m['half'] else ''
 	if m['jump']:
 		text += (f" Desde {m['jump']}, los pasos ven {'más' if m['sees'] == 'more' else 'menos'} región que antes, como cuando cambian las "
-		         'imágenes o su procesado: compara ' + (
+		         'imágenes, su procesado o lo que quitan los filtros de píxeles: compara ' + (
 		             'los píxeles comunes (common_pixels true, con min_coverage 0) y mira si también sus valores saltan en esa fecha.' if m['common'].startswith('the common') else
 		             'solo los pasos de un lado de esa fecha.'))
 	return text
@@ -705,7 +706,8 @@ RULES = [  # (the English text whole, a regular expression; the Spanish one, a t
 	(r'(?P<v>.+?) of (?P<s>.+?) is made for the open sea: .+ within about (?P<km>\d+) km of the land .+',
 	 lambda m: f"{m['v']} de {m['s']} está hecha para el mar abierto: en lagos, lagunas costeras y aguas a menos de unos {m['km']} km de "
 	           'la tierra sus valores no son fiables (sus píxeles de 4,6 km mezclan agua y tierra, y los sedimentos, la materia orgánica '
-	           'disuelta y el fondo pueden pasar por clorofila). Ahí, usa el NDCI (Sentinel-2), un índice y no una concentración.'),
+	           'disuelta y el fondo pueden pasar por clorofila). En aguas turbias o productivas, el NDCI (Sentinel-2, desde 2017) es una alternativa: un '
+	           'índice, no una concentración, que un fondo somero también cambia.'),
 	(r'Over a region with water and land, the (?P<stat>mean|median) NDWI depends on both: .+',
 	 lambda m: f"En una región con agua y tierra, la {'media' if m['stat'] == 'mean' else 'mediana'} del NDWI depende de las dos: "
 	           'también cambia con la tierra que rodea el agua, así que no dice cuánta agua hay. Para las hectáreas de agua abierta de un '

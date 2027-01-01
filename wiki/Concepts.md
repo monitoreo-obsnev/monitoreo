@@ -319,12 +319,14 @@ are B2 (blue), B3 (green), B4 (red), B5 (red edge, 705 nm), B7 (red edge, 783 nm
   sediments, the dissolved organic matter and the bottom change that ratio too (in the Baltic the standard algorithms do not
   work well: [Darecki and Stramski, 2004](https://doi.org/10.1016/j.rse.2003.10.012)); a 4.6 km pixel mixes water and
   land; and the light that the land reflects reaches the sensor from the water around it (in simulations of Aqua, above its
-  noise even 36 km offshore: [Bulgarelli and Zibordi, 2018](https://doi.org/10.1016/j.rse.2017.12.021)). There, use the
-  [NDCI](#ndci-normalized-difference-chlorophyll-index), an index and not a concentration.
+  noise even 36 km offshore: [Bulgarelli and Zibordi, 2018](https://doi.org/10.1016/j.rse.2017.12.021)). In turbid
+  or productive waters, the [NDCI](#ndci-normalized-difference-chlorophyll-index) is an alternative since 2017: an index, not
+  a concentration, that a shallow bottom also changes.
   - **Every result has a warning when less than half of the water of the region is open sea**: sea of the water mask of
     the Copernicus DEM with nothing but sea within 5 km, about a pixel. It is a convention: the effect of the land goes
     further, so **a result without the warning may still be affected near the coast**. It is not given either in the
-    middle of the widest lagoons, which that mask takes for sea (Patos, Maracaibo). The field app always gives it.
+    middle of the widest lagoons, which that mask takes for sea (Patos, Maracaibo), nor in the closed seas far from the coast,
+    such as the Baltic, where the algorithm fails too. The field app always gives it.
 - **Colours**: from light green (little) to a very dark green (much), on a logarithmic scale when the range of the map of
   MODIS is wide: see [Colours of the maps](#colours-of-the-maps).
 - **MODIS: dates, gaps and versions** (the images of the Earth Engine collections, checked on 28 December 2026):
@@ -2564,10 +2566,11 @@ quality={'landsat7': 'fill'}                  # only in the steps that the other
   high Sierra Nevada, 88 % in Picos de Europa and 22 % in Doñana (2003-2024), and with Sentinel-2 (2018-2024) 33, 26 and
   5 %; with one value a year of Landsat, 5, 33 and 0 %. When it takes more than half of the steps, the warning says so,
   and suggests what the analysis does not use yet: a longer step (one value a year, with a season), a smaller coverage or the
-  common pixels. **If the coverage jumps at a date** (all the steps left out are on the same side of it, with at least 3 steps
-  on each side), the cause is not the clouds but probably a change of the images or of their processing: the warning gives
-  the date and suggests the common pixels first. They correct which pixels are seen, not a change of their values: look whether the series also jumps
-  there. The results of these
+  common pixels. **If the coverage jumps at a date** (all the steps left out are on the same side of it, with at least 3
+  years on each side), the clouds are seldom the cause, but a change of the images, of their processing or of what the
+  pixel filters remove: the warning gives the date and suggests the common pixels first. They correct which pixels are seen, not
+  a change of their values: look whether the series also jumps there. And if a filter began to remove a part of the ground (the
+  lava of La Palma, taken for water), correct the filter instead: on common pixels that change is not seen. The results of these
   analyses change from those of earlier versions, which `min_coverage=0` repeats (except those of an annual
   recovery with years without a value: see Recovery).
 - **Common pixels** (`common_pixels`, off; `--common-pixels`, **Compare common pixels**): another way to compare steps that

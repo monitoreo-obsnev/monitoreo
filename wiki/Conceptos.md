@@ -322,12 +322,14 @@ que se dan son **orientativos**: dependen del lugar, la época y el sensor. Las 
   sedimentos, la materia orgánica disuelta y el fondo también lo cambian (en el Báltico los algoritmos estándar no funcionan
   bien: [Darecki y Stramski, 2004](https://doi.org/10.1016/j.rse.2003.10.012)); un píxel de 4,6 km mezcla agua y tierra; y
   la luz que refleja la tierra llega al sensor desde el agua que la rodea (en simulaciones de Aqua, por encima de su ruido
-  incluso a 36 km de la costa: [Bulgarelli y Zibordi, 2018](https://doi.org/10.1016/j.rse.2017.12.021)). Ahí, usa el
-  [NDCI](#ndci-índice-de-clorofila-de-diferencia-normalizada), un índice y no una concentración.
+  incluso a 36 km de la costa: [Bulgarelli y Zibordi, 2018](https://doi.org/10.1016/j.rse.2017.12.021)). En aguas
+  turbias o productivas, el [NDCI](#ndci-índice-de-clorofila-de-diferencia-normalizada) es una alternativa desde 2017: un
+  índice, no una concentración, que un fondo somero también cambia.
   - **Cada resultado lleva un aviso cuando menos de la mitad del agua de la región es mar abierto**: mar de la máscara de
     agua del DEM de Copernicus sin nada más que mar a 5 km, más o menos un píxel. Es un convenio: el efecto de la tierra
     llega más lejos, así que **un resultado sin el aviso también puede estar afectado cerca de la costa**. Tampoco lo hay en el
-    centro de las lagunas más anchas, que esa máscara toma por mar (Patos, Maracaibo). La app de campo lo da siempre.
+    centro de las lagunas más anchas, que esa máscara toma por mar (Patos, Maracaibo), ni en los mares cerrados lejos de la
+    costa, como el Báltico, donde el algoritmo también falla. La app de campo lo da siempre.
 - **Colores**: de verde claro (poca) a verde muy oscuro (mucha), en escala logarítmica cuando el rango del mapa de MODIS
   es amplio: ver [Colores de los mapas](#colores-de-los-mapas).
 - **MODIS: fechas, huecos y versiones** (las imágenes de las colecciones de Earth Engine, comprobadas el 28 de diciembre
@@ -2612,9 +2614,10 @@ quality={'landsat7': 'fill'}                  # solo en los pasos que los demás
   el 26 y el 5 %; con un valor por año de Landsat, el 5, el 33 y el 0 %. Cuando quita más de la mitad de los pasos, el
   aviso lo dice y sugiere lo que el análisis aún no usa: un paso más largo (un valor por año, con una temporada), una cobertura
   menor o los píxeles comunes. **Si la cobertura salta en una fecha** (todos los pasos que quedan fuera están al mismo lado de
-  ella, con al menos 3 pasos a cada lado), la causa no son las nubes, sino probablemente un cambio de las imágenes o de su
-  procesado: el aviso da la fecha y sugiere primero los píxeles comunes. Corrigen qué píxeles se ven, no un cambio de sus
-  valores: mira si la serie también salta ahí.
+  ella, con al menos 3 años a cada lado), la causa rara vez son las nubes, sino un cambio de las imágenes, de su procesado o
+  de lo que quitan los filtros de píxeles: el aviso da la fecha y sugiere primero los píxeles comunes. Corrigen qué píxeles se ven, no un cambio de sus
+  valores: mira si la serie también salta ahí. Y si un filtro empezó a quitar una parte del terreno (la lava de La Palma,
+  tomada por agua), corrige el filtro: con los píxeles comunes ese cambio no se ve.
   Los resultados de estos análisis cambian respecto a los de versiones anteriores, que se repiten con `min_coverage=0`
   (salvo los de una recuperación anual con años sin valor: ver Recuperación).
 - **Píxeles comunes** (`common_pixels`, desactivado; `--common-pixels`, **Compare common pixels**): otra forma de comparar

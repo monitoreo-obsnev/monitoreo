@@ -59,15 +59,15 @@ def test_never_what_the_analysis_already_does():
 	text, = _warned(scattered)
 	assert text.endswith('with a value: common_pixels with min_coverage 0 would keep more of them.')
 	text, = _warned(scattered, common=True)
-	assert text.endswith('That is more than half of the steps with a value.')
-	assert warnings_es.spanish(text).endswith('Son más de la mitad de los pasos con valor.')
+	assert text.endswith('with a value: min_coverage 0, as the common pixels are on, would keep more of them.')
+	assert 'porque los píxeles comunes están activados, se conservarían más.' in warnings_es.spanish(text)
 	text, = _warned(MAR_MENOR, common=True)
-	assert 'From 2022' not in text and 'common_pixels' not in text
+	assert 'From 2022' not in text and 'common_pixels' not in text and 'min_coverage 0, as' in text
 	text, = _warned(scattered, step='monthly')
 	assert ': a longer step (e.g. annual, with a season) or common_pixels with min_coverage 0 would keep more of them.' in text
 	half = _rows([.6, 1, .6, .6, 1, .6, .6, 1, .6])
 	assert ': a smaller min_coverage (e.g. 0.5) or common_pixels' in _warned(half)[0]
-	assert ': a smaller min_coverage (e.g. 0.5) would keep' in _warned(half, least=.7, common=True)[0]
+	assert ': a smaller min_coverage (e.g. 0.5) or common' in _warned(half, least=.7)[0]
 	assert 'e.g. 0.5' not in _warned(_rows([.4, 1, .4, .4, 1, .4, .4, 1, .4]), least=.5)[0]  # the one in use
 
 
@@ -82,6 +82,20 @@ def test_what_is_a_jump():
 	assert jump([.3] * 3 + [1] * 3, [1] * 6) == ('2006-07-01', True)  # a region without steps in part
 	assert jump([.3] * 3 + [1] * 4, [.3] * 4 + [1] * 3) is None  # at two dates
 	assert jump([.3] * 3 + [1] * 3, [1] * 3 + [.3] * 3) is None  # each in one direction
+
+
+def test_a_winter_is_not_a_jump():
+	months = [{'region': 'Baza', 'date': f'{y}-0{m}-01', 'value': .5, 'coverage': c, 'n_images': 5, 'period': p}
+	          for y, p, shares in ((2018, 'reference', (.3, .5, .4)), (2020, 'other', (1, .9, .95))) for m, c in enumerate(shares, 1)]
+	for stat in ('mean', 'median'):
+		text, = _warned(months, NDVI, 'monthly', stat)
+		assert 'of the region than before' not in text and 'one side' not in text
+
+
+def test_two_periods_are_not_told_to_drop_one():
+	rows = [dict(r, period='reference' if r['date'] < '2022' else 'other') for r in MAR_MENOR]
+	assert JUMP in _warned(rows)[0]  # the common pixels compare them
+	assert 'one side' not in _warned(rows, stat='median')[0]
 
 
 def test_less_than_half_left_out_also_says_the_jump():
@@ -122,11 +136,13 @@ def test_modis_out_of_the_open_sea(monkeypatch):
 	monkeypatch.setattr(services, 'open_sea', lambda region: region == 'far')
 	args = {'variable': 'Chl-a', 'sensor': 'Modis'}
 	text, = services.valid_area_warnings(dict(args, region='lagoon'))
-	assert 'made for the open sea' in text and 'NDCI (Sentinel-2)' in text
+	assert 'made for the open sea' in text and 'NDCI (Sentinel-2, since 2017)' in text
 	assert services.valid_area_warnings(dict(args, region='far')) == []
 	es = warnings_es.spanish(text)
 	assert es.startswith('Chl-a de Modis está hecha para el mar abierto') and 'NDCI' in es
 	assert [e['ref'] for e in catalog.variables() if sensors.open_sea_only(e)] == [17, 18]
+	ui = open(os.path.join(GEE, 'ui.js'), encoding='utf-8').read()
+	assert ui.count('needsOpenSea(e)') == 3 and 'openSeaFirst(e.openSea, start(), again)' in ui  # asked before, only if needed
 
 
 def test_the_open_sea_without_asking(monkeypatch):
@@ -134,12 +150,13 @@ def test_the_open_sea_without_asking(monkeypatch):
 		raise RuntimeError('asked')
 	monkeypatch.setattr(services.areas, 'region', fails)
 	assert services.open_sea({'sea': 'Alboran Sea'}) and services.open_sea({'sea_at': [-4, 36]})
+	assert services.open_sea({'sea': 'Balearic Sea', 'within': {'bbox': [-.5, 38.2, -.4, 38.3]}}) is False  # a part: asked
 	assert services.open_sea(None) is False and services.open_sea({'point': [-.8, 37.7]}) is False  # not known: warned
 
 
 @pytest.mark.skipif(not shutil.which('node'), reason='needs node')
 def test_the_app_says_the_same():
-	series = [MAR_MENOR, _rows([.3, 1, .3, .3, 1, .3, .3, 1, .3]), _rows([.6, 1, .6, .6, 1, .6, .6]), _rows([1] * 4 + [.3] * 3),
+	series = [MAR_MENOR, [dict(r, period='reference' if r['date'] < '2022' else 'other') for r in MAR_MENOR], _rows([.3, 1, .3, .3, 1, .3, .3, 1, .3]), _rows([.6, 1, .6, .6, 1, .6, .6]), _rows([1] * 4 + [.3] * 3),
 	          _rows([.3] * 3 + [1] * 3) + _rows([.3] * 4 + [1] * 2, 'B')]
 	cases = [dict(rows=r, ref=e['ref'], step=step, stat=stat, common=c, least=least, left=left)
 	         for r, e, step, stat, c, least, left in itertools.product(

@@ -1354,7 +1354,7 @@
             // without the years that see only a part of the region (mo.seenInPart), as services.trend_table
             var marked = noted(function () {
               return mo.seenInPart(mo.withMetric(c.spec, c.params.metric), mo.withParts(rows, sbins, partial.value, c.spec),
-                years, 'annual', null, 'mean', true).rows;
+                years, 'annual', null, 'mean', true, null, 'none').rows;  // (the app has no common pixels)
             });
             var yearly = marked.value;
             var t = mo.trendRows(yearly, 'annual', first, i18n.lang, undefined, undefined, params.test)[0];

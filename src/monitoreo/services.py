@@ -304,8 +304,8 @@ def valid_area_warning(entry, inside):
 	if sensors.open_sea_only(entry):
 		return (f"{entry['index']} of {entry['sensor']} is made for the open sea: in lakes, coastal lagoons and waters within about "
 		        f'{sensors.OPEN_SEA_KM} km of the land its values are not reliable (its pixels of 4.6 km mix water and land, and the sediments, '
-		        'the dissolved organic matter and the bottom can pass for chlorophyll). There, use NDCI (Sentinel-2), an index and not a '
-		        'concentration.')
+		        'the dissolved organic matter and the bottom can pass for chlorophyll). In turbid or productive waters, NDCI '
+		        '(Sentinel-2, since 2017) is an alternative: an index, not a concentration, that a shallow bottom also changes.')
 	if not entry.get('valid_area'):
 		return None
 	return (f"{entry['index']} of {entry['sensor']} is calibrated only for the {entry['valid_area']['name']}: elsewhere its "
@@ -395,10 +395,11 @@ def open_sea(region):
 	"""Whether most of the water of REGION (as the tools take it, or an ee.Geometry) is open sea: sea of the Copernicus DEM (its water
 	body mask, sensors.OCEAN) with nothing but sea within sensors.OPEN_SEA_KM. That mask also calls sea the coastal lagoons (the Mar
 	Menor, Venice), which that distance leaves out, except the middle of the widest ones (Patos, Maracaibo). A sea chosen as the region
-	is, without asking Earth Engine; else, a request. False if it cannot be known."""
+	(whole, not a part of it with within) is, without asking Earth Engine; else, a request. It only says how far the land is: in the
+	Baltic or the sea of Azov the algorithm fails offshore too. False if it cannot be known."""
 	if region is None:
 		return False
-	if isinstance(region, dict) and (region.get('sea') is not None or region.get('sea_at') is not None):
+	if isinstance(region, dict) and region.get('within') is None and (region.get('sea') is not None or region.get('sea_at') is not None):
 		return True
 	try:
 		geom = region if isinstance(region, ee.Geometry) else areas.region(region).geometry(100)

@@ -122,7 +122,7 @@ small high-mountain lakes of Sierra Nevada: elsewhere its values are not chlorop
 other lakes, reservoirs and lagoons, the NDCI ([Concepts](Concepts#chl-a-chlorophyll-a-in-water)).
 
 **"Chl-a of Modis is made for the open sea".** Most of the water of the region is a lake, a lagoon or less than 5 km from the
-land: there its values are not reliable. Use the NDCI of Sentinel-2
+land: there its values are not reliable. In turbid or productive waters, the NDCI of Sentinel-2 is an alternative
 ([Concepts](Concepts#chl-a-chlorophyll-a-in-water)).
 
 **"The images of ... start on 2017-03-28: the period asked for ... has no data" (or "... so its first 15 months have no

@@ -1634,13 +1634,11 @@
 			render();
 		});
 		// apart from the others: if it fails (a region with a very complex outline), only its warning is given
-		var valid = {}, spec = state.regionSpec || {};
+		var valid = {};
 		state.validAreas = valid;
 		ee.Dictionary(mo.inValidAreas(fc.geometry(100))).evaluate(function (v) {
 			for (var ref in v || {}) valid[ref] = v[ref];
 		});
-		if (spec.sea || spec.sea_at) valid.open_sea = true;  // as services.open_sea, without asking
-		else mo.openSea(fc.geometry(100)).evaluate(function (v) { valid.open_sea = Boolean(v); });
 		fc.geometry().bounds(1000).evaluate(function (b) {
 			if (!b || state.region !== fc) return;
 			frame.bounds = b;
@@ -2841,6 +2839,12 @@
 		});
 	}
 
+	// Whether the entry E or the variable of where is made for the open sea (the Chl-a of MODIS), so that the computation needs to
+	// know if the place is there (mo.openSea)
+	function needsOpenSea(e) {
+		return mo.openSeaOnly(e) || Boolean(state.whereOn && mo.openSeaOnly(mo.byRef(whereRef())));
+	}
+
 	// The region checked for the entry E (and that the data of Earth Engine of the panel can be computed): true, or
 	// false after showing why not
 	function ready(e) {
@@ -2865,7 +2869,10 @@
 		}
 		var sea = mo.seaWarning(state.regionSpec, e);  // a variable of the land over a sea: a warning with the result
 		if (sea) mo.noteWarning(sea);
-		// a formula calibrated only for some waters (the Chl-a of Sentinel-2) outside them
+		// a formula calibrated only for some waters (the Chl-a of Sentinel-2, that of MODIS) outside them
+		if (needsOpenSea(e) && state.validAreas && state.validAreas.open_sea === undefined) {
+			throw {openSea: {region: state.region, valid: state.validAreas}};  // guarded asks for it, and computes again
+		}
 		noteValidAreas(e, state.validAreas);
 		if (e.sensor === 'Sentinel-2' && area > LIMITS.s2AreaKm2) {
 			message(fmt(t('s2TooBig'), bigNum(LIMITS.s2AreaKm2), bigNum(area)), true);
@@ -2909,9 +2916,24 @@
 				f();
 			} catch (e) {
 				if (e.fill) return fillFirst(e, start(), again);
+				if (e.openSea) return openSeaFirst(e.openSea, start(), again);
 				message(e.message || String(e), true);
 			}
 		};
+	}
+
+	// Whether the region of ASKED is in the open sea (mo.openSea), which the variable of the computation ID needs (ready), then
+	// AGAIN, which finds it in ASKED.valid. A whole sea is, as in services.open_sea; an error: not known, warned
+	function openSeaFirst(asked, id, again) {
+		var spec = state.regionSpec || {};
+		if ((spec.sea || spec.sea_at) && !spec.within) {
+			asked.valid.open_sea = true;
+			return again();
+		}
+		mo.openSea(asked.region.geometry(100)).evaluate(function (v) {
+			asked.valid.open_sea = Boolean(v);
+			if (id === run) again();
+		});
 	}
 
 	// quality landsat7 'fill': the steps that the ERROR of the core asks for (mo.filled) in the computation ID, then AGAIN,
@@ -3887,7 +3909,7 @@
 		var dem = mo.image(demSpec, line.buffer(1000), 30);
 		var id = start();
 		ee.Dictionary({length: line.length(1), centroid: line.centroid(1).coordinates(),
-			valid: ee.Dictionary(mo.inValidAreas(line)).combine(mo.openSeaOnly(e) ? {open_sea: mo.openSea(line)} : {})}).evaluate(guardedAsync(id, function (d) {
+			valid: ee.Dictionary(mo.inValidAreas(line)).combine(needsOpenSea(e) ? {open_sea: mo.openSea(line)} : {})}).evaluate(guardedAsync(id, function (d) {
 			mo.withNotes(runNotes, function () { noteValidAreas(e, d.valid); });
 			var step = Math.max(native, d.length / 100);
 			var cuts = mo.transectCuts(d.length, step);

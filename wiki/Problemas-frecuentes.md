@@ -124,7 +124,7 @@ lagunas de alta montaña de Sierra Nevada: en otros sitios sus valores no son cl
 otros lagos, embalses y lagunas, el NDCI ([Conceptos](Conceptos#chl-a-clorofila-a-en-el-agua)).
 
 **"Chl-a of Modis is made for the open sea".** La mayor parte del agua de la región es un lago, una laguna o está a menos de
-5 km de la tierra: ahí sus valores no son fiables. Usa el NDCI de Sentinel-2
+5 km de la tierra: ahí sus valores no son fiables. En aguas turbias o productivas, el NDCI de Sentinel-2 es una alternativa
 ([Conceptos](Conceptos#chl-a-clorofila-a-en-el-agua)).
 
 **"The images of ... start on 2017-03-28: the period asked for ... has no data" (o "... so its first 15 months have no

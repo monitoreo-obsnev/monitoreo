@@ -4033,7 +4033,7 @@ var MonitorEO = (function () {
 
 	var MIN_COVERAGE = 0.8;  // coverage.MIN_COVERAGE: of the pixels that the best step of the region sees
 	var PART_NAMED = 6;  // coverage.PART_NAMED
-	var LESS_COVERAGE = 0.5, JUMP_STEPS = 3;  // coverage.LESS_COVERAGE, JUMP_STEPS
+	var LESS_COVERAGE = 0.5, JUMP_YEARS = 3;  // coverage.LESS_COVERAGE, JUMP_YEARS
 
 	// coverage.masks_are_data: whether the pixels without data of the spec S are a result, not a gap
 	function masksAreData(s, metric, stat) {
@@ -4286,7 +4286,7 @@ var MonitorEO = (function () {
 
 	// coverage.seen_in_part: {rows, partial}: the steps of the ROWS of a series of the spec S (with coverage) over STEPS of
 	// STEP whose value is that of a part of their region, without their value (LEFT_OUT: the analyses that compare steps)
-	// or with it and low_coverage (1), and the warning that names them (COMMON: the rows are of common pixels). partial: [{region, step, label, coverage, n_images, left_out}]
+	// or with it and low_coverage (1), and the warning that names them (COMMON: the rows are of common pixels; 'none': the tool has not got them, as the field app). partial: [{region, step, label, coverage, n_images, left_out}]
 	function seenInPart(s, rows, steps, step, minCoverage, stat, leftOut, today, common) {
 		var c = checkLeast(minCoverage), least = c[0], byDefault = c[1];
 		function day(r) { return String(r.date).slice(0, 10); }
@@ -4375,8 +4375,13 @@ var MonitorEO = (function () {
 	}
 
 	// coverage.jump: [the first day from which the coverage is another, whether it is greater] when that of the regions jumps at
-	// a date, the same in all of those with steps left out (FOUND, of the rows COVERED), with JUMP_STEPS or more on each side; or null
+	// a date, the same in all of those with steps left out (FOUND, of the rows COVERED), with JUMP_YEARS or more different years on each side; or null
 	function jump(found, covered, name) {
+		function years(part) {
+			var out = {};
+			part.forEach(function (x) { out[x[0].slice(0, 4)] = true; });
+			return Object.keys(out).length;
+		}
 		var by = {}, dates = {}, names, k;
 		covered.forEach(function (r) {
 			if (r.value === null || r.value === undefined) return;
@@ -4389,7 +4394,7 @@ var MonitorEO = (function () {
 			for (k = 0; k < steps.length && steps[k][1] === steps[0][1]; k++);
 			if (k === steps.length) return null;
 			for (var j = k; j < steps.length; j++) if (steps[j][1] === steps[0][1]) return null;
-			if (Math.min(k, steps.length - k) < JUMP_STEPS) return null;
+			if (Math.min(years(steps.slice(0, k)), years(steps.slice(k))) < JUMP_YEARS) return null;
 			dates[steps[k][0] + steps[0][1]] = [steps[k][0], steps[0][1]];
 		}
 		var out = Object.keys(dates);
@@ -4408,9 +4413,9 @@ var MonitorEO = (function () {
 		var valued = covered.filter(function (r) { return r.value !== null && r.value !== undefined; });
 		var most = 2 * days(found) > days(valued), text = most ? ' That is more than half of the steps with a value' : '';
 		var at = common ? null : jump(found, covered, name);
-		if (at) {
+		if (at && (canCommon || !found.some(function (r) { return r.period; }))) {
 			return text + (text ? '.' : '') + ' From ' + stepLabel(bounds[at[0]][0], bounds[at[0]][1], step, season) + ' on, the steps see ' +
-				(at[1] ? 'more' : 'less') + ' of the region than before, as when the images or their processing change: ' + (canCommon ?
+				(at[1] ? 'more' : 'less') + ' of the region than before, as when the images, their processing or what the pixel filters remove changes: ' + (canCommon ?
 				'compare the common pixels (common_pixels true, with min_coverage 0) and look whether their values jump on that date too.' : 'compare only the steps of one side of that date.');
 		}
 		if (!most) return '';
@@ -4420,6 +4425,9 @@ var MonitorEO = (function () {
 			ways.push('a smaller min_coverage (e.g. ' + LESS_COVERAGE + ')');
 		}
 		if (canCommon && !common) ways.push('common_pixels with min_coverage 0');
+		if (common) {  // the smaller one is not needed: each step is compared with the same pixels
+			ways = ways.filter(function (w) { return w.indexOf('min_coverage') < 0; }).concat('min_coverage 0, as the common pixels are on,');
+		}
 		return text + (ways.length ? ': ' + (ways.length > 1 ? ways.slice(0, -1).join(', ') + ' or ' : '') + ways[ways.length - 1] +
 			' would keep more of them' : '') + '.';
 	}
@@ -4445,7 +4453,8 @@ var MonitorEO = (function () {
 			text += its + ' of the pixels seen, ' + unlike + ', so ' + (one ? 'it is' : 'they are') +
 				' left out (min_coverage: another fraction, of all the pixels, or 0 to keep them all).';
 			text += mostLeftOut(found, covered, bounds, step, least, byDefault, name,
-				String(stat || 'mean').trim().toLowerCase() === 'mean' && step !== 'daily', common, s.season);
+				String(stat || 'mean').trim().toLowerCase() === 'mean' && step !== 'daily' && common !== 'none',
+				Boolean(common) && common !== 'none', s.season);
 			if (step === 'monthly') {  // e.g. the winter of a mountain with snow
 				var months = {};
 				covered.forEach(function (r) {
@@ -5069,8 +5078,8 @@ var MonitorEO = (function () {
 		if (openSeaOnly(entry)) {
 			return entry.index + ' of ' + entry.sensor + ' is made for the open sea: in lakes, coastal lagoons and waters within about ' +
 				OPEN_SEA_KM + ' km of the land its values are not reliable (its pixels of 4.6 km mix water and land, and the sediments, the ' +
-				'dissolved organic matter and the bottom can pass for chlorophyll). There, use NDCI (Sentinel-2), an index and not a ' +
-				'concentration.';
+				'dissolved organic matter and the bottom can pass for chlorophyll). In turbid or productive waters, NDCI ' +
+				'(Sentinel-2, since 2017) is an alternative: an index, not a concentration, that a shallow bottom also changes.';
 		}
 		if (!entry.valid_area) return null;
 		return entry.index + ' of ' + entry.sensor + ' is calibrated only for the ' + entry.valid_area.name + ': elsewhere its ' +
