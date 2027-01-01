@@ -14,7 +14,7 @@ import warnings
 
 import pytest
 
-from monitoreo import assistant, charts, coverage, publish, readme, report, services, trends, warnings_es
+from monitoreo import assistant, charts, coverage, publish, readme, references, report, services, trends, warnings_es
 
 GEE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'gee')
 YEARS = [y for y in range(1985, 2027) if y != 2012]  # 2012 without data
@@ -198,6 +198,13 @@ def test_the_key_line_of_many_trends_names_those_that_change():
 	item = {'tool': 'trend_table', 'args': {'step': 'monthly'}, 'result': {'rows': rows, 'unit': ''}}
 	assert '; 12 change within the period. ' in assistant.key_figures(item) and 'falls since' in assistant.key_figures(item)
 	assert '; 12 cambian dentro del periodo. ' in assistant.key_figures(item, 'es')
+
+
+def test_a_published_report_cites_it_from_20_years_on():
+	def ids(end):
+		return {r['id'] for r in references.cite('trend_table', {'region': {'wdpa_id': 1}, 'variable': 'NDVI', 'sensor': 'Modis',
+		                                                         'start': '2001-01-01', 'end': end})['references']}
+	assert {'beaulieu2024', 'davies1987'} <= ids('2020-12-31') and 'beaulieu2024' not in ids('2019-12-31')
 
 
 def test_without_a_change_the_report_has_no_columns_of_it():
