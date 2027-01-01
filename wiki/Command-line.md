@@ -62,6 +62,11 @@ A watershed of [HydroBASINS](Concepts#regions) (HydroSHEDS) is `'{"basin_at": [-
 Write the options in full (`--csv`, `--temporal`): some abbreviations that used to work, such as `--c` or `--te`, could
 now also be `--collection` or `--terrain`, and the command stops with `ambiguous option`.
 
+An error is two lines: what is wrong, and the command that gives its options (`see monitoreo series --help`).
+
+A variable with a single sensor does not need `--sensor` (`monitoreo series SPEI12`, of SPEIbase; also `NDCI`, `LAI`, `ET` or
+`GPP`): the title of the result says which one it is. One with several asks for it, and gives them.
+
 ## Find variables and areas
 
 ```bash
@@ -512,14 +517,15 @@ monitoreo trend SMOD --sensor Modis --region '{"wdpa_id": 196014}' --start 2000-
     --metric melt --zones '{"variable": "ELEVATION", "sensor": "Copernicus", "breaks": [2000, 2400]}' --csv melt.csv
 ```
 
-Compare 2020-2024 with 2005-2009, month by month:
-
 `monitoreo anomalies` gives the [standardized anomalies](Concepts#standardized-anomalies) of each step and their
-episodes:
+episodes. It prints the last 10 steps of each region, with their z and p_value, also when there is no episode; all of them
+go to the `--csv`:
 
 ```bash
 monitoreo anomalies NDVI --sensor Modis --region '{"wdpa_id": 555700945}' --start 2001-01-01 --end 2024-12-31 --step annual --season 06-01 09-30 --reference 2001-01-01 2015-12-31 --csv anomalies.csv
 ```
+
+Compare 2020-2024 with 2005-2009, month by month:
 
 ```bash
 monitoreo compare NDVI --sensor Modis --region '{"wdpa_id": 389011}' --start 2005-01-01 --end 2009-12-31 \
@@ -699,7 +705,7 @@ tiles without dates), and `--band` (one band, or several separated by commas wit
 `--band-scale`, `--band-offset` and `--unit` (in UDUNITS), and in `image` with `--image` and one band, `--terrain
 slope` or `aspect` (in degrees: its unit is `degree`, so give no `--unit`, or `--unit degree`). `stats`, `areas`,
 `figure` and `transect` take them too. Either a variable with `--sensor`, or an ID with `--band` (`--collection` or
-`--image`, not both): if not, the command stops before Earth Engine, with its usage and an `error:` line that says what
+`--image`, not both): if not, the command stops before Earth Engine, with an `error:` line that says what
 is missing; an ID given as `VARIABLE`, also with `--sensor`, too (`monitoreo info ID` says to use `monitoreo asset
 ID`), and bands that cannot be combined (several without `--band-reducer`, `--band-reducer` with only one, a band given
 twice or `--terrain` with several), in the same words as in Python. The mistakes in the
@@ -934,7 +940,7 @@ monitoreo assistant             # AI assistant, in its own window (see the Assis
 monitoreo --version             # the version and the date it was released: 0.3.41 (released 2026-11-13)
 ```
 
-A mistyped option gives the usage of its command and the closest one (`perhaps --region instead of --regoin?`), and a
+A mistyped option gives an error with the closest one (`perhaps --region instead of --regoin?`), and a
 variable that is not in the catalog, the closest ones, by their name in English or in Spanish (`monitoreo info Clorofila`
 suggests `Chl-a`). The output can be cut with `| head`: the command ends without an error on the screen (exit code 141,
 that of the commands of the shell).

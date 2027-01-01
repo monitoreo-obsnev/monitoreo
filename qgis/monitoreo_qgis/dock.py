@@ -3418,14 +3418,17 @@ class MonitorEODock(QDockWidget):
 				sync_folds(scroll)
 				QTimer.singleShot(0, lambda: scroll.ensureWidgetVisible(box, 0, 0))  # once laid out
 		# the colour of its title only (not of the groups in it), added to the style that QGIS gives the folded groups
-		# (the room of their arrow), which comes back after
+		# (the room of their arrow) when they are first shown, perhaps after this: only the rule of the colour goes away
 		if not box.objectName():
 			box.setObjectName(f'monitoreo_{key}')
-		style = box.styleSheet()
-		box.setStyleSheet(style + f' QGroupBox#{box.objectName()}::title {{ color: {theme.alert()}; }}')
-		timer = QTimer(box)  # deleted with the group
-		timer.setSingleShot(True)
-		timer.timeout.connect(lambda: box.setStyleSheet(style))
+		rule = f' QGroupBox#{box.objectName()}::title {{ color: {theme.alert()}; }}'
+		box.setStyleSheet(box.styleSheet().replace(rule, '') + rule)
+		timer = box.findChild(QTimer, 'colour')  # one for each group, started again by a second time
+		if timer is None:
+			timer = QTimer(box)  # deleted with the group
+			timer.setObjectName('colour')
+			timer.setSingleShot(True)
+			timer.timeout.connect(lambda: box.setStyleSheet(box.styleSheet().replace(rule, '')))
 		timer.start(4000)
 
 	def choose(self, box, value, name, given=True):

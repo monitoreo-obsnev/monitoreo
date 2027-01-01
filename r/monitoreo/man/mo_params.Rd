@@ -17,8 +17,9 @@ take \code{image}, \code{NULL} for any data of Earth Engine given by its ID inst
 slope and the aspect, \code{"ELEVATION"}, \code{"SLOPE"} and \code{"ASPECT"}, of the Copernicus DEM GLO-30) or
 \code{"MERIT Hydro"} (the topographic wetness index, \code{"TWI"}), \code{"ETH"} (the canopy height,
 \code{"CANOPY_HEIGHT"}), \code{"Hansen"} (the tree cover, \code{"TREE_COVER"}), or those of the climate (e.g.
-\code{"TerraClimate"}, \code{"SPEIbase"} for the SPEI; see \code{mo_variables()}); \code{NULL} with
-\code{collection} or \code{image} instead of \code{variable}.}
+\code{"TerraClimate"}, \code{"SPEIbase"} for the SPEI; see \code{mo_variables()}); \code{NULL} for the only one
+of a variable that has one (the SPEI, the NDCI...), and with \code{collection} or \code{image} instead of
+\code{variable}.}
 
 \item{collection}{with \code{variable}, the Earth Engine collection when the variable of the sensor is in several,
 e.g. \code{"MODIS/061/MYD13Q1"} (Aqua) instead of \code{"MODIS/061/MOD13Q1"} (Terra). In the functions that take

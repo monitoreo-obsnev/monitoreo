@@ -62,6 +62,11 @@ Una cuenca de [HydroBASINS](Conceptos#regiones) (HydroSHEDS) es `'{"basin_at": [
 Escribe las opciones enteras (`--csv`, `--temporal`): algunas abreviaturas que antes funcionaban, como `--c` o `--te`,
 ahora también podrían ser `--collection` o `--terrain`, y la orden se para con `ambiguous option`.
 
+Un error son dos líneas: qué está mal y la orden que da sus opciones (`see monitoreo series --help`).
+
+Una variable con un solo sensor no necesita `--sensor` (`monitoreo series SPEI12`, de SPEIbase; también `NDCI`, `LAI`, `ET` o
+`GPP`): el título del resultado dice cuál es. Una con varios lo pide, y los da.
+
 ## Buscar variables y áreas
 
 ```bash
@@ -513,14 +518,15 @@ monitoreo trend SMOD --sensor Modis --region '{"wdpa_id": 196014}' --start 2000-
     --metric melt --zones '{"variable": "ELEVATION", "sensor": "Copernicus", "breaks": [2000, 2400]}' --csv fusion.csv
 ```
 
-Comparar 2020-2024 con 2005-2009, mes a mes:
-
 `monitoreo anomalies` da las [anomalías estandarizadas](Conceptos#anomalías-estandarizadas) de cada paso y sus
-episodios:
+episodios. Muestra los últimos 10 pasos de cada región, con su z y su p_value, también cuando no hay ningún episodio; todos
+van al `--csv`:
 
 ```bash
 monitoreo anomalies NDVI --sensor Modis --region '{"wdpa_id": 555700945}' --start 2001-01-01 --end 2024-12-31 --step annual --season 06-01 09-30 --reference 2001-01-01 2015-12-31 --csv anomalias.csv
 ```
+
+Comparar 2020-2024 con 2005-2009, mes a mes:
 
 ```bash
 monitoreo compare NDVI --sensor Modis --region '{"wdpa_id": 389011}' --start 2005-01-01 --end 2009-12-31 \
@@ -704,7 +710,7 @@ de teselas sin fechas), y `--band` (una banda, o varias separadas por comas con 
 `--band-scale`, `--band-offset` y `--unit` (en UDUNITS), y en `image` con `--image` y una banda, `--terrain slope` o
 `aspect` (en grados: su unidad es `degree`, así que no indiques `--unit`, o indica `--unit degree`). `stats`, `areas`,
 `figure` y `transect` también los admiten. O una variable con `--sensor`, o un ID con `--band` (`--collection` o
-`--image`, no los dos): si no, la orden se para antes de Earth Engine, con su uso y una línea `error:` que dice qué
+`--image`, no los dos): si no, la orden se para antes de Earth Engine, con una línea `error:` que dice qué
 falta; también con un ID dado como `VARIABLE`, aunque lleve `--sensor` (`monitoreo info ID` dice que se use
 `monitoreo asset ID`), y con unas bandas que no se pueden combinar (varias sin `--band-reducer`, `--band-reducer` con
 una sola, una banda repetida o `--terrain` con varias), con las mismas palabras que en Python. Los errores en los datos
@@ -938,7 +944,7 @@ monitoreo assistant             # asistente de IA, en su ventana (ver la página
 monitoreo --version             # la versión y la fecha en que se publicó: 0.3.41 (released 2026-11-13)
 ```
 
-Una opción mal escrita da el uso de su orden y la más parecida (`perhaps --region instead of --regoin?`), y una variable
+Una opción mal escrita da un error con la más parecida (`perhaps --region instead of --regoin?`), y una variable
 que no está en el catálogo, las más cercanas, por su nombre en inglés o en español (`monitoreo info Clorofila` sugiere
 `Chl-a`). La salida se puede cortar con `| head`: la orden termina sin error en pantalla (código de salida 141, el de las
 órdenes de la terminal).

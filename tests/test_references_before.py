@@ -301,6 +301,28 @@ def test_a_reference_before_the_period_extends_the_series(monkeypatch):
 	assert not any('starts before the period' in w for w in same['warnings'])
 
 
+FIRST_STEPS = [  # start, first day of the reference, season, whether the reference adds steps
+	('1985-06-01', '1985-01-01', SUMMER, False), ('1985-01-01', '1984-09-16', SUMMER, False),
+	('1985-07-01', '1985-01-01', SUMMER, True), ('1985-06-01', '1984-08-31', SUMMER, True),
+	('1985-06-01', '1985-01-01', None, True), ('1985-06-01', '1985-06-01', None, False),
+	('1985-10-01', '1985-07-01', ['10-01', '06-30'], False), ('1985-10-01', '1985-06-30', ['10-01', '06-30'], True)]
+
+
+@pytest.mark.parametrize('start, first, season, adds', FIRST_STEPS)
+def test_a_reference_that_adds_no_step_is_not_told(start, first, season, adds):
+	said = anomalies.extended(start, (dt.date.fromisoformat(first), dt.date(2014, 12, 31)), season)
+	assert bool(said) == adds
+
+
+def test_the_service_does_not_tell_a_reference_with_the_same_first_summer(monkeypatch):
+	_service(monkeypatch, [])
+	monkeypatch.setattr(timeseries, 'series', lambda *a, **k: (_yearly(CASA, region='casa'), 10))
+	res = services.anomalies({'wdpa_id': 1}, 'NDVI', 'Sentinel-2', '2017-06-01', '2025-12-31', step='annual', season=SUMMER,
+	                         min_years=3, reference=['2017-01-01', '2020-12-31'])
+	assert not any('starts before the period' in w for w in res['warnings'])
+	assert [r['in_reference'] for r in res['rows']] == [True] * 4 + [False] * 5
+
+
 def test_a_reference_after_the_period_gives_the_end_that_works():
 	with pytest.raises(ValueError, match='must end inside the period.*give an end of 2021-12-31 or later'):
 		anomalies.check('monthly', '2001-01-01', '2010-12-31', ['2018-01-01', '2021-12-31'])
@@ -388,7 +410,8 @@ of: input.of.map(function (c) {
 	var r = mo.recoveryOf(c[0], c[1], ['casa', 'ring'], c[2], c[3], c[4], undefined, c[5]);
 	return [r.control_change, r.control_change_warning]; }),
 strongest: mo.strongestFirst(input.episodes).map(function (e) { return e.start; }),
-before: input.before.map(function (c) { return mo.anomalyStart(c[0], c[1]); })}));
+before: input.before.map(function (c) { return mo.anomalyStart(c[0], c[1]); }),
+extended: input.extended.map(function (c) { return mo.anomalyExtended(c[0], c[1], c[2]); })}));
 """
 
 
@@ -406,7 +429,8 @@ def test_the_app_does_the_same():
 	         (a, _without(c, 2018), 'monthly', FILOMENA, 5, None), (a, _without(c, 2021), 'monthly', FILOMENA, 5, None)]
 	run = subprocess.run(['node', '-e', APP, GEE], input=json.dumps({
 		'check': CHECKS, 'of': cases, 'episodes': EPISODES,
-		'before': [['2021-01-01', ['2017-01-01', '2020-12-31']], ['2017-01-01', ['2018-01-01', '2020-12-31']]]}),
+		'before': [['2021-01-01', ['2017-01-01', '2020-12-31']], ['2017-01-01', ['2018-01-01', '2020-12-31']]],
+		'extended': [[a, [b, '2014-12-31'], season] for a, b, season, _ in FIRST_STEPS]}),
 		capture_output=True, text=True, encoding='utf-8')
 	assert run.returncode == 0, run.stderr[-2000:]
 	got = json.loads(run.stdout)
@@ -414,6 +438,8 @@ def test_the_app_does_the_same():
 	assert got['check'] == want
 	assert got['strongest'] == ['2022-12-01', '2022-06-01', '2024-07-01']
 	assert got['before'] == ['2017-01-01', '2017-01-01']
+	assert got['extended'] == [anomalies.extended(a, (dt.date.fromisoformat(b), dt.date(2014, 12, 31)), season)
+	                           for a, b, season, _ in FIRST_STEPS]
 	changed = []
 	for (a, c, step, event, n, season), (change, text) in zip(cases, got['of']):
 		ev = dt.date.fromisoformat(event)
