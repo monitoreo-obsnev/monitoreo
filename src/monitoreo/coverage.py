@@ -1395,6 +1395,48 @@ def _why_no_data(spec):
 	        'the result without the filters.')
 
 
+def no_data(spec, share, compared=None):
+	"""What a map of SPEC says of the SHARE (0 to 1) of the pixels of its region without data, which it does not paint: {'percent'
+	(0 to 100), 'of' ('region', or 'kept': the pixels that where and exclude_landcover keep), 'why' (None without any: 'value', the
+	data have no value there as a result, see masks_are_data; 'filters', its pixel FILTERS or the images; 'images'), 'filters'
+	(their names), 'compared' (None, 'periods' in the difference of two, 'z' in their standardized anomaly), 'text'}."""
+	from .variable import landcover_conditions
+	on = [f.replace('_', ' ') for f in removable(spec)]
+	why = None if share <= 0 else 'value' if masks_are_data(spec) else 'filters' if on else 'images'
+	out = {'percent': round(100 * share, 3), 'of': 'kept' if spec.get('where') or landcover_conditions(spec) else 'region',
+	       'why': why, 'filters': on, 'compared': compared}
+	return dict(out, text=no_data_text(out))
+
+
+def no_data_percent(percent):
+	"""PERCENT (0 to 100) of the pixels without data as the maps write it: '3.3%', '12%', 'less than 0.1%', never 0 % nor 100 % of
+	a map with some pixels of each."""
+	if percent < 0.1:
+		return 'less than 0.1%'
+	if 99.5 <= percent < 100:
+		return 'more than 99%'
+	return f'{percent:.1f}%' if percent < 9.95 else f'{percent:.0f}%'
+
+
+def no_data_text(said):
+	"""The sentence of SAID (see no_data), or None without pixels without data."""
+	if not said.get('why'):
+		return None
+	kept = said['of'] == 'kept'
+	has, them = ('have', 'them') if kept else ('has', 'it')
+	pct = no_data_percent(said['percent'])
+	part = f"{pct[0].upper()}{pct[1:]} of {'the pixels that the conditions keep' if kept else 'the region'} {has}"
+	if said['why'] == 'value':
+		return f'{part} no value in the map.'
+	text = f"{part} no data in {'one of the two periods, or in both' if said.get('compared') == 'periods' else 'the map'}: "
+	many = 's' if len(said['filters']) > 1 else ''
+	few = ', or too few years of the reference do' if said.get('compared') == 'z' else ''
+	if said['why'] == 'images':
+		return f'{text}no image has a value there{few}.'
+	return (f"{text}the pixel filter{many} ({', '.join(said['filters'])}) removed {them} from every image, or no image has a value "
+	        f"there{few}. Compare with the map without the filter{many}.")
+
+
 LOSS_DAYS = 5 * 366  # over more days than these the filters are not counted: too many images for a warning (_lost_text)
 FILTER_LOSS = 0.05  # the fraction of a region from which the pixels that a filter removes are named (lost_text)
 # filter: (its option in Python, that of the command line, how to turn it off in the QGIS plugin and the Earth Engine app)

@@ -928,7 +928,37 @@ mo.map_layer({'wdpa_id': 389011}, 'SMOD', 'Sentinel-2', '2017-01-01', '2025-12-3
     (0.3.77 del paquete) se usaban unos pesos sin referencia, sobre todo de las bandas visibles y del borde rojo, que
     daban menos albedo a la vegetación: no compares valores de antes y de después.
 - **Cuidado**: los de Landsat y Sentinel-2 suponen que la superficie refleja igual en todas direcciones, y en laderas la
-  iluminación cambia el valor. No mezcles el albedo de sensores distintos.
+  iluminación cambia el valor.
+- **No mezcles el albedo de sensores distintos**, ni juntes ni empalmes sus series. Medias de los años con
+  datos de los dos entre 2000 y 2026 (26 veranos, de junio a agosto, y 23 o 24 periodos de noviembre y diciembre), en dos
+  municipios de Almería con MonitorEO:
+
+  | Municipio | Landsat, verano | MODIS, verano | Landsat, nov.–dic. | MODIS, nov.–dic. |
+  |---|---|---|---|---|
+  | El Ejido (sobre todo invernaderos) | 0,332 | 0,242 | 0,218 | 0,235 |
+  | Tabernas (sobre todo semidesierto) | 0,160 | 0,151 | 0,126 | 0,133 |
+
+  La diferencia grande es la de los invernaderos en verano. También difieren sus tendencias: en El Ejido el Landsat no tiene
+  tendencia (−0,0002 al año; p = 0,72) y el MODIS baja 0,0006 al año (p = 0,02). Una parte de ese desacuerdo es del filtro de
+  aerosoles, que solo tienen Landsat 8 y 9: sin él, el Landsat también baja (−0,0008 al año; p = 0,05). Ninguna de las dos
+  series es la verdadera por ello: da las dos, di con qué sensor y qué filtros, y no concluyas de una sola. La causa de la
+  diferencia de nivel no está probada aquí; una candidata es que MODIS modela cómo refleja la superficie en cada dirección y
+  Landsat toma por albedo lo que refleja hacia el satélite.
+- **Con invernaderos, la temporada decide lo que mides.** En el Campo de Dalías los agricultores suelen blanquear las cubiertas
+  con cal en verano y quitarla a finales de agosto, y el albedo de la zona pasa de 0,35 en verano a 0,20 en invierno
+  ([Campra et al., 2008](https://doi.org/10.1029/2008JD009912), con MODIS, 2001–2005). Un cambio del albedo de verano puede ser
+  de las fechas o de la práctica del encalado, no de la superficie de invernaderos. En El Ejido, el MODIS de noviembre y
+  diciembre sube (0,0020 al año; p = 0,02 con la autocorrelación) mientras el de verano baja. Elige una temporada que no cruce el final
+  de agosto, compara siempre la misma y di cuál es.
+- **El filtro de aerosoles deja huecos en el mapa.** En el verano de 2026 el 3,3 % de El Ejido no tiene datos con los filtros, y el
+  1,0 % sin el de aerosoles. Los píxeles que quita del todo no son allí los más claros: su albedo medio es 0,15, frente a 0,32
+  del resto (según WorldCover, pasto, agua, zona construida y suelo desnudo, sobre todo junto a la costa y a la ciudad). Compara el
+  resultado con `--no-aerosols` ([Filtros por píxel](#filtros-por-píxel)), pero sin el filtro tampoco es siempre mejor: sobre los
+  invernaderos de plástico, la reflectancia de Landsat 8 se desviaba más donde su banda marca mucho aerosol
+  ([Aguilar et al., 2020](https://doi.org/10.3390/rs12122015)).
+- **Colores**: del azul oscuro (poco) al amarillo (mucho), la rampa *cividis*
+  ([Nuñez et al., 2018](https://doi.org/10.1371/journal.pone.0199239)), que se lee igual sin distinguir el rojo del verde y no acaba en
+  blanco. Más albedo no es mejor ni peor, así que sus cambios van de morado (menos) a naranja (más).
 
 ### ARSL: profundidad óptica de aerosoles
 
@@ -2264,9 +2294,17 @@ región en lugar de una escala de colores, y su GeoTIFF, los códigos de las cla
 Un **cambio** (la pendiente de una tendencia, una diferencia entre periodos, una z) tiene una rampa simétrica en torno a 0:
 de rojo (menos) a verde (más) o, en una **temperatura** (`LST`, `LST_NIGHT`, `TMEAN`, `TMIN`, `TMAX`), de azul (más frío) a rojo
 (más cálido), los colores habituales de los mapas de calentamiento, que también distinguen quienes confunden el rojo y el
-verde. En los aerosoles (`ARSL`), cuyo aumento no es bueno ni malo por sí mismo, va de morado (menos) a naranja (más).
+verde. En los aerosoles (`ARSL`) y el albedo (`ALBEDO`), cuyo aumento no es bueno ni malo por sí mismo, va de morado (menos) a
+naranja (más).
 En la clorofila del agua (`NDCI`, `Chl-a`), cuyo aumento suele ser un problema, va de azul (menos) a marrón (más), sin el verde
 que se lee como una mejora.
+
+Los **píxeles de la región sin datos** no llevan color: en una figura (`map_figure`) van en gris rayado, con «no data» y su
+porcentaje de la región en la leyenda, y en una vista previa, en gris. En las teselas, en QGIS y en la app de Earth Engine se ve el
+mapa de fondo. El resultado dice ese porcentaje y su causa posible (`no_data`): los filtros quitaron esos píxeles de todas las
+imágenes, o ninguna imagen tiene ahí un valor. En una variable en la que no tener valor es un resultado (un píxel no quemado), la
+leyenda dice «no value» y el gris va sin rayas. No se cuentan los píxeles que dejan fuera las condiciones (`where`), ni los mapas de solo los píxeles
+significativos, donde lo que falta no es un hueco de los datos.
 
 La rampa de colores de cada mapa se **estira entre los percentiles 1 y 99 de sus propios valores en la región**: el
 primer color para el 1 % de píxeles más bajo, el último para el 1 % más alto y, entre ellos, la rampa de la variable.
@@ -2428,8 +2466,8 @@ ancho con 600 píxeles.
 Para un informe o un artículo, un mapa se convierte en una **figura** (PNG, PDF o SVG) como los mapas de cartoee de
 geemap (Wu, 2020): el mapa que hace Earth Engine de la variable, con el contorno de la región, sobre sus **longitudes y
 latitudes** (una retícula en grados), una **barra de escala** y una **flecha del norte**, su **escala de colores** con su
-unidad (en una capa categórica, la **leyenda** de sus clases en la región: las 11 primeras y cuántas más), un título y,
-al pie, los **créditos** de los datos y la **cita de MonitorEO**. Se dibuja en coordenadas
+unidad (en una capa categórica, la **leyenda** de sus clases en la región: las 11 primeras y cuántas más), los píxeles sin
+datos en gris rayado con su porcentaje, un título y, al pie, los **créditos** de los datos y la **cita de MonitorEO**. Se dibuja en coordenadas
 geográficas con el aspecto de su latitud media, para que las formas y la barra de escala sean correctas en el centro del
 mapa. En QGIS, lo mismo es una **composición de impresión** del mapa de su lienzo, que se puede editar antes de
 exportarla.

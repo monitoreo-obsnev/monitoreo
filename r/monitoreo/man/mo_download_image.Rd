@@ -185,7 +185,7 @@ the legends and the README). The categorical layers (ECOREGION, BIOME) keep the 
 \value{
 A list (file, grid, resolution, native_resolution, images, name, unit, min, max (the colour ramp, from
   \code{percentiles} of the values of the file or from \code{vmin} and \code{vmax}), palette, stretch: how, with its
-  text, references, credits).
+  text, no_data: the percentage of the region without data and why, references, credits).
 }
 \description{
 Computed by Earth Engine in tiles (float32, NoData -9999): for small regions (big ones: \code{mo_export_image()}).

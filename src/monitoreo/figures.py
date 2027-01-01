@@ -1,7 +1,8 @@
 """Figures of the maps of MonitorEO for reports and papers (PNG, PDF or SVG), as the maps of cartoee of geemap (Wu,
 2020), with matplotlib and without cartopy: the map that Earth Engine makes of the variable (with the outline of the
 region) on its geographic extent, with a grid of longitudes and latitudes, a scale bar, a north arrow, the colour ramp
-with its unit (or, for a categorical layer, the legend of its classes), the title and the credits of the data.
+with its unit (or, for a categorical layer, the legend of its classes), the title and the credits of the data. The pixels
+of the region without data are hatched in grey, with their share of it: blank, they look like the end of a pale ramp.
 
 The map is a thumbnail of Earth Engine in geographic coordinates (EPSG:4326) of the bounds of the region and a margin,
 drawn with the aspect of its mean latitude (a degree of longitude is cos(latitude) of a degree of latitude), so that
@@ -16,10 +17,12 @@ import math
 import os
 import textwrap
 
-from .maps import legend_colours
+from . import coverage
+from .maps import NO_DATA, legend_colours
 
 FORMATS = ('.png', '.pdf', '.svg')
 KM_PER_DEGREE = 111.32  # of latitude, and of longitude at the equator
+NO_DATA_STRIPE = '8c8c8c'  # the stripes over NO_DATA of the pixels of the region without data (hatch)
 CREDIT_LINE = 5.5 * 1.25 / 72  # inches of a line of the credits (5.5 points)
 LEGEND_CLASSES = 11  # classes of a categorical layer in the legend of a figure (then «and N more classes»)
 
@@ -86,25 +89,53 @@ def degrees(x, axis, digits=2):
 	return f'{abs(x):.{digits}f}° {sign}'
 
 
-def map_figure(png, bounds, vis, unit='', title='', credits=(), path=None, dpi=300, width=7.0, classes=None, log=False):
+def hatch(img, region, stripes=True):
+	"""(IMG with its pixels without data hatched, whether there are any): IMG (an array of height x width x RGBA, 0 to 1) is a map
+	and REGION (the same size) the thumbnail of maps.filled of its region: no data, where the region is opaque and the map is not.
+	Grey stripes, not one grey: the pale middle of some ramps is close to any grey, and none of them has stripes. Without STRIPES,
+	one grey: where having no value is a result (a pixel that did not burn), most of the map may have none."""
+	import numpy as np
+	img, region = np.array(img, dtype=float), np.asarray(region, dtype=float)
+	if img.shape != region.shape or img.shape[-1] != 4:
+		return img, False
+	empty = (region[..., 3] > 0.5) & (img[..., 3] < 0.5)
+	rows, cols = np.indices(empty.shape)
+	size = max(8, round(max(empty.shape) / 130))  # pixels from one stripe to the next one
+	stripe = (rows + cols) % size < max(2, size // 4)
+	for where, colour in ((empty, NO_DATA), (empty & stripe & stripes, NO_DATA_STRIPE)):
+		img[where] = [int(colour[i:i + 2], 16) / 255 for i in (0, 2, 4)] + [1]
+	return img, bool(empty.any())
+
+
+def map_figure(png, bounds, vis, unit='', title='', credits=(), path=None, dpi=300, width=7.0, classes=None, log=False,
+               region_png=None, no_data='no data', percent=None):
 	"""Write to PATH (.png, .pdf or .svg) the figure of the map PNG (bytes of a thumbnail of Earth Engine of BOUNDS,
 	[w, s, e, n], in EPSG:4326) coloured with VIS ({'min', 'max', 'palette'}), with its grid, scale bar, north arrow,
 	colour ramp with UNIT, TITLE and CREDITS (lines); with CLASSES ([{'value', 'label', 'color'}], those of a categorical
 	layer), the legend of the classes instead of the colour ramp (at most LEGEND_CLASSES, then how many more). With LOG, the
-	palette of VIS is that of maps.log_colours and the colour ramp has a logarithmic axis. Returns PATH."""
+	palette of VIS is that of maps.log_colours and the colour ramp has a logarithmic axis. With REGION_PNG (the thumbnail of
+	maps.filled of the region, as PNG), its pixels without data are hatched in grey, and the legend says so: NO_DATA (the words
+	of the legend; 'no value' has no stripes) and PERCENT (of the region; None: not said). Returns PATH."""
 	from matplotlib.backends.backend_agg import FigureCanvasAgg
 	from matplotlib.colorbar import ColorbarBase
 	from matplotlib.colors import LinearSegmentedColormap, LogNorm, Normalize
 	from matplotlib.figure import Figure
 	from matplotlib.image import imread
-	from matplotlib.patches import Rectangle
+	from matplotlib.patches import Patch, Rectangle
 	from matplotlib.ticker import FuncFormatter, MaxNLocator
 	from matplotlib.transforms import offset_copy
 
 	w, s, e, n = bounds
 	lat0 = (s + n) / 2
 	aspect = 1 / max(math.cos(math.radians(lat0)), 0.05)
-	img = imread(io.BytesIO(png), format='png')
+	img, empty = imread(io.BytesIO(png), format='png'), []
+	if region_png:
+		gap = no_data == 'no data'
+		img, some = hatch(img, imread(io.BytesIO(region_png), format='png'), gap)
+		if some or percent:  # also a few pixels that the thumbnail does not show
+			share = f' ({coverage.no_data_percent(percent)} of the region)' if percent else ''
+			empty = [Patch(facecolor='#' + NO_DATA, edgecolor='#' + NO_DATA_STRIPE, linewidth=0.4, hatch='//////' if gap else None,
+			               label=no_data + share)]
 	ratio = (n - s) * aspect / max(e - w, 1e-9)  # height / width of the map on the page
 	map_h = min(width * 0.86 * ratio, 9.0)
 	lines = [textwrap.fill(c, 140) for c in credits if c]
@@ -145,12 +176,12 @@ def map_figure(png, bounds, vis, unit='', title='', credits=(), path=None, dpi=3
 	ax.text(x0 + deg / 2, y0 + h * 1.8, label, ha='center', va='bottom', fontsize=7, zorder=5,
 	        bbox={'facecolor': 'white', 'edgecolor': 'none', 'alpha': 0.7, 'pad': 1})
 	if classes:  # the classes of a categorical layer: a patch of the colour of each, under the map
-		from matplotlib.patches import Patch
 		shown = list(classes)[:LEGEND_CLASSES]
 		handles = [Patch(facecolor=c['color'], edgecolor='#555', linewidth=0.4,
 		                 label=textwrap.shorten(str(c['label']), 50, placeholder='…')) for c in shown]
 		if len(classes) > len(shown):
 			handles.append(Patch(facecolor='none', edgecolor='none', label=f'and {len(classes) - len(shown)} more classes'))
+		handles += empty
 		fig.legend(handles=handles, loc='upper center', bbox_to_anchor=(0.53, bottom - 0.3 / height), fontsize=6,
 		           ncol=min(3, len(handles)), frameon=False, handlelength=1.2, columnspacing=1.2)
 	else:  # the colour ramp, under the map
@@ -164,6 +195,9 @@ def map_figure(png, bounds, vis, unit='', title='', credits=(), path=None, dpi=3
 		bar.ax.tick_params(labelsize=7)
 		if unit:
 			bar.set_label(unit, fontsize=8)
+		if empty:  # under the left end of the ramp
+			fig.legend(handles=empty, loc='upper left', bbox_to_anchor=(0.09, bottom - 0.86 / height), fontsize=7, frameon=False,
+			           handlelength=1.6, borderaxespad=0)
 	if title:
 		fig.suptitle(textwrap.fill(title, 95), fontsize=10, y=1 - 0.12 / height, va='top')
 	if lines:  # at the foot, in the space kept for them

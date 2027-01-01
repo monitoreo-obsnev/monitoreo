@@ -983,6 +983,8 @@ def item_facts(tool, args, result=None, names=None):
 		facts.append(('Images', _num(result['images'])))
 	if tool in COLOURED and result.get('min') is not None and result.get('max') is not None:
 		facts.append(('Colours', colours_text(tool, result)))
+	if isinstance(result.get('no_data'), dict) and result['no_data'].get('text'):  # the pixels that the map does not paint
+		facts.append(('Pixels without data', result['no_data']['text']))
 	categorical = bool(entry and entry.get('categorical'))  # class codes (describe_variable says so)
 	if categorical and tool in ('map_layer', 'download_image', 'map_figure') and _map_classes(result):
 		shown = [c['label'] for c in result['classes']]

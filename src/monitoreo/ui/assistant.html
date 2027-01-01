@@ -558,7 +558,7 @@ const ES = {
   'OpenDocument spreadsheet': 'Hoja de cálculo OpenDocument',
   'How it is computed': 'Cómo se calcula', 'How to cite it': 'Cómo citarlo', 'See on the map': 'Ver en el mapa',
   'Variable': 'Variable', 'Sensor': 'Sensor', 'Region': 'Región', 'Step': 'Paso', 'Data': 'Datos',
-  'Data source': 'Fuente de los datos', 'Part of the year': 'Parte del año', 'Period': 'Periodo', 'Episode': 'Episodio', 'Pixels of the region': 'Píxeles de la región',
+  'Data source': 'Fuente de los datos', 'Pixels without data': 'Píxeles sin datos', 'Part of the year': 'Parte del año', 'Period': 'Periodo', 'Episode': 'Episodio', 'Pixels of the region': 'Píxeles de la región',
   'Classes of the land cover map': 'Clases del mapa de usos del suelo',
   'Warnings': 'Avisos', 'Earth Engine': 'Earth Engine',
   'No significant pixel': 'Ningún píxel significativo', 'No valid pixel': 'Ningún píxel válido',
@@ -870,6 +870,7 @@ function learnTitles(o) {  // those of O, an event or an answer of the assistant
   for (const lg of [o.legend, o.under, o.rgb && o.rgb.legend]) {
     if (lg) learn(lg.metric, lg.metric_es);
     for (const c of (lg && lg.classes) || []) learn(c.label, c.label_es);
+    if (lg) learn(lg.no_data, lg.no_data_es);
     if (lg && lg.stretch) learn('Colours ' + lg.stretch, lg.stretch_es && 'Colores: ' + lg.stretch_es);
   }
   if (o.differences) learn(o.differences.caption, o.differences.caption_es);
@@ -1646,19 +1647,21 @@ function mapButton(id) {  // shows the map of the result ID
 // the USGS for the dNBR, those of Miller & Thode 2007 for the RdNBR; a categorical layer: its classes in the map) or,
 // without colours, its text (the true colour of the images: the range of its reflectance)
 function legendItems(lg) {
+  // the pixels of the region that the map does not paint
+  const none = lg.no_data ? [el('span', {class: 'muted how', text: lg.no_data})] : [];
   if (lg.classes) {
     return lg.classes.map(c => el('span', {class: 'class'}, el('span', {class: 'swatch', style: `background: ${c.color}`}),
-                                  el('span', {text: c.label})));
+                                  el('span', {text: c.label}))).concat(none);
   }
   if (!lg.palette) return lg.text ? [el('span', {text: lg.text}),
-    ...(lg.stretch ? [el('span', {class: 'muted how', text: 'Colours ' + lg.stretch})] : [])] : [];
+    ...(lg.stretch ? [el('span', {class: 'muted how', text: 'Colours ' + lg.stretch})] : []), ...none] : [];
   const colours = lg.palette.map(c => '#' + c.replace('#', '')).join(', ');
   const end = v => lg.years ? String(v) : fmt(v);  // the years of the changes: 1986, not 1,986
   return [el('span', {text: end(lg.min)}), el('span', {class: 'bar', style: `background: linear-gradient(to right, ${colours})`},
           ...(lg.middle ? [el('i', {text: fmt(lg.middle)})] : [])),  // the middle of a logarithmic scale
           el('span', {text: end(lg.max) + (lg.unit ? ' ' + lg.unit : '')}),
           ...(lg.metric ? [el('span', {class: 'muted how', text: lg.metric})] : []),  // sum of the images...
-          ...(lg.stretch ? [el('span', {class: 'muted how', text: 'Colours ' + lg.stretch})] : [])];  // how: p1-p99...
+          ...(lg.stretch ? [el('span', {class: 'muted how', text: 'Colours ' + lg.stretch})] : []), ...none];  // how: p1-p99...
 }
 
 // The map of a result is prepared while the assistant answers: until then, and if it could not be prepared (with the

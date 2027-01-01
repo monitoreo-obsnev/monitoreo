@@ -1431,6 +1431,7 @@
       '<button id="lg-eye" class="small" title="' + esc(t('Ocultar o mostrar la capa')) + '">' + t('Ocultar') + '</button></div>' +
       (r.params.period ? r.params.period.join(' → ') : '') +
       barHtml(vis) + rangeHtml(vis) + (u ? ' ' + esc(u) : '') + (vis.log ? ' · ' + esc(t('escala logarítmica')) : '') +
+      (r.noData && r.noData.why ? '<div class="muted">' + esc(mo.noDataText(r.noData, i18n.lang)) + '</div>' : '') +
       '<label class="opacity">' + t('Opacidad') + ' <span id="lg-op">' + op + ' %</span><input id="lg-range" type="range" min="0" max="100" step="5" value="' + op + '"></label>';
     var shown_ = true;
     $('lg-range').oninput = function () {
@@ -1456,7 +1457,7 @@
     var scale = Math.max(Number(e.m), 30), box = layerBox(p), img;
     return filledFirst(c, area, null, scale, mo.utmOf(p.lon, p.lat)).then(function () {
       img = mo.image(c.spec, area, undefined).clip(area);
-      return evaluate(mo.percentiles(img, area, scale));
+      return evaluate(mo.percentiles(img, area, scale, undefined, true, mo.whereMask(c.spec, area, scale)));
     }).then(function (stats) {
       var ramped = mo.rampEntry(e, c.params.metric || 'mean', 'period'), vis = mo.visParams(stats, ramped);
       if (progress) progress(t('calculando la imagen de {0} × {1} píxeles en Earth Engine', layerPx(e), layerPx(e)));
@@ -1474,7 +1475,7 @@
         return {id: resultId('layer', p.id, params), kind: 'layer', params: params, scale: Number(e.m), project: project,
           source: c.source, warnings: c.whole.concat(c.warnings).concat(placeWarnings(e, [p])),
           bounds: box, vis: {min: vis.min, max: vis.max, palette: vis.palette,
-            log: mo.isLog(ramped, vis.min, vis.max)}, image: blob};
+            log: mo.isLog(ramped, vis.min, vis.max)}, noData: mo.noData(c.spec, stats), image: blob};
       });
     });
   }
