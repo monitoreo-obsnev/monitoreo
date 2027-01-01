@@ -3606,7 +3606,8 @@ zonas.
 
 **Cómo leerlo**
 
-- `significant` verdadero: hay indicios de que las tendencias de esas dos zonas son distintas. Su `slope` dice cuánto, en las unidades de la
+- `significant` verdadero: hay pruebas de que las tendencias de esas dos zonas son distintas, si `p_ar1_adjusted` también está por
+  debajo de `alpha`; si no lo está, es solo un indicio. Su `slope` dice cuánto, en las unidades de la
   variable por año (negativa: la primera zona baja más, o sube menos, que la segunda).
 - `significant` falso: **no se demuestra** que sean distintas. No prueba que sean iguales: con pocos años la prueba solo ve
   diferencias grandes.
@@ -3617,7 +3618,8 @@ zonas.
 - Los años que dependen de los anteriores dan diferencias de más, como en cualquier Mann-Kendall: el 15 % en vez del 5 % con
   una autocorrelación de 0,3 y el 38 % con 0,6. Por eso
   `zone_differences` trae también `p_ar1` (MK-AR1, ver [más arriba](#valores-anuales-autocorrelacionados-mk-ar1-hamed-rao-y-tfpw)) y
-  `p_ar1_adjusted`, corregido con Holm: con él, el 7 y el 10 %. Un **aviso** dice cuántas diferencias no la resisten.
+  `p_ar1_adjusted`, corregido con Holm: con él, el 7 y el 10 %. La nota (`zones_note`) dice «es distinta» cuando alguna
+  diferencia la resiste y «podría ser distinta», un indicio, cuando no la resiste ninguna, y un **aviso** dice cuántas no la resisten.
   `'hamed-rao'` (el 22 y el 37 %, y el 12 % sin autocorrelación) y `'tfpw'` (el 17 y el 48 %) no lo resuelven (simulaciones de
   26 años y tres zonas). Si las
   diferencias vienen en rachas de años, toma el resultado como un indicio, no como una prueba.

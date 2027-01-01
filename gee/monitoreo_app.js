@@ -28698,8 +28698,8 @@ var MonitorEO = (function () {
 				'The trends of the ' + many + ' cannot be compared: no two ' + many + ' have enough years in common.';
 		}
 		var found = tested.filter(function (r) { return r.significant; });
-		var unknown = found.some(function (r) { return regions && r.p_ar1_adjusted === null; });  // too few years for mk-ar1
-		var lost = found.filter(function (r) { return regions && r.p_ar1_adjusted !== null && r.p_ar1_adjusted >= alpha; });
+		var unknown = found.some(function (r) { return r.p_ar1_adjusted === null; });  // too few years for mk-ar1
+		var lost = found.filter(function (r) { return r.p_ar1_adjusted !== null && r.p_ar1_adjusted >= alpha; });
 		var groups = groupBy(tested, function (r) { return JSON.stringify([r.region, r.part]); }).order.length;
 		var how = es ? 'prueba de la tendencia de su diferencia cada a\u00f1o, p corregida de Holm < ' + level :
 			'test of the trend of their yearly difference, Holm-corrected p < ' + level;

@@ -287,6 +287,27 @@ def test_the_assistant_says_whether_they_differ():
 	assert 'Gelman' in assistant.instructions(big=True)
 
 
+@pytest.mark.parametrize('ps, en, es', [
+	((0.14, 0.3), 'The trend may differ in 2 of 3 pairs', 'La tendencia podría ser distinta en 2 de 3 pares'),
+	((0.01, 0.3), 'The trend differs in 2 of 3 pairs', 'La tendencia es distinta en 2 de 3 pares'),
+	((0.01, 0.02), 'The trend differs in 2 of 3 pairs', 'La tendencia es distinta en 2 de 3 pares'),
+	((None, None), 'The trend differs in 2 of 3 pairs', 'La tendencia es distinta en 2 de 3 pares')])
+def test_the_note_says_whether_it_holds_with_mk_ar1(ps, en, es):
+	"""A difference that does not hold when each year depends on the one before is a hint, as between regions."""
+	rows, left = _item()['result']['zone_differences'], list(ps)
+	for r in rows:
+		r['p_ar1_adjusted'] = left.pop(0) if r['significant'] else 0.9
+	note, spanish = trends.zones_note(rows), trends.zones_note(rows, lang='es')
+	assert note.startswith(en) and spanish.startswith(es)
+	lost = sum(p is not None and p >= 0.05 for p in ps)
+	assert ('does not hold' in note) == ('no se sostiene' in spanish) == bool(lost)
+	assert ('does not hold in 1 of them' in note) == (lost == 1)
+	assert ('With fewer than 8 years' in note) == ('Con menos de 8 años' in spanish) == (None in ps)
+	for r in rows:  # of a result of an older version, without MK-AR1
+		r.pop('p_ar1_adjusted')
+	assert trends.zones_note(rows).startswith('The trend differs') and 'MK-AR1' not in trends.zones_note(rows)
+
+
 def test_the_assistant_warns_of_separate_trends():
 	"""Several areas in a table, one significant and another not, without the test of their difference."""
 	item = _item()
@@ -377,12 +398,14 @@ process.stdout.write(JSON.stringify({holm: input.ps.map(mo.holm), cases: input.c
 	for got, (rows, step, test) in zip(out['cases'], cases):
 		want = trends.zone_differences(rows, step, 2000, test=test, deseasonalize=len(rows[0]) < 9)
 		assert len(got['rows']) == len(want) and got['note'] == trends.zones_note(want)
+		spanish = trends.zones_note(want, lang='es')  # the app gets the names of the zones already in Spanish
+		assert got['es'].split(':')[0] == spanish.split(':')[0] and ('no se sostiene' in got['es']) == ('no se sostiene' in spanish)
 		text = trends.zones_ar1_warning(want)
 		assert got['ar1'] == [text, text and warnings_es.spanish(text)]
 		for a, b in zip(got['rows'], want):
 			assert {k: a[k] for k in b} == {k: pytest.approx(v, rel=1e-6, abs=1e-9) if isinstance(v, float) else v
 			                               for k, v in b.items()}
-	assert out['cases'][0]['ar1'][0]
+	assert out['cases'][0]['ar1'][0] and out['cases'][0]['note'].startswith('The trend may differ')
 	assert out['found'] == {'found': {'A': [0, 2], 'B': []}, 'areas': {'A': {'0': 1.5, '2': 5}, 'B': {}}, 'codes': [0, 2], 'names': None}
 	assert out['again'] == {'found': {'A': [], 'A (2)': [1]}, 'areas': {'A': {}, 'A (2)': {'1': 1}}, 'codes': [1], 'names': ['A', 'A (2)']}
 
