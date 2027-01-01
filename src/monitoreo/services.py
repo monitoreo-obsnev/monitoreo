@@ -1037,8 +1037,9 @@ def community_datasets(theme=None, text=None, kind=None, limit=None):
 
 def find_protected_areas(text, limit=20, designation=None):
 	"""Protected areas of WDPA whose name contains TEXT, in any case and with or without accents: [{SITE_ID (WDPA ID),
-	NAME, DESIG, IUCN_CAT, ISO3, COUNTRY, REP_AREA, ...}]; with DESIGNATION 'ramsar', only the Ramsar sites (Wetlands of
-	International Importance). When no name contains TEXT, those with the closest names (a typo), each with closest:
+	NAME, DESIG, IUCN_CAT, ISO3, COUNTRY, REP_AREA, VERTICES, ...}]; with DESIGNATION 'ramsar', only the Ramsar sites (Wetlands
+	of International Importance). VERTICES are those of its outline, and COARSE_OUTLINE: true marks those with very few for
+	their size: maybe an approximate outline (for a lake, choose one that follows the shore). When no name contains TEXT, those with the closest names (a typo), each with closest:
 	true: suggestions, to check."""
 	return areas.find_protected_areas(text, limit, designation)
 

@@ -123,7 +123,8 @@ def test_the_model_does_not_get_the_results(monkeypatch):
 		return a, await with_maps(a, a.chat('NDVI de Sierra Nevada en 2021'))
 
 	a, events = asyncio.run(run())
-	assert [e['type'] for e in events if e['type'] != 'status'] == ['areas', 'running', 'result', 'assistant', 'map_pending', 'map']
+	assert [e['type'] for e in events if e['type'] != 'status'] == ['areas', 'running', 'result', 'assistant', 'figures',
+	                                                                   'map_pending', 'map']
 	assert next(e for e in events if e['type'] == 'areas')['areas'] == [
 		{'SITE_ID': 389011, 'NAME': 'Sierra Nevada', 'DESIG': 'Parque Nacional', 'match': False}]
 	result = next(e for e in events if e['type'] == 'result')
@@ -2306,7 +2307,8 @@ def test_the_assistant_with_the_model_of_monitoreo(monkeypatch):
 		return a, await with_maps(a, a.chat('NDVI de Sierra Nevada en 2021'))
 
 	a, events = asyncio.run(run())
-	assert [e['type'] for e in events if e['type'] != 'status'] == ['areas', 'running', 'result', 'assistant', 'map_pending', 'map']
+	assert [e['type'] for e in events if e['type'] != 'status'] == ['areas', 'running', 'result', 'assistant', 'figures',
+	                                                                   'map_pending', 'map']
 	assert events[0]['text'] == 'The model (MonitorEO) is thinking…'
 	second, third = bodies[1]['messages'], bodies[2]['messages']
 	assert second[2]['tool_calls'][0]['extra_content'] == {'google': {'thought_signature': 's1'}}

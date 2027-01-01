@@ -183,7 +183,7 @@ RGB = '|rgb'  # added to the key of a map for that of the true colour of its ima
 RGB_SPEC = ('variable', 'sensor', 'start', 'end', 'temporal', 'interannual', 'season', 'quality',
             'collection')  # the arguments of a map that tell whether it has a true colour (see true_colour)
 AREA_KEYS = ('SITE_ID', 'NAME', 'DESIG', 'DESIG_ENG', 'IUCN_CAT', 'ISO3', 'COUNTRY', 'REP_AREA',
-             'closest')  # of the protected areas
+             'VERTICES', 'COARSE_OUTLINE', 'closest')  # of the protected areas
 _DESIG = (r'(parque (nacional|natural|periurbano)|paraje natural|reserva (natural( concertada)?|de la biosfera)|'
           r'monumento natural|paisaje protegido|espacio natural( protegido)?|zona de especial conservaci[oó]n|zec|zepa|'
           r'lic|national park|natural park|nature park|(natural|nature|biosphere) reserve|natural monument|'
@@ -426,8 +426,8 @@ production "GPP" and "NPP" (sensor "Modis", kg C/m²/year, an image per year, 20
 "BURNDATE" (sensor "Modis": the day of the year when each pixel burned, only on burned pixels; MCD64A1, 500 m, \
 since 2000-11, or collection "ESA/CCI/FireCCI/5_1", 250 m, 2001-2020): always metric "min", a period within one year.
 - Chlorophyll of water: at sea, "Chl-a" of "Modis" (4 km, to 2025-11); in lakes, reservoirs and lagoons, "NDCI" of \
-"Sentinel-2" (an index); "Chl-a" of "Sentinel-2" only in the high-mountain lakes of Sierra Nevada: elsewhere it is not \
-chlorophyll.
+"Sentinel-2" (an index), over an outline that follows the shore, only the water: where {{"variable": "NDWI", "sensor": \
+"Sentinel-2", "min": 0}}; "Chl-a" of "Sentinel-2" only in the high-mountain lakes of Sierra Nevada: elsewhere it is not chlorophyll.
 - Filters: the pixels with water and snow are removed (not the water with the NDWI, NDCI, Chl-a or WAVI, which measure \
 it); with the NDSI pass quality {{"snow": "auto"}}, and with the NDWI of Landsat {{"aerosols": "auto"}}. \
 The water flagged in each image takes burned land for water: the burn severity already uses the permanent water of the \
@@ -514,11 +514,11 @@ statistic over a region is mode. They have \
 no pixel filters (pass no quality) nor true colour; where still takes variables of the catalog. With a variable of \
 the catalog, pass no collection, image or band. How to cite the data: as describe_asset says (the card of each result \
 cites them too).
-- Only part of an area («NDVI above 1,500 m», «where it rains less than 600 mm a year», «on slopes under 20°»): \
+- Only part of an area («NDVI above 1,500 m», «where it rains less than 600 mm a year»): \
 where, a list of conditions that the pixels must all pass, each a variable between min and max, e.g. [{{"variable": \
 "ELEVATION", "sensor": "Copernicus", "min": 1500}}, {{"variable": "PRECIP", "sensor": "TerraClimate", "metric": \
 "sum", "temporal": "annual", "max": 600}}]. A variable with dates is aggregated over the period of the result \
-(metric "mean" by default); every tool with a region takes it, and the results say which pixels they kept.
+(metric "mean" by default); every tool with a region takes it.
 - Without some land covers («NDVI without the towns», «only the natural areas»): a condition of where on \
 a land cover map of a year, {{"landcover": "CORINE", "year": 2018, "exclude": ["water", "built"]}}, or \
 keeps only some («only the forests»): "classes": ["trees"] instead of "exclude"; both also take class codes of \
@@ -657,6 +657,15 @@ checked on the true colour; \
 the thresholds of the snow cover frequency (SCF) and the snow cover days (SCD) of Landsat and Sentinel-2 were set in \
 Sierra Nevada; \
 the snow cover days of Landsat are uncertain in seasons with few images.
+- A lake, a lagoon or a reservoir: of the protected areas with its name, recommend the one whose outline follows the shore (many \
+vertices, and an area close to that of the water), never one that may be approximate, also if it is the best known (a Ramsar \
+site); say why in a sentence. Without one, a study area of the user, or a rectangle around it. For the NDCI, unless the user asks otherwise, \
+in every computation and with every outline, where {"variable": "NDWI", "sensor": "Sentinel-2", "min": 0}, and say that only the \
+water counts: the pixels that are water on average over the whole period of the result, the same in all its years, so that the \
+land does not change the mean. Results to compare need the same period. Say too that very turbid or shallow water, or water with \
+plants or a lasting bloom, can stay below 0 and be left out: there offer the same with min -0.1. Of a reservoir that shrinks, say \
+that some of those pixels are dry in the low years. Never that condition for the hectares of water, which it \
+would cut, nor for the Chl-a, which has its own mask.
 - The results of one answer cover the same years, so that they can be read together: «since 2000», with no end, is up to \
 the last complete season in all of them (by years; up to today by months), also when that season began the year before. If \
 one cannot (its data begin later, or have ended), say which years it covers and why. A season that crosses the new year \
@@ -666,6 +675,9 @@ the same winter. By years with a season, end on the last day of a season, never 
 - When the user asks whether something rises or falls and a trend of it is computed, name its result («result 1»): \
 the page writes its slope and its p-value under your answer, so never say that they cannot be known. The same with a \
 comparison of two periods of its series: the page writes the mean of each period and their difference.
+- When the user asks which year, month or day had the most or the least of something, its time_series answers it: the page writes \
+under your answer its highest, its lowest and its last step with their values. Say that it is there, naming the result; never \
+send the user to look for it in the table or the chart.
 - How much a drought, a heat wave or another event of some named years affected the vegetation, the water or the snow, \
 and whether it recovered («the drought of 2022-2023, compared with 2001-2020»): anomalies with step "annual", the season \
 asked for, reference the years to compare with, and an end of today, so that the years after are there too. Never \
@@ -1265,18 +1277,29 @@ def designated(area, said):
 	                                     for k in ('DESIG', 'DESIG_ENG')))
 
 
+# after the list of protected areas for the model, when one has very few vertices for its size (areas.is_coarse_outline)
+COARSE_TOLD = ('An outline that may be approximate may not follow the shore of a lake, a lagoon or a coast: it can take in land or open '
+               'sea and leave water out. For one of them recommend another area with a detailed outline, if there is one. If the '
+               'user chooses it, tell them to check it on the map.')
+
+
 def areas_text(areas, question=''):
 	"""The protected areas found, for the model: a line each, with the SITE_ID next to its designation (small models
 	misread lists in JSON), first those whose designation is in the question of the user. Each with its country, or that
-	WDPA does not give it: without it, a model guessed the country from the name."""
+	WDPA does not give it: without it, a model guessed the country from the name; and with the vertices of its outline: a
+	model recommended the Ramsar site of the Mar Menor, of 13 vertices, because «it covers the lagoon»."""
 	q = question.lower()
 	matches = [designated(a, q) for a in areas]
 	ranked = [a for a, m in zip(areas, matches) if m] + [a for a, m in zip(areas, matches) if not m]
 	lines = [f"- SITE_ID {a['SITE_ID']}: {a.get('NAME', '')}, {a.get('DESIG') or 'no designation'}, "
 	         f"{a.get('COUNTRY') or a.get('ISO3') or 'country not given'}"
 	         + (f", {report._num(a['REP_AREA'])} km²" if a.get('REP_AREA') is not None else '')
+	         + (f", outline of {'only ' if a.get('COARSE_OUTLINE') else ''}{a['VERTICES']} vertices" if a.get('VERTICES') else '')
+	         + (': maybe approximate' if a.get('COARSE_OUTLINE') else '')
 	         + (' (its designation matches the request)' if i < sum(matches) else '')
 	         for i, a in enumerate(ranked)]
+	if any(a.get('COARSE_OUTLINE') for a in areas):
+		lines.append(COARSE_TOLD)
 	if areas and areas[0].get('closest'):  # no name contains the text: the closest names, suggestions
 		return (f'No protected area contains that name; the {len(areas)} with the closest names, which the user sees in a '
 		        'list: ask the user which one (a typo?) before using any of them:\n' + '\n'.join(lines))
@@ -1668,6 +1691,10 @@ def trend_text(shown, kept=None):
 FIGURES = (" Under your answer, the page writes the key figures of this trend (Sen's slope, p-value and whether it is "
            'significant): if the user asks whether something rises or falls, refer them to those figures and to the '
            'number of the result; do not write figures yourself.')
+# the same of a time series (time_series): «which year had the most?»
+SERIES_FIGURES = (' Under your answer, the page writes the highest, the lowest and the last step of this series, with their '
+                  'values: if the user asks which year or month had the most or the least, refer them to that line, not to the '
+                  'table; do not write figures yourself.')
 # the same of a comparison of two periods (compare_series)
 COMPARISON_FIGURES = (' Under your answer, the page writes the key figures of this comparison (the mean of each period, their '
                       'difference and the years of each{}): if the user asks how much it changed, refer them to those figures '
@@ -1716,13 +1743,15 @@ def key_figures(item, lang='en'):
 	"""The key line of the trend table ITEM, written by the program from its rows, never by the model, in LANG ('en' or
 	'es'): «Sen's slope -0.0043 mg m⁻³ per year, p = 0.49, not significant at 0.05 (2003-2025, 23 years)»; with several rows (regions
 	or parts of the year), each one with its name, at most MAX_FIGURES of them: first how many are significant, and
-	then the significant ones. That of a comparison of periods, in comparison_figures. None if it is neither, or has no
-	values."""
+	then the significant ones. That of a comparison of periods, in comparison_figures; of an area by class by steps, in
+	area_figures; of a time series, in series_figures. None if it is none of them, or has no values."""
 	result, args = item.get('result'), item.get('args') or {}
 	if item.get('tool') == 'compare_series':
 		return comparison_figures(item, lang)
 	if item.get('tool') == 'area_by_class':
 		return area_figures(item, lang)
+	if item.get('tool') == 'time_series':
+		return series_figures(item, lang)
 	if item.get('tool') != 'trend_table' or not isinstance(result, dict):
 		return None
 	rows = [r for r in result.get('trends') or result.get('rows') or [] if isinstance(r, dict)
@@ -1931,6 +1960,80 @@ def comparison_figures(item, lang='en'):
 	return text[0].upper() + text[1:] + '.'
 
 
+def steps_words(step, season, es):
+	"""(one, several): how the steps of STEP ('annual', with SEASON, 'monthly'...) are called, in Spanish if ES."""
+	if composite.crosses_year(season) and step == 'annual':  # 2022-23
+		return ('temporada', 'temporadas') if es else ('season', 'seasons')
+	return {('annual', True): ('año', 'años'), ('annual', False): ('year', 'years'), ('monthly', True): ('mes', 'meses'),
+	        ('monthly', False): ('month', 'months'), ('daily', True): ('día', 'días'), ('daily', False): ('day', 'days')}.get(
+		(step, es), ('periodo', 'periodos') if es else ('period', 'periods'))
+
+
+def left_text(left, unit, es):
+	"""« 2 years not used (few data or incomplete).»: the LEFT steps (UNIT: steps_words) that a key line does not use; '' if
+	none."""
+	few = f"pocos datos o incompleto{'' if left == 1 else 's'}" if es else 'few data or incomplete'
+	return f" {left} {unit[left > 1]} {'sin usar' if es else 'not used'} ({few})." if left else ''
+
+
+def series_figures(item, lang='en'):
+	"""The key line of the time series ITEM, written by the program from its steps (timeseries.extremes), in LANG ('en' or
+	'es'): «Highest: 2020 (-0.006); lowest: 2017 (-0.038); last: 2026 (-0.026).»; with several regions, each one with its name,
+	at most MAX_FIGURES of them. The steps with little data or incomplete are left out, and it says how many. None for a
+	seasonal profile or without two steps with a value."""
+	result, args, es = item.get('result'), item.get('args') or {}, lang == 'es'
+	if not isinstance(result, dict) or result.get('profile'):
+		return None
+	step, season = args.get('step') or 'monthly', args.get('season')
+	found = result.get('extremes')  # of all its steps: the answer has only the first rows of a long series
+	if found is None:
+		found = timeseries.extremes([r for r in result.get('rows') or [] if isinstance(r, dict) and r.get('date')], step, season,
+		                            (args.get('start'), args.get('end'))) \
+			if not result.get('note') else []
+	if not found:
+		return None
+	unit = report.unit_text(result.get('unit'), lang=lang)
+	words = steps_words(step, season, es)
+
+	def one(s):
+		high, low = s['highest']['value'], s['lowest']['value']
+		spread, big = high - low, max(abs(high), abs(low))
+		if spread <= 1e-9 * big:
+			spread = 0
+		# none of whole numbers (days, images); else two figures of their difference, and three of the biggest one up to 3 decimals
+		whole = all(float(s[k]['value']).is_integer() for k in ('highest', 'lowest', 'last'))
+		decimals = 0 if whole else min(6, max([0, *(d for d in (1 - math.floor(math.log10(spread)) if spread > 0 else 0,
+		                                        min(3, 2 - math.floor(math.log10(big))) if big > 0 else 0))]))
+
+		small = not whole and spread and math.log10(spread) < -5  # 5.21e-05: with the figures that tell them apart
+		figures = 2 + math.floor(math.log10(big)) - math.floor(math.log10(spread)) if small else 0
+
+		def at(x):
+			text = f"{x['value']:.{figures}g}" if small else f"{x['value']:,.{decimals}f}"
+			if not float(text.replace(',', '')):  # not «-0.000»
+				text = text.lstrip('-')
+			text = f"{x['name']} ({report_es.number(text) if es else text}{' ' + unit if unit else ''})"
+			more = x.get('ties')
+			return text + (f" {'y' if es else 'and'} {more} {words[more > 1]} {'más con el mismo valor' if es else 'more with the same value'}"
+			               if more else '')
+		name = str(s['region'])
+		if es and result.get('ring'):
+			name = report_es.RING_NAMES.get(name, name)
+		label = f'{name}: ' if len(found) > 1 else ''
+		if not spread:
+			value = at(dict(s['last'], ties=0))
+			return f"{label}{'el mismo valor en todos, hasta' if es else 'the same value in all of them, up to'} {value}." + \
+				left_text(s.get('left_out'), words, es)
+		names = ('máximo', 'mínimo', 'último') if es else ('highest', 'lowest', 'last')
+		text = '; '.join(f'{n}: {at(s[k])}' for n, k in zip(names, ('highest', 'lowest', 'last')))
+		return label + (text if label else text[0].upper() + text[1:]) + '.' + left_text(s.get('left_out'), words, es)
+
+	text = ' '.join(one(s) for s in found[:MAX_FIGURES])
+	if len(found) > MAX_FIGURES:
+		text += f" {'Y' if es else 'And'} {len(found) - MAX_FIGURES} {'más, en la tabla.' if es else 'more, in the table.'}"
+	return text[0].upper() + text[1:] if len(found) == 1 else text
+
+
 def area_figures(item, lang='en'):
 	"""The key line of the area by class ITEM by steps, written by the program from its summary, in LANG ('en' or 'es'): «0 or
 	more: 250.1 ha (2018), lowest 128.3 ha (2023) and last 337.0 ha (2026). From the first to the last, +86.9 ha (+34.7 %);
@@ -1961,19 +2064,13 @@ def area_figures(item, lang='en'):
 			text += f" ({number(c['percent'], '+,.1f')} %)"
 		return text + ('' if not c.get('unsure') else ', dudoso por los píxeles sin datos' if es else ', unsure for the pixels without data')
 
-	season = composite.crosses_year(result.get('season'))
-	unit = {('annual', True): ('año', 'años'), ('annual', False): ('year', 'years'), ('monthly', True): ('mes', 'meses'),
-	        ('monthly', False): ('month', 'months')}.get((result['step'], es), ('periodo', 'periodos') if es else ('period', 'periods'))
-	if season and result['step'] == 'annual':  # 2022-23
-		unit = ('temporada', 'temporadas') if es else ('season', 'seasons')
+	unit = steps_words(result['step'], result.get('season'), es)
 
 	def one(s):
 		label = report_es.cell(s['label']) if es else str(s['label'])
 		name = f"{s['region']}, {label}" if len(regions) > 1 else label
 		first, low, last = (s.get(k) for k in ('first', 'lowest', 'last'))
-		left = len(s.get('left_out') or [])
-		few = f"pocos datos o incompleto{'' if left == 1 else 's'}" if es else 'few data or incomplete'
-		out = f" {left} {unit[left > 1]} {'sin usar' if es else 'not used'} ({few})." if left else ''
+		out = left_text(len(s.get('left_out') or []), unit, es)
 		if not all(isinstance(x, dict) and isinstance(x.get('ha'), (int, float)) for x in (first, low, last)):
 			none = f"{'ninguna' if unit[0] == 'temporada' else 'ningún'} {unit[0]} con datos suficientes" if es else \
 				f'no {unit[0]} with enough data'
@@ -3547,7 +3644,7 @@ class Assistant:
 		if tool == 'area_by_class' and item['image'] and item['title_es']:  # its chart in Spanish, for the page and the report
 			item['image_es'] = await asyncio.to_thread(areas_chart_es, item)
 		self.results.append(item)
-		if tool == 'compare_series':
+		if tool in ('compare_series', 'time_series'):
 			self.figures.append(item['id'])
 		yield {'type': 'result', **self.card(item)}
 		if isinstance(result, dict) and result.get('thumbnail_error'):  # the map is there (its tiles), without its PNG
@@ -3588,7 +3685,7 @@ class Assistant:
 				yield event
 			return
 		self._tool_message(name, receipt(item['id'], item['title']) + (COMPARED if tool in COMPARISONS else '') + (
-			comparison_text(item) if key_figures(item) else '') + partial_text(result) + gaps_text(tool, args, result) + warnings_text(warned) + (
+			'' if not key_figures(item) else SERIES_FIGURES if tool == 'time_series' else comparison_text(item)) + partial_text(result) + gaps_text(tool, args, result) + warnings_text(warned) + (
 			MAP_COMING if tool in PERIOD_MAP else ''))
 		if tool in PERIOD_MAP:
 			self.prepare_map(item)
@@ -3817,8 +3914,10 @@ class Assistant:
 				               'text_es': f"Resultado {n}: {key_figures(item, 'es')}"})
 		mine = [r for r in self.results if r['id'] in {e['id'] for e in events}]
 		if disagree(mine) and not any(NOT_A_DIFFERENCE['en'] in e['text'] for e in events):  # each one in its result
-			events[-1]['text'] += ' ' + NOT_A_DIFFERENCE['en']
-			events[-1]['text_es'] += ' ' + NOT_A_DIFFERENCE['es']
+			tables = {r['id'] for r in mine if r['tool'] == 'trend_table'}
+			last = [e for e in events if e['id'] in tables][-1]  # under a trend, not under a series
+			last['text'] += ' ' + NOT_A_DIFFERENCE['en']
+			last['text_es'] += ' ' + NOT_A_DIFFERENCE['es']
 		yield from events
 
 	async def period_map(self, item):

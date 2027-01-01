@@ -47,7 +47,7 @@
 			firstSteps: 'Primeros pasos: 1) Región: busca un área y elígela en la lista (u otro tipo de región). ' +
 				'2) Variable y periodo. 3) Abre Mapa, Serie temporal u otro análisis más abajo y pulsa su botón.',
 			navMap: 'Mapa', navControls: '☰ Opciones', navResults: 'Resultados', searchHint: 'Nombre, p. ej. Sierra Nevada',
-			chooseArea: 'Elige el área', none: 'Ningún área protegida tiene ese texto en su nombre (las tildes no importan): prueba con otra grafía o con una parte del nombre.',
+			coarseOutline: 'solo %s vértices, quizá un contorno aproximado', chooseArea: 'Elige el área', none: 'Ningún área protegida tiene ese texto en su nombre (las tildes no importan): prueba con otra grafía o con una parte del nombre.',
 			clickHelp: 'Pulsa en el mapa sobre la ecorregión.', useView: 'Usar la vista del mapa', mode_biome: 'Bioma',
 			biomeHelp: 'Pulsa en el mapa sobre el bioma: su parte en la vista del mapa (un bioma entero abarca ' +
 				'continentes).', noBiome: 'Ningún bioma en ese punto (¿el mar?).',
@@ -573,7 +573,7 @@
 			firstSteps: 'First steps: 1) Region: search an area and choose it in the list (or another kind of region). ' +
 				'2) Variable and period. 3) Open Map, Time series or another analysis below and click its button.',
 			navMap: 'Map', navControls: '☰ Options', navResults: 'Results', searchHint: 'Name, e.g. Sierra Nevada',
-			chooseArea: 'Choose the area', none: 'No protected area has that text in its name (accents do not matter): try another spelling or a part of the name.',
+			coarseOutline: 'only %s vertices, maybe an approximate outline', chooseArea: 'Choose the area', none: 'No protected area has that text in its name (accents do not matter): try another spelling or a part of the name.',
 			clickHelp: 'Click on the map over the ecoregion.', useView: 'Use the map view', mode_biome: 'Biome',
 			biomeHelp: 'Click on the map over the biome: its part in the map view (a whole biome spans continents).',
 			noBiome: 'No biome at that point (the sea?).',
@@ -1898,6 +1898,27 @@
 			});
 			if (!state.wdpaItems.length) return regionNotice(t('none'), true);
 			render();
+			markOutlines(state.wdpaItems);
+		});
+	}
+
+	// The mark of the protected areas of the list ITEMS whose outline has very few vertices for its size, when Earth Engine
+	// answers and that list is still there; without an answer, the list as it is
+	var wdpaSelect = null;  // the list of protected areas on the panel
+
+	function markOutlines(items) {
+		mo.wdpaOutlines(items.map(function (i) { return i.value; })).evaluate(function (info, error) {
+			if (error || !info || state.wdpaItems !== items) return;
+			var coarse = mo.coarseOutlines(info);
+			if (!Object.keys(coarse).length) return;
+			items = state.wdpaItems = items.map(function (i) {
+				return coarse[i.value] ? {value: i.value, label: i.label + ' · ' + fmt(t('coarseOutline'), coarse[i.value])} : i;
+			});
+			if (wdpaSelect) {  // only its items: drawing the panel again would lose what the user is writing
+				var chosen = wdpaSelect.getValue();
+				wdpaSelect.items().reset(items);
+				if (chosen !== null && chosen !== undefined) wdpaSelect.setValue(chosen, false);
+			}
 		});
 	}
 
@@ -2025,9 +2046,10 @@
 			w.push(ui.Checkbox({label: t('ramsar'), value: state.ramsar, style: SMALL,
 				onChange: function (v) { state.ramsar = v; }}));
 			if (state.wdpaItems && state.wdpaItems.length) {
-				w.push(ui.Select({items: state.wdpaItems, placeholder: t('chooseArea'),
+				wdpaSelect = ui.Select({items: state.wdpaItems, placeholder: t('chooseArea'),
 					value: chosenIn(state.wdpaItems, 'wdpa_id', state.wdpaId),
-					onChange: chooseWdpa, style: {width: '320px'}}));
+					onChange: chooseWdpa, style: {width: '320px'}});
+				w.push(wdpaSelect);
 			}
 		} else if (state.mode === 'admin') {
 			var municipal = Number(state.adminLevel) === 3;  // the municipalities of Spain: no country to give

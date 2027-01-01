@@ -135,12 +135,15 @@ variable de MODIS es un error que dice que los dos son el sensor `Modis` y da la
 (`--collection MODIS/061/MYD13Q1`).
 
 ```
-SITE_ID    NAME                       DESIG                                               COUNTRY  ISO3  REP_AREA
-68175      Parque Nacional de Doñana  Wetland of International Importance (Ramsar Site)   Spain    ESP   1116
-389012     Doñana                     Parque Nacional                                     Spain    ESP   534.2
-555722013  Doñana                     Special Areas of Conservation (Habitats Directive)  Spain    ESP   1281
-555580771  Doñana                     Special Protection Area (Birds Directive)           Spain    ESP   1283
+SITE_ID    NAME                       DESIG                                               COUNTRY  ISO3  REP_AREA  VERTICES
+68175      Parque Nacional de Doñana  Wetland of International Importance (Ramsar Site)   Spain    ESP   1116      6009
+389012     Doñana                     Parque Nacional                                     Spain    ESP   534.2     1336
+555722013  Doñana                     Special Areas of Conservation (Habitats Directive)  Spain    ESP   1281      6318
+555580771  Doñana                     Special Protection Area (Birds Directive)           Spain    ESP   1283      6318
 ```
+
+`VERTICES` es el número de vértices del contorno. Un área con muy pocos para su tamaño lleva `True` en la columna
+`COARSE_OUTLINE`, que solo sale cuando hay alguna: quizá un contorno aproximado ([Regiones](Conceptos#regiones)).
 
 `monitoreo burnt` busca las áreas quemadas de EFFIS en una región (desde 2016) o un país (desde 2000), de mayor a menor; su
 [perímetro oficial](Conceptos#perímetros-oficiales) es `--region '{"effis_id": ID}'`, y el de una activación de

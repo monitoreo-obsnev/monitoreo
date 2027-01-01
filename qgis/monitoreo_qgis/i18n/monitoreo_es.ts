@@ -1532,6 +1532,10 @@
             <translation>solo significativos</translation>
         </message>
         <message>
+            <source>only {} vertices, maybe an approximate outline</source>
+            <translation>solo {} vértices, quizá un contorno aproximado</translation>
+        </message>
+        <message>
             <source>The chart of this result needs matplotlib, which this QGIS does not have. Its values are in the table.</source>
             <translation>La gráfica de este resultado necesita matplotlib, que este QGIS no tiene. Sus valores están en la tabla.</translation>
         </message>
