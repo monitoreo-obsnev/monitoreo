@@ -3207,7 +3207,7 @@ def map_layer(region, variable=None, sensor=None, start=None, end=None, metric='
 	# of variation in that of the variable: always from the map
 	vis, stretch = maps.vis_params(img, regions.geometry(), entry, res, vmin, vmax, palette,
 	                               compute=not quick or entry is None or spread(spec), percentiles=percentiles,
-	                               describe=True, counted=counted, kept=_kept(spec, regions, res))
+	                               describe=True, counted=counted, kept=_kept_mask(spec, regions, res))
 	out = dict(vis, url=maps.tile_url(img, vis), stretch=stretch, name=_named(spec, metric), unit=_unit(spec),
 	           bounds=_bounds(regions), thumbnail=None, **({} if quick else _no_data(spec, img, regions, res, counted)))
 	return _preview(out, whole, vis, regions, res, thumbnail, clip, grey=spec)
@@ -3241,14 +3241,14 @@ def map_figure(region, variable=None, sensor=None, start=None, end=None, metric=
 		vis, legend = _class_map(spec, regions)
 	else:
 		vis, stretch = maps.vis_params(whole.clipToCollection(regions), geom, ramp_entry(spec), res, vmin, vmax, palette,
-		                               percentiles=percentiles, describe=True, counted=counted, kept=_kept(spec, regions, res))
+		                               percentiles=percentiles, describe=True, counted=counted, kept=_kept_mask(spec, regions, res))
 	no_data = _no_data(spec, whole.clipToCollection(regions), regions, res, counted)
 	bounds = figures.padded(_bounds(regions))
 	img = maps.coarse(whole, res, bounds, dimensions).clipToCollection(regions)  # see maps.coarse
 	frame = ee.Geometry.Rectangle(bounds, 'EPSG:4326', False)
 	png = maps.thumbnail(maps.with_outline(img, vis, regions), frame, None, dimensions, crs='EPSG:4326')
 	try:  # where the map has no data
-		region_png = maps.thumbnail(maps.filled(regions, _kept(spec, regions, res), res, bounds, dimensions), frame, None,
+		region_png = maps.thumbnail(maps.filled(regions, _kept_mask(spec, regions, res), res, bounds, dimensions), frame, None,
 		                            dimensions, crs='EPSG:4326')
 	except (ee.EEException, OSError):  # the map is there anyway, without its hatch
 		region_png = None
@@ -3265,7 +3265,7 @@ def map_figure(region, variable=None, sensor=None, start=None, end=None, metric=
 	                   log=bool((stretch or {}).get('log')), region_png=region_png,
 	                   no_data='no value' if coverage.masks_are_data(spec) else 'no data',
 	                   percent=(no_data.get('no_data') or {}).get('percent'),
-	                   of='pixels kept' if _kept(spec, regions, res) is not None else 'region')
+	                   of='pixels kept' if _kept_mask(spec, regions, res) is not None else 'region')
 	if legend is not None:
 		return dict(file=path, min=None, max=None, palette=None, classes=legend, name=name, unit=_unit(spec),
 		            bounds=bounds, scale=res, dpi=int(dpi), **no_data)
@@ -3273,7 +3273,7 @@ def map_figure(region, variable=None, sensor=None, start=None, end=None, metric=
 	            **no_data)
 
 
-def _kept(spec, regions, res):
+def _kept_mask(spec, regions, res):
 	"""The mask of the pixels that the conditions of SPEC (where, exclude_landcover) keep over REGIONS on pixels of RES metres, or
 	None: those out of it are left out on purpose, they do not lack data."""
 	return variables.mask(spec, regions.geometry(), res)
@@ -3284,7 +3284,7 @@ def _no_data(spec, image, regions, res, counted=None, compared=None):
 	(maps.vis_params) or not; {} if Earth Engine cannot count them."""
 	share = maps.no_data_share(counted)
 	if share is None and not (counted or {}).get('failed'):
-		share = maps.no_data_share(maps.count_pixels(image, regions.geometry(), res, _kept(spec, regions, res)))
+		share = maps.no_data_share(maps.count_pixels(image, regions.geometry(), res, _kept_mask(spec, regions, res)))
 	return {} if share is None else {'no_data': coverage.no_data(spec, share, compared)}
 
 
@@ -3293,7 +3293,7 @@ def _file_no_data(spec, path, grid, regions, res, compared=None):
 	the same grid in Earth Engine (the map is not computed again)."""
 	import numpy as np
 	from osgeo import gdal
-	kept = _kept(spec, regions, res)
+	kept = _kept_mask(spec, regions, res)
 	every = ee.Image.constant(1).rename('all')
 	every = (every if kept is None else every.updateMask(kept)).clipToCollection(regions)
 	try:
@@ -3365,7 +3365,7 @@ def _preview(out, img, vis, regions, res, path, clip=True, grey=None):
 	try:
 		img = maps.coarse(img, res, out.get('bounds'))
 		img = img.clipToCollection(regions) if clip else img
-		grey = None if grey is None else maps.filled(regions, _kept(grey, regions, res), res, out.get('bounds'))
+		grey = None if grey is None else maps.filled(regions, _kept_mask(grey, regions, res), res, out.get('bounds'))
 		maps.thumbnail(maps.with_outline(img, vis, regions, grey=grey), regions.geometry().bounds(), None, path=path)
 		out['thumbnail'] = path
 	except (ee.EEException, OSError) as e:  # Earth Engine, or the network
@@ -3436,7 +3436,7 @@ def thumbnail(region, variable=None, sensor=None, start=None, end=None, metric='
 		                      palette, percentiles=percentiles)
 	bounds = _bounds(regions)
 	img = maps.coarse(whole, res, bounds, dimensions).clipToCollection(regions)  # see maps.coarse
-	grey = maps.filled(regions, _kept(spec, regions, res), res, bounds, dimensions)  # the pixels without data
+	grey = maps.filled(regions, _kept_mask(spec, regions, res), res, bounds, dimensions)  # the pixels without data
 	return maps.thumbnail(maps.with_outline(img, vis, regions, grey=grey), regions.geometry().bounds(), None, dimensions, path)
 
 
@@ -4913,7 +4913,7 @@ def trend_map(region, variable=None, sensor=None, start=None, end=None, step='an
 	elif vis is None or (output in ('slope', 'z', 'n') and (vmin is None or vmax is None)):
 		entry = maps.neutral(ramp_entry(spec) or {})  # its ends may be given below: a linear scale
 		auto, stretch = maps.vis_params(band.rename('value'), regions.geometry(), entry, native,
-		                                percentiles=pct, describe=True, counted=counted, kept=_kept(spec, regions, native))
+		                                percentiles=pct, describe=True, counted=counted, kept=_kept_mask(spec, regions, native))
 		vis = trends.vis(output, auto['min'], auto['max'], ramp) or auto
 		if output in ('slope', 'z') and stretch.get('method') == 'percentiles':
 			stretch = maps.stretch_of(None, pct, False, False, symmetric=True)
@@ -5348,7 +5348,7 @@ def compare_map(region, variable=None, sensor=None, start=None, end=None, other_
 		vis, stretch = trends.vis('difference', palette=diverging(spec)), None
 	elif vmin is None or vmax is None:
 		auto, computed = maps.vis_params(diff.rename('value'), regions.geometry(), None, native, percentiles=pct,
-		                                 describe=True, counted=counted, kept=_kept(spec, regions, native))
+		                                 describe=True, counted=counted, kept=_kept_mask(spec, regions, native))
 		vis = trends.vis('difference', auto['min'], auto['max'], diverging(spec))
 		given = (vmin is not None, vmax is not None)
 		if computed['method'] == 'catalog':  # no range in the catalog for a difference: -1 to 1

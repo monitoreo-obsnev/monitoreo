@@ -96,7 +96,7 @@ def test_a_count_that_failed_is_not_asked_again(monkeypatch):
 def test_the_pixels_left_out_by_the_conditions_are_not_grey(monkeypatch):
 	"""The grey of the preview is made with the mask of the conditions of the map (services._kept)."""
 	seen = []
-	monkeypatch.setattr(services, '_kept', lambda spec, regions, res: (spec, res))
+	monkeypatch.setattr(services, '_kept_mask', lambda spec, regions, res: (spec, res))
 	monkeypatch.setattr(maps, 'filled', lambda regions, kept=None, *a: seen.append(kept) or 'grey')
 	monkeypatch.setattr(maps, 'coarse', lambda img, *a: img)
 	monkeypatch.setattr(maps, 'with_outline', lambda img, vis, regions, grey=None: seen.append(grey))
@@ -251,3 +251,17 @@ def test_the_core_of_the_app_says_the_same():
 	assert texts == [[en, es] for *_, en, es in CASES]
 	assert none is None and empty == '' and ramps == [trends.DIVERGING_NEUTRAL[0]] * 3 and by_id == ramps[0]
 	assert quality == trends.DIVERGING[0]
+
+
+def test_no_function_of_the_package_hides_another():
+	"""Two functions with one name in a module: the second replaces the first without an error, as `_kept` did with the titles of
+	the burn severity (issue 573)."""
+	import ast
+	import collections
+	import pathlib
+
+	import monitoreo
+	for path in pathlib.Path(monitoreo.__file__).parent.glob('*.py'):
+		names = collections.Counter(node.name for node in ast.parse(path.read_text(encoding='utf-8')).body
+		                            if isinstance(node, (ast.FunctionDef, ast.ClassDef)))
+		assert not [name for name, n in names.items() if n > 1], path.name
