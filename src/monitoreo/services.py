@@ -3634,6 +3634,8 @@ def region_stats(region, variable=None, sensor=None, start=None, end=None, metri
 	elif codes:
 		_check_code_stats(source['image'], stats)
 	zone_cuts = zones_of(zones)
+	if zones and zones.get('all_pairs') is not None:
+		raise ValueError('all_pairs is for the zones of trend_table, which compares them in pairs: leave it out')
 	if zones and not (isinstance(zone_cuts, dict) and zone_cuts.get('landcover')):  # its metric, temporal, filters...
 		_zone_spec(zones, {'period': [start, end] if start and end else None})  # refused before Earth Engine too
 	spec, regions, img, res = _build(region, variable, sensor, start, end, metric, temporal, interannual, season,
@@ -3869,7 +3871,7 @@ def zones_of(zones):
 		                 'zones: {"variable": "BIOME", "sensor": "RESOLVE"}, or a land cover map: {"landcover": '
 		                 '"CORINE", "year": 2018}')
 	unknown = set(zones) - {'variable', 'index', 'sensor', 'collection', 'breaks', 'metric', 'temporal', 'interannual',
-	                        'period', 'quality', 'classes'}
+	                        'period', 'quality', 'classes', 'all_pairs'}
 	if unknown:
 		raise ValueError(f"zones has unknown keys {', '.join(sorted(unknown))}: give variable, sensor and breaks (and "
 		                 'metric, temporal, interannual or period for a variable with dates; classes for a categorical '
@@ -4646,10 +4648,11 @@ def _part(step, part):
 
 TREND_COLUMNS = ['region', 'part', 'key', 'label', 'n', 'tau', 'z', 'p_value', 'significant', 'slope', 'intercept',
                  'first_year', 'last_year', 'n_ratio', 'r1', 'p_ar1', 'phi', *trends.CHANGE_COLUMNS]
-TREND_ZONE_COLUMNS = ['region', 'feature', 'zone', 'zone_label', 'zone_from', 'zone_to'] + TREND_COLUMNS[1:]
+TREND_ZONE_COLUMNS = ['region', 'feature', 'zone', 'zone_label', 'zone_from', 'zone_to', 'zone_ha', 'zone_percent'] + TREND_COLUMNS[1:]
 ZONE_DIFFERENCE_COLUMNS = ['region', 'part', 'key', 'label', 'zone', 'zone_label', 'other_zone', 'other_zone_label', 'n',
                            'tau', 'z', 'p_value', 'p_adjusted', 'significant', 'slope', 'intercept', 'first_year',
                            'last_year', 'n_ratio', 'r1', 'p_ar1', 'phi', 'p_ar1_adjusted']
+REGION_DIFFERENCE_COLUMNS = ['region', 'other_region'] + [c for c in ZONE_DIFFERENCE_COLUMNS[1:] if 'zone' not in c]
 COMPARISON_COLUMNS = ['region', 'key', 'label', 'reference', 'other', 'difference', 'std_reference', 'std_other',
                       'n_reference', 'n_other', 'coverage_reference', 'coverage_other']
 
@@ -4663,7 +4666,7 @@ def _renamed(regions, names):
 
 def _trend_zones(zones, spec, regions, scale):
 	"""The ZONES (see region_stats) of a trend of SPEC over the features of REGIONS on pixels of SCALE metres:
-	([(zone, label, from, to, its condition of where)], {feature: the zones with pixels in it}, the regions, with the names
+	([(zone, label, from, to, its condition of where)], {feature: {zone: hectares} of those with pixels in it}, the regions, with the names
 	of those features: those of the same name numbered from the second one, 'Baza (2)'), the same zones as those of
 	region_stats, on its grid, of the pixels that the conditions of SPEC keep. Those of a variable with dates are of the whole period, the
 	same pixels every year."""
@@ -4687,8 +4690,9 @@ def _trend_zones(zones, spec, regions, scale):
 	grid = {'crs': native[0], 'crsTransform': native[1]} if native else {  # climate is only seen on the finer ones
 		'scale': timeseries.fine_pixel(scale, areas.max_area(regions)) if timeseries.is_coarse(spec, scale) else scale,
 		'crs': timeseries.region_crs(regions)}
-	fc = (zone if kept is None else zone.updateMask(kept)).reduceRegions(
-		collection=regions, reducer=ee.Reducer.frequencyHistogram().setOutputs(['zones']),
+	zone = zone if kept is None else zone.updateMask(kept)
+	fc = ee.Image.pixelArea().divide(1e4).updateMask(zone.mask()).addBands(zone).reduceRegions(
+		collection=regions, reducer=ee.Reducer.sum().group(1, 'zone'),
 		tileScale=landcover.zone_tiles(cover, scale) if cover else 4, **grid)
 	try:
 		features = fc.getInfo()['features']
@@ -4704,7 +4708,7 @@ def _trend_zones(zones, spec, regions, scale):
 		while name in found:
 			k += 1
 			name = f'{own} ({k})'
-		found[name] = {int(round(float(z))) for z in f['properties'].get('zones') or {}}
+		found[name] = {int(round(float(g['zone']))): g['sum'] for g in f['properties'].get('groups') or []}
 	if [f['properties'].get('name') for f in features] != list(found):  # repeated, or numbers
 		regions = _renamed(regions, list(found))
 	codes = sorted(set().union(*found.values()))
@@ -4714,6 +4718,13 @@ def _trend_zones(zones, spec, regions, scale):
 	def condition(code):
 		return {'zone_mask': lambda region, res: image(region, res).eq(code)}
 	return [(*z, condition(z[0])) for z in legend if z[0] in codes], found, regions
+
+
+def _zone_pixel(zones, cuts, spec):
+	"""The pixel (m) of the map of ZONES (their CUTS: zones_of) of a result of SPEC."""
+	if isinstance(cuts, dict) and cuts.get('landcover'):
+		return float(cuts['landcover'][0]['m'])
+	return float(variables.native_scale(_zone_spec(zones, spec)))
 
 
 @_cited
@@ -4747,7 +4758,10 @@ def trend_table(region, variable=None, sensor=None, start=None, end=None, step='
 	with the covariance of the parts of Hirsch & Slack 1984), 'regional': the regional Kendall test of each part over
 	the features of REGION (Helsel & Frans 2006) (see trends.combined_rows: whatever TEST, the Mann-Kendall test of
 	each series combined; homogeneous False, with a warning, when the series do not share the trend, by the homogeneity
-	test of van Belle & Hughes 1984), 'csv', 'chart', 'scale', 'unit', 'title'}.
+	test of van Belle & Hughes 1984; of 2 to 4 features, worded by the differences that follow), 'csv', 'chart', 'scale', 'unit',
+	'title'}. With 2 to 4 features (a place and its control), also 'region_differences': the trend of the yearly difference
+	between each pair of them (region minus other_region; as zone_differences below), 'regions_note', what they let say, and
+	'differences_csv'.
 	ZONES (as region_stats: the bands of a variable, {'variable': 'ELEVATION', 'sensor': 'Copernicus', 'breaks': [2000,
 	2400]}, the classes of a categorical layer or the land covers of a map, {'landcover': 'CORINE', 'year': 2018}): the
 	trend of each zone of each feature instead, to know whether it depends on the zone. A row per zone with pixels (region:
@@ -4756,7 +4770,10 @@ def trend_table(region, variable=None, sensor=None, start=None, end=None, step='
 	zone_label, other_zone, other_zone_label; the slope is that of zone minus other_zone; p_adjusted, corrected for the
 	number of pairs with Holm 1979; significant, p_adjusted < ALPHA; see trends.zone_differences), 'zones_note', what they
 	let say, and 'differences_csv'. The trends of two zones are different only if their difference is significant: one
-	significant and the other not is not evidence of it (Gelman & Stern 2006)."""
+	significant and the other not is not evidence of it (Gelman & Stern 2006). Each row has the hectares of its zone (zone_ha) and
+	their % of those of the zones of its feature (zone_percent). The zones under 1 % or under 30 pixels of the map of the zones
+	(trends.zone_sizes) have their trend but are left out of the pairs, with a warning and in 'small_zones' ([{region, zone,
+	zone_label, zone_ha, zone_percent, compared}]); 'all_pairs': True in ZONES compares them too."""
 	check_stat(stat)  # before Earth Engine
 	test = trends.check_test(test)  # before computing
 	trends.check_deseasonalize(deseasonalize, step)
@@ -4778,18 +4795,23 @@ def trend_table(region, variable=None, sensor=None, start=None, end=None, step='
 		                              steps=[(a, b) for _, _, a, b in trends.seasonal_bins(spec, unit_step)])
 		return rows, partial, used
 	of_zone = {}  # {the name of a zone of a feature: its columns}
+	small = []
 	if zone_cuts:
 		used, yearly, partial_steps = scale or timeseries.auto_scale(spec, regions), [], []
 		legend, found, regions = _trend_zones(zones, spec, regions, used)
 		if not legend:
 			raise ValueError(f'no pixel of the region is in the zones ({zone_name(zones)}): give other zones or another region')
+		sizes = trends.zone_sizes(found, _zone_pixel(zones, zone_cuts, spec), zones.get('all_pairs') in (True, 'true'))
 		# quality landsat7 'fill': the same steps in every zone, those of the whole region
 		variables.filled(spec, regions, [(a, b) for _, _, a, b in trends.seasonal_bins(spec, unit_step)], unit_step)
 		where = spec.get('where') or []
 		for i, (z, label, lo, hi, condition) in enumerate(legend):
 			names = {f'{feature}: {label}': feature for feature in found if z in found[feature]}
-			of_zone.update({k: {'feature': v, 'zone': z, 'zone_label': label, 'zone_from': lo, 'zone_to': hi}
+			of_zone.update({k: {'feature': v, 'zone': z, 'zone_label': label, 'zone_from': lo, 'zone_to': hi,
+			                    'zone_ha': sizes[v][z]['zone_ha'], 'zone_percent': sizes[v][z]['zone_percent']}
 			                for k, v in names.items()})
+			small += [dict({'region': v, 'zone': z, 'zone_label': label}, **{k: sizes[v][z][k] for k in (
+				'zone_ha', 'zone_percent', 'compared')}) for v in names.values() if sizes[v][z]['small']]
 			mine = regions.map(lambda f, label=label: f.set('name', ee.Algorithms.String(f.get('name')).cat(f': {label}')))
 			rows, partial, _ = values(dict(spec, where=([where] if isinstance(where, dict) else list(where)) + [condition]),
 			                          mine, used, progress and (lambda d, t, i=i: progress(i * t + d, len(legend) * t)), names)
@@ -4802,6 +4824,7 @@ def trend_table(region, variable=None, sensor=None, start=None, end=None, step='
 		yearly.sort(key=lambda r: (r['feature'], r['zone'], r['year'], r['part']))
 	else:
 		yearly, partial_steps, used = values(spec, regions, scale, progress)
+		units = yearly
 		if deseasonalize:
 			yearly = trends.deseasonalized_years(yearly)
 	first = composite.windows(spec['period'], spec['season'])[0][0]
@@ -4825,13 +4848,24 @@ def trend_table(region, variable=None, sensor=None, start=None, end=None, step='
 	out.update(trends.combined_rows(yearly, step, alpha=alpha))  # the seasonal and the regional Kendall tests
 	if zone_cuts:  # the difference between the zones, instead of their common trend
 		out['regional'] = []
-		out['zone_differences'] = trends.zone_differences(units, step, first, alpha=alpha, test=test,
-		                                                 deseasonalize=deseasonalize)
+		out['zone_differences'] = trends.zone_differences(
+			[r for r in units if sizes[r['feature']][r['zone']]['compared']], step, first, alpha=alpha, test=test, deseasonalize=deseasonalize)
 		out['zones_note'] = trends.zones_note(out['zone_differences'], alpha)
+		if small:
+			out['small_zones'] = small
+			for compared in (False, True):  # (in a feature with no other pair, they are)
+				text = trends.small_zones_warning([r for r in small if r['compared'] == compared], app() not in ('qgis', 'assistant'))
+				if text:
+					coverage._warn(text, coverage.SmallZonesWarning)
+	else:  # a place and its control: whether their trends differ
+		differences = trends.region_differences(units, step, first, alpha=alpha, test=test, deseasonalize=deseasonalize)
+		if differences:
+			out['region_differences'] = differences
+			out['regions_note'] = trends.regions_note(out, alpha)
 	few = trends.combined_warning(out)
 	if few and app() not in ('qgis', 'assistant'):  # QGIS does not show these tests; the assistant, trends.regions_note
 		coverage._warn(few, coverage.CombinedKendallWarning)
-	differ = trends.homogeneity_warning(out)
+	differ = trends.homogeneity_warning(out, alpha)
 	if differ and app() not in ('qgis', 'assistant'):
 		coverage._warn(differ, coverage.CombinedKendallWarning)
 	depend = trends.combined_ar1_warning(out, alpha)
@@ -4842,17 +4876,18 @@ def trend_table(region, variable=None, sensor=None, start=None, end=None, step='
 		coverage._warn(depend, coverage.AutocorrelationWarning)
 	tested = any(r['p_change'] is not None for r in rows)
 	out['_methods'] = ['trends_mk-ar1'] + (['trends_change'] if tested else []) + [m for m, k in (('trends_seasonal', 'seasonal'), ('trends_regional', 'regional'),
-	                               ('trends_zones', 'zone_differences')) if out.get(k)]
+	                               ('trends_zones', 'zone_differences'), ('trends_zones', 'region_differences')) if out.get(k)]
 	if csv:
 		meta = {'variable': _source_name(variable, source), 'sensor': sensor or '',
 		        'step': step, 'metric': metric, 'stat': stat, 'test': test, 'unit': catalog.udunits(unit),
 		        'slope_unit': catalog.udunits(unit, per_year=True),
 		        'scale_m': used, **({'deseasonalize': 'yes (the year from its monthly anomalies)'} if deseasonalize else {})}
 		out['csv'] = timeseries.write_csv(rows, csv, meta, TREND_ZONE_COLUMNS if zone_cuts else TREND_COLUMNS)
-		if zone_cuts:
+		if zone_cuts or out.get('region_differences'):
 			base, ext = os.path.splitext(csv)
-			out['differences_csv'] = timeseries.write_csv(out['zone_differences'], f'{base}_differences{ext or ".csv"}', meta,
-			                                              ZONE_DIFFERENCE_COLUMNS)
+			out['differences_csv'] = timeseries.write_csv(
+				out['zone_differences'] if zone_cuts else out['region_differences'], f'{base}_differences{ext or ".csv"}', meta,
+				ZONE_DIFFERENCE_COLUMNS if zone_cuts else REGION_DIFFERENCE_COLUMNS)
 	if chart and any(r['slope'] is not None for r in rows):
 		try:
 			charts.trends_png(yearly, rows, chart, title=title, ylabel=out['ylabel'] or None, source=coverage.source(),

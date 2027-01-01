@@ -2379,6 +2379,7 @@ plot_trends <- function(ts, title, gg, src) {
   regions <- unique(rows$region)
   parts <- sort(unique(y$part))
   one <- length(regions) == 1
+  outside <- length(regions) > 3  # base graphics: with more series the legend covers the points, as in Python (LEGEND_INSIDE)
   small <- length(parts) > 3  # narrow panels: the title in two lines and fewer years in the axis
   names_of <- vapply(parts, function(k) {  # the name of each panel
     r <- rows[rows$part == k, ][1, ]
@@ -2436,6 +2437,7 @@ plot_trends <- function(ts, title, gg, src) {
   old <- base_panels(names_of, title, length(base_lines(src, note)))
   on.exit(par(old), add = TRUE)
   if (small) par(mfrow = c(ceiling(length(parts) / 4), 4), mar = c(2, 2, if (one) 3 else 2, 0.5))  # as in Python
+  if (outside) par(omi = par("omi") + c(0, 0, 0, min(par("din")[1] / 3, 0.35 + max(strwidth(regions, units = "inches")))))
   for (k in seq_along(parts)) {
     v <- y[y$part == parts[k], ]
     l <- lines[lines$part == parts[k], ]
@@ -2447,10 +2449,15 @@ plot_trends <- function(ts, title, gg, src) {
     points(v$year, v$value, col = i, pch = ifelse(v$cut, 23, ifelse(v$low, 21, 20)), bg = "white")
     if (!is.null(l)) segments(l$year, l$value, l$end, l$to, col = match(l$region, regions), lty = 2)
     if (!is.null(h) && nrow(h)) segments(h$year, h$value, h$end, h$to, col = match(h$region, regions), lwd = 2)
-    if (k == 1 && !one) legend("topleft", legend = regions, col = seq_along(regions), pch = 20, bty = "n")
+    if (k == 1 && !one && !outside) legend("topleft", legend = regions, col = seq_along(regions), pch = 20, bty = "n")
   }
   base_title(title, names_of)
   base_source(src, note)
+  if (outside) {  # in the margin of the right, on the whole device
+    par(fig = c(0, 1, 0, 1), omi = c(0, 0, 0, 0), mar = c(0, 0, 0, 0), new = TRUE)
+    plot.new()
+    legend("right", legend = regions, col = seq_along(regions), pch = 20, bty = "n")
+  }
   invisible(ts)
 }
 
@@ -3742,7 +3749,10 @@ mo_download_variables <- function(recipe, area, folder, layer = NULL, only = NUL
 #'   zone_differences: the trend of the yearly difference between each pair of zones (zone minus other_zone), with its
 #'   p-value corrected for the number of pairs (p_adjusted, Holm 1979; p_ar1_adjusted, the same of p_ar1). Only there can be read whether the trends differ
 #'   (significant: p_adjusted < \code{alpha}): a zone with a significant trend and another without one is no evidence of
-#'   it (Gelman & Stern 2006).
+#'   it (Gelman & Stern 2006). The table has the area of each zone (zone_ha, and zone_percent of the zones of its feature).
+#'   A zone under 1 \% of that area or under 30 pixels of the map of the zones stays in the table, but out of the pairs:
+#'   its values are of few pixels, and each pair more makes the correction of the others stricter. A warning and the
+#'   attribute small_zones name them; \code{all_pairs = TRUE} in the list compares them too.
 #' @return A data.frame (region, part (the part of the year as a number: the month, the 16-day period or 0 for
 #'   the year; that of \code{part} of the trend maps), key, label, n, tau, z, p_value, significant, slope (per year), intercept, first_year,
 #'   last_year, n_ratio (n/n* of hamed-rao and mk-ar1), r1 (the lag-1 autocorrelation removed by tfpw), p_ar1, phi, and, with
@@ -3758,8 +3768,11 @@ mo_download_variables <- function(recipe, area, folder, layer = NULL, only = NUL
 #'   (p_corrected < alpha), and the homogeneity test of van Belle & Hughes (1984), whether the series share the trend:
 #'   chi2_homogeneity, p_homogeneity (independent series), p_homogeneity_corrected (with their covariance) and
 #'   homogeneous (FALSE, with a warning, if they differ at alpha: read the trend of each one, not the common one).
-#'   With \code{zones}, also zone_differences (instead of regional), zones_note (what they let say) and
-#'   differences_csv (with \code{csv}, their file).
+#'   With two to four regions (a place and its control), also region_differences, the trend of the yearly difference
+#'   between each pair of them (region minus other_region), with p_adjusted and p_ar1_adjusted (Holm 1979, over the pairs and the parts of the year), which words
+#'   that warning, and regions_note, what it lets say: that test compares how steady the trends are, not their slopes.
+#'   With \code{zones}, also zone_differences (instead of regional and region_differences), zones_note (what they let
+#'   say) and small_zones. With \code{csv}, differences_csv is the file of the differences.
 #' @section References: The result carries its references (with DOI): those of the formula or algorithm of the variable,
 #'   of its Earth Engine datasets (cited as their pages of the Earth Engine catalog suggest), of the pixel filters, of
 #'   the method, of the region, of Google Earth Engine and of MonitorEO, and the credits that the terms of use of the
@@ -3831,8 +3844,8 @@ mo_trend_table <- function(region, variable = NULL, sensor = NULL, start, end, s
                                 common_pixels = isTRUE(common_pixels), zones = zones)
   df <- rows_df(res$rows)
   attr(df, "yearly") <- rows_df(res$yearly)
-  for (k in c("zones_note", "differences_csv")) attr(df, k) <- res[[k]]
-  for (k in c("seasonal", "regional", "zone_differences")) if (length(res[[k]])) attr(df, k) <- rows_df(res[[k]])
+  for (k in c("zones_note", "regions_note", "differences_csv")) attr(df, k) <- res[[k]]
+  for (k in c("seasonal", "regional", "zone_differences", "small_zones", "region_differences")) if (length(res[[k]])) attr(df, k) <- rows_df(res[[k]])
   for (k in c("title", "unit", "ylabel", "scale", "csv", "chart")) attr(df, k) <- res[[k]]
   attr(df, "analysis") <- "trend_table"  # for mo_plot()
   df <- cited(df, res)

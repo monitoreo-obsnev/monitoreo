@@ -409,12 +409,14 @@ one band is significant and another is not does not show it, and the page also s
 
 **Has it risen more in one place than in another, or than in its control?** Ask it in those words too (*"Has the albedo risen in
 El Ejido, compared with Tabernas?"*): with a cloud model, the assistant computes both places together and with the same pixels,
-and the page writes below whether their trends differ, with the **homogeneity test** of van Belle and Hughes
+and the page writes below whether their trends differ, with the **trend of their yearly difference**, from two to four places
+([Concepts](Concepts#a-place-and-its-control)): «may differ» is a hint, which does not hold when each year depends on the one
+before. With more places it uses the **homogeneity test** of van Belle and Hughes
 ([Concepts](Concepts#a-common-trend-of-several-series-seasonal-and-regional-kendall)). A land cover class (irrigated land,
 greenhouses) serves for both only if both have it; if not, it computes both whole and, if it helps, the class apart. When they
 cannot be computed together it explains why, and the page warns that no test compares them. Read the result with care:
 
-- The test compares how **steady** each trend is, not its **slope**. Two places that rise steadily can come out as equal even if one
+- The homogeneity test compares how **steady** each trend is, not its **slope**. Two places that rise steadily can come out as equal even if one
   rises much faster, and with the same slope a place whose years vary more can come out as different. Always look at the two Sen's
   slopes too.
 - If the years depend on the one before, it finds too many differences; the page says so when it seems so.

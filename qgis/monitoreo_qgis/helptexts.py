@@ -765,6 +765,10 @@ HELP = {
 		'<p>A significant trend in one zone and not in another is <b>not</b> evidence that they differ (Gelman &amp; Stern '
 		'2006): with the same trend in every band it happens often, by chance. Nor does a difference that is not '
 		'significant prove that they are equal. The trend map is the same with or without it.</p>'
+		'<p>The table has the area of each zone. A zone under 1 % of that area or under 30 pixels of the map of the zones '
+		'is in the table but not in the pairs: each pair more makes the correction of the others stricter.</p>'
+		'<p>With an area of two to four polygons (a place and its control) and no zones, the same test is made between '
+		'them, under the table.</p>'
 		+ manual('Concepts#trends-by-zones-does-the-trend-depend-on-the-elevation'),
 	'trend_min_years':
 		'<p>The years with data that each pixel of the trend map needs: those with fewer are left out, and a warning says '

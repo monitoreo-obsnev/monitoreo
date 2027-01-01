@@ -769,7 +769,18 @@ test_that("the trends: mo_plot draws the years and the line of Sen of each part 
   grDevices::pdf(NULL)
   on.exit(grDevices::dev.off(), add = TRUE)
   year <- trend(parts = 1:12)
-  for (x in list(one, months, winters, year)) expect_identical(base(x), x)
+  many <- trend(paste("zone", 1:5), 6:7)  # its legend, out of the axes
+  for (x in list(one, months, winters, year, many)) expect_identical(base(x), x)
+  expect_equal(graphics::par("omi"), rep(0, 4))  # as it was
+  # the differences between a place and its control, and the zones too small to be compared
+  given <- c(answer(c("affected", "control")), list(
+    region_differences = list(list(region = "affected", other_region = "control", slope = -0.0002, p_adjusted = 0.03, p_ar1_adjusted = 0.14)),
+    regions_note = "The trend may differ", small_zones = list(list(region = "park", zone_label = "Water", zone_ha = 1.1, compared = FALSE))))
+  local_mocked_bindings(services = function() list(trend_table = function(...) given), .package = "monitoreo")
+  pair <- mo_trend_table(mo_bbox(-2.9, 36.7, -2.7, 36.8), "ALBEDO", "Landsat", "2000-01-01", "2009-12-31")
+  expect_equal(attr(pair, "region_differences")$other_region, "control")
+  expect_equal(attr(pair, "regions_note"), "The trend may differ")
+  expect_equal(attr(pair, "small_zones")$zone_ha, 1.1)
   # a trend that stopped in 2005: the line of each part of the period too
   stopped <- one
   stopped[c("change_year", "slope_until", "value_until", "slope_since", "value_since")] <- list(2005, 0.02, 0.36, 0, 0.35)

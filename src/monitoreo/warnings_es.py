@@ -273,6 +273,53 @@ def _differ(m):
 	        'tendencia común y su pendiente no las describen a todas; lee la tendencia de cada una en su propia fila')
 
 
+_REGIONS = r'(?:the trends of the regions (?:may )?differ|the homogeneity test of van Belle and Hughes finds that the regions )'
+
+
+def _each(m):
+	"""trends.homogeneity_warning with several sentences, each one by its own rule."""
+	return '; '.join(spanish(x) for x in re.split(r'; (?=' + _REGIONS + ')', m[0]))
+
+
+_P = r'p (?:=|<) [0-9.e-]+'
+
+
+def _regions(m):
+	"""trends.homogeneity_warning of a few regions, worded by the trend of their yearly difference."""
+	def tests(text):  # ' (Mar, Apr; 2 of 12 tests)'
+		found = re.fullmatch(r' \((.+); (\d+) of (\d+) tests\)', text or '')
+		return f' ({_names(found[1])}; {found[2]} de {found[3]} pruebas)' if found else ''
+	ps = f" ({_comma(m['p'])}" + (f"; con MK-AR1, {_comma(m['a'])}" if m['a'] else '') + ')' if m['p'] else ''
+	if m['yes'] is not None:
+		return (f"las tendencias de las regiones son distintas{tests(m['yes'])}: la de su diferencia cada año es significativa{ps}, así que la "
+		        'tendencia común de la prueba de Kendall regional no las describe a todas; lee region_differences')
+	if m['maybe'] is not None:
+		return (f"las tendencias de las regiones podrían ser distintas{tests(m['maybe'])}: la de su diferencia cada año es significativa, pero no "
+		        f'se sostiene si cada año depende del anterior{ps}. Tómalo como un indicio, no como una diferencia demostrada')
+	return ('la prueba de homogeneidad de van Belle y Hughes encuentra que las regiones no comparten la tendencia'
+	        f"{tests(m['no'])}, pero la tendencia de su diferencia cada año no es significativa{ps}: no se demuestra que sus pendientes sean "
+	        'distintas. Esa prueba compara lo constante que es cada tendencia, y una región con años más variables puede salir distinta '
+	        'con la misma pendiente')
+
+
+def _small(m):
+	from . import report_es
+	def one(text):
+		k = re.fullmatch(r'(?P<name>.+) \((?P<ha>[\d.,]+) ha, (?P<p>\S+) %\)', text)
+		if not k:
+			return re.sub(r'^and (\d+) more$', r'y \1 más', text)
+		where, _, zone = k['name'].rpartition(': ')
+		ha = k['ha'].replace(',', '\xa0').replace('.', ',')
+		return f"{where + ': ' if where else ''}{report_es.cell(zone)} ({ha} ha, {_comma(k['p'])} %)"
+	names = '; '.join(one(x) for x in m['names'].split('; '))
+	rule = f"menos del {m['least']} % de la superficie de las zonas o de {m['px']} píxeles de su mapa"
+	if m['all']:
+		return f'zonas pequeñas ({rule}): {names}. Se comparan con las demás de todos modos: lee sus tendencias con cautela'
+	return (f'zonas pequeñas ({rule}), fuera de la comparación de las tendencias pero no de la tabla: {names}. Cada zona más hace más '
+	        'estricta la corrección de los demás pares' + ('. Para compararlas también, decídelo antes de mirar los valores p: "all_pairs": true '
+	                                                       'en zones' if m['option'] else ''))
+
+
 def _names(text):
 	"""The parts of the year and regions NAMES of a warning, in Spanish."""
 	text = re.sub(r' and (\d+) more$', r' y \1 más', re.sub(r'\bdays (\d+-\d+)', r'días \1', text))
@@ -823,8 +870,17 @@ RULES = [  # (the English text whole, a regular expression; the Spanish one, a t
 	 r'year with few years cannot be anomalous)?; their p_value leaves .+', _reference),
 	(r'the (?P<tests>seasonal|regional|seasonal and the regional) Kendall tests? (?:has|have) (?P<y>\d+) years \(fewer than '
 	 r'(?P<min>\d+)\): .+', _tests),
+	(r'the (?:trends of the regions|homogeneity test|regions|parts of the year) .+?; ' + _REGIONS + '.+', _each),
 	(r'(?P<tests>the (?:regions|parts of the year) do not share the trend that the .+ Kendall test combines.*?): the homogeneity '
 	 r'test .+', _differ),
+	(r'(?:the trends of the regions differ(?P<yes>(?: \(.+?; \d+ of \d+ tests\))?): that of their yearly difference is significant'
+	 r'|the trends of the regions may differ(?P<maybe>(?: \(.+?; \d+ of \d+ tests\))?): that of their yearly difference is significant, but it '
+	 r'does not hold when each year depends on the one before'
+	 r'|the homogeneity test of van Belle and Hughes finds that the regions do not share the trend(?P<no>(?: \(.+?; \d+ of \d+ tests\))?), but '
+	 r'the trend of their yearly difference is not significant)(?: \((?P<p>' + _P + r')(?:; with MK-AR1, (?P<a>' + _P + r'))?\))?'
+	 r'(?:, so the common trend .+|\. Take it as .+|: a difference of their slopes .+)', _regions),
+	(r'small zones \(under (?P<least>\S+) % of the area of the zones or under (?P<px>\d+) pixels of their map\)(?:, left out of .+? of the '
+	 r'table)?: (?P<names>.+? %\)(?:; and \d+ more)?)\. (?:(?P<all>They are compared .+)|Each zone more .+? stricter(?P<option>\. To .+)?)', _small),
 	(r'the trend changes within the period \(p_change < (?P<a>[^)]+)\): (?P<said>.+?)(?:; and (?P<more>\d+) more)?\. The slope of the whole '
 	 r'period does not say .+? nothing changes(?:\. About (?P<k>\d+) of the (?P<n>\d+) trends tested .+)?', _change),
 	(r'(?:(?:(?P<only>the only significant trend)(?: \((?P<name>.+?)\))?|(?P<k>\d+) of the (?P<n>\d+) significant trends(?: \((?P<names>.+?)\))?) (?:is|are) not significant with MK-AR1 \(p_ar1 >= (?P<a>[^)]+)\), which '

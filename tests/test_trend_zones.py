@@ -155,9 +155,11 @@ def test_the_zones_on_the_grid_of_the_values(monkeypatch):
 	def reduce(**kwargs):
 		asked.update(kwargs)
 		return mock.Mock(getInfo=lambda: {'features': [{'properties': p} for p in (
-			{'name': 'Park', 'zones': {'0': 3, '2': 1.5}}, {'name': 'Park', 'zones': {'1': 2}}, {'name': 'Sea'})]})
-	image.rename.return_value.reduceRegions = reduce
-	monkeypatch.setattr(services, 'ee', mock.MagicMock(EEException=RuntimeError))
+			{'name': 'Park', 'groups': [{'zone': 0, 'sum': 3}, {'zone': 2, 'sum': 1.5}]},
+			{'name': 'Park', 'groups': [{'zone': 1, 'sum': 2}]}, {'name': 'Sea'})]})
+	fake = mock.MagicMock(EEException=RuntimeError)  # the hectares of each zone: the area of its pixels
+	fake.Image.pixelArea.return_value.divide.return_value.updateMask.return_value.addBands.return_value.reduceRegions = reduce
+	monkeypatch.setattr(services, 'ee', fake)
 	monkeypatch.setattr(classes, 'classify_breaks', lambda *a: image)
 	monkeypatch.setattr(services.variables, 'image', lambda *a: None)
 	monkeypatch.setattr(services.variables, 'mask', lambda *a: None)
@@ -169,7 +171,7 @@ def test_the_zones_on_the_grid_of_the_values(monkeypatch):
 	scale = 11132.0
 	legend, found, out = services._trend_zones(ZONES, spec, regions, scale)
 	assert asked['scale'] == pytest.approx(timeseries.fine_pixel(scale, 4e8)) and asked['scale'] < 1000
-	assert found == {'Park': {0, 2}, 'Park (2)': {1}, 'Sea': set()} and out == 'renamed'
+	assert found == {'Park': {0: 3, 2: 1.5}, 'Park (2)': {1: 2}, 'Sea': {}} and out == 'renamed'
 	assert named == [['Park', 'Park (2)', 'Sea']] and [z[0] for z in legend] == [0, 1, 2]
 	asked.clear()
 	services._trend_zones(ZONES, services.make_spec('SCD', 'Modis', '2000-10-01', '2026-06-30'), regions, 500)
@@ -180,7 +182,7 @@ def test_the_zones_on_the_grid_of_the_values(monkeypatch):
 def faked(monkeypatch):
 	"""trend_table with the values of _yearly in place of those of Earth Engine; the conditions of each zone, sent."""
 	from monitoreo import areas, timeseries
-	sent, data = [], {'slopes': [-0.5, -0.5, 0.5]}
+	sent, data = [], {'slopes': [-0.5, -0.5, 0.5], 'ha': {0: 5000.0, 1: 4000.0, 2: 1000.0}}
 
 	class Regions:
 		def map(self, f):
@@ -192,7 +194,7 @@ def faked(monkeypatch):
 	monkeypatch.setattr(timeseries, 'auto_scale', lambda *a, **k: 500)
 	monkeypatch.setattr(services, '_trend_zones', lambda zones, spec, regions, scale: (
 		[(z, LABELS[z], [None, 2000, 2400][z], [2000, 2400, None][z], {'zone_mask': lambda region, res, z=z: z})
-		 for z in range(3)], {'Park': {0, 1, 2}}, regions))
+		 for z in range(3)], {'Park': data['ha']}, regions))
 
 	def seasonal(spec, regions, step, metric, stat, scale, progress, common=None):
 		zones = [c for c in spec.get('where') or [] if callable(c.get('zone_mask'))]
@@ -351,8 +353,8 @@ process.stdout.write(JSON.stringify({holm: input.ps.map(mo.holm), cases: input.c
 	var d = mo.zoneDifferences(c.rows, c.step, 2000, 'en', null, null, c.test, c.des);
 	return {rows: d, note: mo.zonesNote(d, null, 'en'), es: mo.zonesNote(d, null, 'es'),
 		ar1: [mo.zonesAr1Warning(d, null, 'en'), mo.zonesAr1Warning(d, null, 'es')]};
-}), found: mo.zonesFound([{properties: {name: 'A', zones: {'2': 5, '0': 1.5}}}, {properties: {name: 'B'}}]),
-	again: mo.zonesFound([{properties: {name: 'A'}}, {properties: {name: 'A', zones: {'1': 1}}}])}));
+}), found: mo.zonesFound([{properties: {name: 'A', zones: [{zone: 0, sum: 1.5}, {zone: 2, sum: 5}]}}, {properties: {name: 'B'}}]),
+	again: mo.zonesFound([{properties: {name: 'A'}}, {properties: {name: 'A', zones: [{zone: 1, sum: 1}]}}])}));
 """
 	gaps = _yearly([0, 1, 0.2], seed=4)
 	for r in gaps[::7]:
@@ -381,8 +383,8 @@ process.stdout.write(JSON.stringify({holm: input.ps.map(mo.holm), cases: input.c
 			assert {k: a[k] for k in b} == {k: pytest.approx(v, rel=1e-6, abs=1e-9) if isinstance(v, float) else v
 			                               for k, v in b.items()}
 	assert out['cases'][0]['ar1'][0]
-	assert out['found'] == {'found': {'A': [0, 2], 'B': []}, 'codes': [0, 2], 'names': None}
-	assert out['again'] == {'found': {'A': [], 'A (2)': [1]}, 'codes': [1], 'names': ['A', 'A (2)']}
+	assert out['found'] == {'found': {'A': [0, 2], 'B': []}, 'areas': {'A': {'0': 1.5, '2': 5}, 'B': {}}, 'codes': [0, 2], 'names': None}
+	assert out['again'] == {'found': {'A': [], 'A (2)': [1]}, 'areas': {'A': {}, 'A (2)': {'1': 1}}, 'codes': [1], 'names': ['A', 'A (2)']}
 
 
 @pytest.mark.ee

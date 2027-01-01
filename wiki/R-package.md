@@ -473,6 +473,8 @@ tr <- mo_trend_table(list(wdpa_id = 196014), "SMOD", "Modis", "2000-10-01", "202
                      zones = list(variable = "ELEVATION", sensor = "Copernicus", breaks = c(2000, 2400)))
 attr(tr, "zone_differences")  # the trend of the yearly difference of each pair
 attr(tr, "zones_note")        # what they let say
+attr(tr, "small_zones")       # the zones too small to be compared (zone_ha)
+# without zones and with two to four regions (a place and its control): attr(tr, "region_differences") and attr(tr, "regions_note")
 ```
 
 The columns `p_ar1` and `phi` give the p-value corrected if each year depends on the one before (MK-AR1) and how much it does,

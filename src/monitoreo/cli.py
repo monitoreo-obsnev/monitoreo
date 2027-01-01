@@ -1352,7 +1352,8 @@ def _main(argv):
 			                               '(the bands of a variable, the classes of a categorical layer or the land '
 			                               'covers of a map), e.g. \'{"variable": "ELEVATION", "sensor": "Copernicus", '
 			                               '"breaks": [2000, 2400]}\', and the trend of the yearly difference between each '
-			                               'pair of zones: the test of whether the trend depends on the zone')
+			                               'pair of zones: the test of whether the trend depends on the zone. The zones under 1 %% of '
+			                               'the area or 30 pixels of their map are left out of the pairs, unless "all_pairs": true')
 		p.add_argument('--min-coverage', type=float, metavar='FRACTION', help=MIN_COVERAGE_LEFT_HELP)
 		p.add_argument('--common-pixels', action='store_true', help=COMMON_PIXELS_HELP)
 		p.add_argument('--scale', '--resolution', type=float)
@@ -1899,10 +1900,13 @@ def _run(args, checked, services):
 	if isinstance(res, dict) and isinstance(res.get('rows'), list):
 		shown['rows'] = len(res['rows'])
 	print(json.dumps(shown, ensure_ascii=False, indent=1, default=str))
-	for key in ('rows', 'zone_differences', 'profile', 'episodes', 'classes', 'stats') if JSON_TABLES is not None else ():
+	for key in ('rows', 'zone_differences', 'region_differences', 'small_zones', 'profile', 'episodes', 'classes', 'stats') if JSON_TABLES is not None else ():
 		table = (res or {}).get(key)
 		if isinstance(table, list) and table and all(isinstance(r, dict) for r in table):
 			_table(table, list(dict.fromkeys(c for r in table for c in r)), key)
+	for key in ('zones_note', 'regions_note') if JSON_TABLES is not None else ():
+		if (res or {}).get(key):
+			JSON_TABLES[key] = res[key]
 	if checked['not_applied']:
 		print(f"WARNING: computed without: {parameters.text(checked['not_applied'])}", file=sys.stderr)
 
@@ -2698,7 +2702,8 @@ def _trend_or_compare(args, services):
 		sys.exit(_error(e, args))
 	if args.cmd == 'trend':
 		from . import trends
-		zoned = ['feature', 'zone', 'zone_label', 'zone_from', 'zone_to'] if args.zones and JSON_TABLES is not None else []
+		zoned = (['feature', 'zone', 'zone_label', 'zone_from', 'zone_to', 'zone_ha', 'zone_percent'] if JSON_TABLES is not None else
+		         ['zone_ha', 'zone_percent']) if args.zones else []
 		_table(_fmt(res['rows']), ['region'] + zoned + ['key', 'label', 'n', 'tau', 'z', 'p_value', 'significant',
 		                                                'p_ar1', 'phi', 'slope', 'intercept']
 		       + (list(trends.CHANGE_COLUMNS) if JSON_TABLES is not None else
@@ -2715,15 +2720,21 @@ def _trend_or_compare(args, services):
 			print('\nRegional Kendall test of each part of the year over the regions (Helsel & Frans 2006; corrected: '
 			      'with the covariance of the regions):')
 			_table(_fmt(res['regional']), ['key', 'label'] + cols, name='regional')
+		if res.get('region_differences'):
+			print('\nTrend of the yearly difference between the regions (region minus other_region; p_adjusted: Holm 1979; '
+			      'significant: p_adjusted < alpha):')
+			_table(_fmt(res['region_differences']), ['region', 'other_region', 'key', 'label', 'n', 'tau', 'z', 'p_value', 'p_adjusted',
+			                                         'significant', 'p_ar1_adjusted', 'phi', 'slope'], name='region_differences')
 		if res.get('zone_differences'):
 			print('\nTrend of the yearly difference between the zones (zone minus other_zone; p_adjusted: Holm 1979; '
 			      'significant: p_adjusted < alpha):')
 			_table(_fmt(res['zone_differences']), ['region', 'key', 'label', 'zone_label', 'other_zone_label', 'n', 'tau', 'z',
 			                                       'p_value', 'p_adjusted', 'significant', 'p_ar1_adjusted', 'slope'], name='zone_differences')
-		if res.get('zones_note') and JSON_TABLES is None:
-			print(f"\n{res['zones_note']}")
-		elif res.get('zones_note'):
-			JSON_TABLES['zones_note'] = res['zones_note']
+		for note in [k for k in ('zones_note', 'regions_note', 'small_zones') if res.get(k)]:
+			if JSON_TABLES is not None:
+				JSON_TABLES[note] = res[note]
+			elif note != 'small_zones':  # (in the warnings)
+				print(f'\n{res[note]}')
 		if res.get('seasonal') or res.get('regional'):
 			print('\nhomogeneous: whether the series combined share the trend (homogeneity test of van Belle & Hughes 1984; '
 			      'corrected: with their covariance); False: read the trend of each one, not the common one')

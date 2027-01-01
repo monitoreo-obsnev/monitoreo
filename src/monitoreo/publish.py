@@ -1701,18 +1701,24 @@ def _columns(path):
 		return set(next(csv.reader(f), []))
 
 
-def _zone_differences(res):
-	"""The trends of the differences between the zones of a result of trend_table with zones (its zone_differences, or
-	the CSV <csv>_differences.csv beside its own); None without zones."""
+def _differences_note(res, alpha, lang):
+	"""What the trends of the differences between the zones of a result of trend_table with zones, or between its few regions,
+	let say at ALPHA in LANG, from the result or from its CSV of them (<csv>_differences.csv, beside its own); None without them."""
 	if isinstance(res.get('zone_differences'), list):
-		return res['zone_differences']
+		return trends.zones_note(res['zone_differences'], alpha, lang)
+	if res.get('region_differences'):
+		return trends.regions_note(res, alpha, lang)
 	base, ext = os.path.splitext(res.get('csv') or '')
 	path = res.get('differences_csv') or f'{base}_differences{ext}'
-	if not base or not os.path.isfile(path) or 'other_zone' not in _columns(path):
+	if not base or not os.path.isfile(path):
+		return None
+	regions = 'other_region' in _columns(path)
+	if not regions and 'other_zone' not in _columns(path):
 		return None
 	with open(path, newline='', encoding='utf-8') as f:
-		return [dict(r, p_adjusted=_num(r.get('p_adjusted')), significant=r.get('significant') == 'True')
+		rows = [dict(r, significant=r.get('significant') == 'True', **{k: _num(r.get(k)) for k in ('p_adjusted', 'p_ar1_adjusted')})
 		        for r in csv.DictReader(f)]
+	return trends.differences_note(rows, alpha, lang, 'regions' if regions else 'zones')
 
 
 def _chart_type(tool, path):
@@ -2046,9 +2052,9 @@ def _results(item, files, n, lang='en'):
 			changes = _trend_changes(_read_csv(res['csv']), entry['alpha'], entry['unit'], args.get('season'), lang)
 			if changes:  # the trends that change within the period, in words
 				entry['changes'] = changes
-			differences = _zone_differences(res)
-			if differences is not None:  # by zones: what can be said of their differences, under the trend of each one
-				entry['zones_note'] = trends.zones_note(differences, entry['alpha'], lang)
+			note = _differences_note(res, entry['alpha'], lang)
+			if note:  # by zones, or of a few regions: what can be said of their differences, under the trend of each one
+				entry['zones_note'] = note
 		if chart == 'comparison':
 			entry['names'] = [period_text(args.get('start'), args.get('end'), lang),
 			                  period_text(args.get('other_start'), args.get('other_end'), lang)] \

@@ -201,7 +201,8 @@ pixel); with test 'mk-ar1', corrected for the
 autocorrelation of the yearly values, which makes the plain test find significant trends too often (p_ar1 of every table;
 'hamed-rao' and 'tfpw' do not mend it with few years); whether a trend
 depends on the elevation or the land cover: trend_table with zones, read only in its zone_differences (one significant
-trend and another that is not are no evidence of a difference: never compare them so, nor separate calls); on a map, fdr
+trend and another that is not are no evidence of a difference: never compare them so, nor separate calls); whether it differs
+between a place and its control: both in one trend_table, read in region_differences and regions_note; on a map, fdr
 (e.g. 0.1) keeps the pixels significant at that false discovery rate of Benjamini-Hochberg over the region, instead
 of alpha (with many pixels, about alpha of those without a trend come out significant). By day of the year: time_series with doy, a line per year (phenology, snow seasons), or the seasonal profile of
 one or two variables on two y axes with interannual (the metric between the years of each month, 16 days or day,
@@ -1518,7 +1519,7 @@ def trend_table(region: dict, variable: Optional[str] = None, sensor: Optional[s
 	test: 'mk', 'mk-ar1' (autocorrelated years), 'hamed-rao' or 'tfpw'. With 20 years or more, change_year: when the
 	slope changes, if it does; slope_since, p_since: the trend since then. deseasonalize (annual): each year from its
 	monthly anomalies. zones (as region_stats): the trend of each elevation band or land cover and zone_differences,
-	whether they differ. Required: region, start and end, and variable and sensor or collection and band."""
+	whether they differ. With 2 to 4 features, region_differences too. Required: region, start and end, and variable and sensor or collection and band."""
 	source = _source(variable, sensor, collection, image, band, band_scale, band_offset, unit,
 	                 band_reducer=band_reducer)
 	_dates(variable, sensor, source, 'trends', start=start, end=end)
@@ -1532,7 +1533,8 @@ def trend_table(region: dict, variable: Optional[str] = None, sensor: Optional[s
 	summary = {k: res.get(k) for k in ('title', 'unit', 'ylabel', 'scale', 'csv', 'chart')}
 	summary['slope_unit'] = f"{res['unit']} / year" if res.get('unit') else 'per year'  # data without a unit
 	summary['trends'] = res['rows']
-	summary.update({k: res[k] for k in ('zone_differences', 'zones_note', 'differences_csv') if k in res})
+	summary.update({k: res[k] for k in ('zone_differences', 'zones_note', 'small_zones', 'region_differences', 'regions_note',
+	                                    'differences_csv') if k in res})
 	summary.update({k: res[k] for k in ('seasonal', 'regional') if res.get(k)})  # seasonal and regional Kendall
 	summary.update({k: res.get(k) for k in ('readme', 'parameters', 'references', 'credits', 'manual')})
 	_notes(summary, res)

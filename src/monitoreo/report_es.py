@@ -190,8 +190,8 @@ TEXTS = {  # the fixed texts of the report
 	'To reproduce it in Python': 'Para reproducirlo en Python',
 	'Table of {} episodes: in the annex (table {}, episodes).': 'Tabla de {} episodios: en el anexo (tabla {}, episodios).',
 	'Table {}, episodes.': 'Tabla {}, episodios.', 'Table {}.': 'Tabla {}.',
-	'Table of {} differences between zones: in the annex (table {}, differences).':
-		'Tabla de {} diferencias entre zonas: en el anexo (tabla {}, diferencias).',
+	'Table of {} differences: in the annex (table {}, differences).':
+		'Tabla de {} diferencias: en el anexo (tabla {}, diferencias).',
 	'Table {}, differences.': 'Tabla {}, diferencias.',
 	'Table of {} rows: in the annex (table {}).': 'Tabla de {} filas: en el anexo (tabla {}).',
 	report.NO_CHANGE: 'Ningún píxel tiene un cambio así',
@@ -215,7 +215,7 @@ LABELS = {
 	"Kendall's τ": 'τ de Kendall', 'p-value': 'Valor p', 'p-value (MK-AR1)': 'Valor p (MK-AR1)', 'φ': 'φ', 'Significant': 'Significativa',
 	'Changes about': 'Cambia hacia', "Sen's slope until then": 'Pendiente de Sen hasta entonces', 'p-value until then': 'Valor p hasta entonces',
 	"Sen's slope since then": 'Pendiente de Sen desde entonces', 'p-value since then': 'Valor p desde entonces', 'Or a step in': 'O un escalón en',
-	'Other zone': 'Otra zona', "Sen's slope of the difference": 'Pendiente de Sen de la diferencia',
+	'Other zone': 'Otra zona', 'Other region': 'Otra región', 'Area (ha)': 'Superficie (ha)', "Sen's slope of the difference": 'Pendiente de Sen de la diferencia',
 	'Holm-corrected p-value': 'Valor p corregido de Holm', 'Holm-corrected p-value (MK-AR1)': 'Valor p corregido de Holm (MK-AR1)', 'Significant difference': 'Diferencia significativa',
 	'Reference period': 'Periodo de referencia', 'Other period': 'Otro periodo', 'Difference': 'Diferencia',
 	'Std. dev. between years (reference)': 'Desv. típica entre años (referencia)',

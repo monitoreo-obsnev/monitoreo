@@ -66,13 +66,15 @@ METHODS = {
 	'trend_table': 'For each part of the year, its value in each year (the spatial statistic of the temporal metric) '
 	               "and the trend of those values over the years: Mann-Kendall test (τ, Z and p-value; Trend test "
 	               "says if it is corrected for the autocorrelation of the yearly values) and Sen's slope (change per "
-	               'year).',
+	               'year). Between 2 to 4 regions (a place and its control), whether their trends differ: the same test and slope '
+	               'of the difference of their values in each year, with the p-values corrected for the number of pairs (Holm 1979).',
 	'trend_table_zones': 'For each part of the year, the value of each zone of each feature in each year (the spatial '
 	                     'statistic of the temporal metric over the pixels of the zone, the same ones every year) and its '
 	                     "trend over the years: Mann-Kendall test (τ, Z and p-value; Trend test says if it is corrected for "
 	                     "the autocorrelation of the yearly values) and Sen's slope (change per year). Whether the trend "
 	                     'differs between zones: the same test and slope of the difference between each pair of zones in '
-	                     'each year, with the p-values corrected for the number of pairs (Holm 1979). A significant trend '
+	                     'each year, with the p-values corrected for the number of pairs (Holm 1979), without the zones under 1 % of the '
+	                     'area or 30 pixels of their map. A significant trend '
 	                     'in one zone and not in another is not evidence of a difference (Gelman & Stern 2006).',
 	'trend_map': "The trend computed on each pixel: Mann-Kendall test (see Trend test) and Sen's slope (change per "
 	             'year).',
@@ -229,10 +231,16 @@ TABLES = {
 	                                     ('p_value', 'p-value'), ('significant', 'Significant'),
 	                                     ('p_ar1', 'p-value (MK-AR1)'), ('phi', 'φ'), *TREND_CHANGE]),
 	# trend_table with zones: the trend of each zone, and of the difference between each pair of them
-	'trend_table_zones': (('trends', 'rows'), [('region', 'Region'), ('zone_label', 'Zone'), ('label', 'Part of the year'),
-	                                           ('n', 'Years'), ('slope', "Sen's slope{uy}"), ('tau', "Kendall's τ"),
+	'trend_table_zones': (('trends', 'rows'), [('region', 'Region'), ('zone_label', 'Zone'), ('zone_ha', 'Area (ha)'),
+	                                           ('label', 'Part of the year'), ('n', 'Years'), ('slope', "Sen's slope{uy}"), ('tau', "Kendall's τ"),
 	                                           ('p_value', 'p-value'), ('significant', 'Significant'),
 	                                           ('p_ar1', 'p-value (MK-AR1)'), ('phi', 'φ'), *TREND_CHANGE]),
+	'region_differences': (('region_differences',), [('region', 'Region'), ('other_region', 'Other region'),
+	                                                 ('label', 'Part of the year'), ('n', 'Years'),
+	                                                 ('slope', "Sen's slope of the difference{uy}"), ('p_value', 'p-value'),
+	                                                 ('p_adjusted', 'Holm-corrected p-value'),
+	                                                 ('significant', 'Significant difference'),
+	                                                 ('p_ar1_adjusted', 'Holm-corrected p-value (MK-AR1)')]),
 	'zone_differences': (('zone_differences',), [('region', 'Region'), ('label', 'Part of the year'), ('zone_label', 'Zone'),
 	                                             ('other_zone_label', 'Other zone'), ('n', 'Years'),
 	                                             ('slope', "Sen's slope of the difference{uy}"), ('p_value', 'p-value'),
@@ -1280,7 +1288,7 @@ def item_table(tool, result, args=None):
 		cols = [('region', 'Region'), ('zone_label', 'Zone')] + [
 			('mode_label' if s == 'mode' and named else s, known.get('mode_label' if s == 'mode' and named else s)
 			 or _stat_label(s)) for s in result['stats']] + [('n_pixels', 'Pixels'), ('coverage', 'Coverage')]
-	if len({str(r.get('region')) for r in rows}) <= 1:
+	if len({str(r.get('region')) for r in rows}) <= 1 and tool != 'region_differences':
 		cols = [c for c in cols if c[0] != 'region']
 	cols = [c for c in cols if any(c[0] in r for r in rows)]
 	if all(r.get('change_year') is None for r in rows):
@@ -1295,7 +1303,7 @@ def item_table(tool, result, args=None):
 		rows = [{**r, **{k: composite.step_name(r[k], 'annual', season) for k in ('date', 'start', 'end') if r.get(k)}} for r in rows]
 	labels = [label.format(u=u, uy=uy) for _, label in cols]
 	body = [[r.get(k) if k in ('region', 'years', 'label', 'change_year', 'date', 'start', 'end', 'file', 'group_label', 'mode_label', 'zone_label',
-	                           'other_zone_label') else
+	                           'other_zone_label', 'other_region') else
 	         ', '.join(FILTERS.get(x, x) for x in r[k]) if isinstance(r.get(k), list) else _num(r.get(k))
 	         for k, _ in cols] for r in rows]
 	return labels, body
@@ -1319,7 +1327,9 @@ def episodes_table(result, args=None):
 
 def differences_table(result):
 	"""The trends of the differences between the zones of a result of trend_table with zones: (caption, columns, rows),
-	with no rows if there is no pair of zones; None without zones."""
+	with no rows if there is no pair of zones; or between its regions, if they are a few (region_differences); None without them."""
+	if isinstance(result, dict) and result.get('region_differences'):
+		return (result.get('regions_note') or 'The trend of the difference between the regions', *item_table('region_differences', result))
 	found = result.get('zone_differences') if isinstance(result, dict) else None
 	if not isinstance(found, list):
 		return None
@@ -1633,7 +1643,8 @@ def _item(item, n, names, annex, refs=(), es=None):
 			part = f" ({t(result['rows_note'])})" if tool == 'anomalies' and result.get('rows_note') else ''
 			out.append(f'<p class="note">{t("Table of {} rows: in the annex (table {}).").format(len(rows), n)}{_e(part)}</p>')
 			annex.append(f'<h3>{t("Table {}.").format(n)} {_e(title)}</h3>' + _table(labels, rows))
-	if tool == 'trend_table' and isinstance(result, dict) and result.get('regional'):  # of several regions: whether they differ
+	if tool == 'trend_table' and isinstance(result, dict) and result.get('regional') and (
+			not result.get('region_differences') or not item.get('table', True)):  # of several regions: whether they differ
 		from .trends import regions_note
 		note = regions_note(result, float(args.get('alpha') or 0.05), 'es' if es else 'en')
 		out.append(f'<p class="note">{_e(note)}</p>' if note else '')
@@ -1641,14 +1652,15 @@ def _item(item, n, names, annex, refs=(), es=None):
 	if differences:  # whether the trend differs between the zones: under the trend of each one
 		caption, labels, rows = differences
 		if es:
-			from .trends import zones_note
-			caption = zones_note(result['zone_differences'], float(args.get('alpha') or 0.05), 'es')
+			from .trends import regions_note, zones_note
+			alpha = float(args.get('alpha') or 0.05)
+			caption = regions_note(result, alpha, 'es') if result.get('region_differences') else zones_note(result['zone_differences'], alpha, 'es')
 			labels, rows = es.table((labels, rows))
 		note = f'<p class="note">{_e(caption)}</p>'
 		if len(rows) <= MAX_ROWS:
 			out.append(note + (_table(labels, rows) if rows else ''))
 		else:
-			out.append(note + f'<p class="note">{t("Table of {} differences between zones: in the annex (table {}, differences).").format(len(rows), n)}</p>')
+			out.append(note + f'<p class="note">{t("Table of {} differences: in the annex (table {}, differences).").format(len(rows), n)}</p>')
 			annex.append(f'<h3>{t("Table {}, differences.").format(n)} {_e(title)}</h3>' + _table(labels, rows))
 	files = [result.get(k) for k in ('csv', 'differences_csv', 'file') if isinstance(result, dict) and result.get(k)]
 	if files:

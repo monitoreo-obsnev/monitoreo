@@ -1054,7 +1054,7 @@ res = parameters.run(p, csv='ndvi_landsat.csv')   # calcularlo (res['not_applied
 | `class_map(region, variable, sensor, ..., landcover, year, breaks, trend)` | Teselas del mapa de las clases de `area_by_class`, con sus colores | `url`, `classes` (la leyenda), `bounds`, `mode`, `scale`, `thumbnail` |
 | `download_image(..., path, vmin, vmax, percentiles)` | Mapa en GeoTIFF | `file`, `grid`, `resolution`, `min`, `max` (sus colores), `stretch`, ... (de una capa categórica, `classes`) |
 | `download_rgb(..., path)` | Color verdadero en GeoTIFF (bandas `red`, `green`, `blue`), en la rejilla de `download_image` | `file`, `grid`, `bands`, `min`, `max`, ... |
-| `trend_table(..., step, alpha, zones)` | Tendencias de la región, o de cada franja o uso del suelo (`zones`) | `rows`, `yearly`, `csv`, `chart`; con `zones`, `zone_differences`, `zones_note`, `differences_csv` |
+| `trend_table(..., step, alpha, zones)` | Tendencias de la región, o de cada franja o uso del suelo (`zones`) | `rows`, `yearly`, `csv`, `chart`; con `zones`, `zone_differences`, `zones_note`, `small_zones`, `differences_csv`; con 2 a 4 regiones, `region_differences`, `regions_note`, `differences_csv` |
 | `trend_map(..., step, part, output, alpha)` | Teselas del mapa de tendencias | como `map_layer` |
 | `download_trend(..., step, part, path)` | Tendencias por píxel en GeoTIFF | `file`, `bands`, ... |
 | `anomalies(region, variable, sensor, start, end, step, reference, threshold, min_years)` | [Anomalías estandarizadas](Conceptos#anomalías-estandarizadas) y sus episodios | `rows`, `episodes`, `summary`, `csv`, `episodes_csv`, `chart` |

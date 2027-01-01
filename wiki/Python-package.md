@@ -1045,7 +1045,7 @@ res = parameters.run(p, csv='ndvi_landsat.csv')   # compute it (res['not_applied
 | `class_map(region, variable, sensor, ..., landcover, year, breaks, trend)` | Map tiles of the classes of `area_by_class`, with its colours | `url`, `classes` (the legend), `bounds`, `mode`, `scale`, `thumbnail` |
 | `download_image(..., path, vmin, vmax, percentiles)` | Map as GeoTIFF | `file`, `grid`, `resolution`, `min`, `max` (its colours), `stretch`, ... (of a categorical layer, `classes`) |
 | `download_rgb(..., path)` | True colour as GeoTIFF (bands `red`, `green`, `blue`), on the grid of `download_image` | `file`, `grid`, `bands`, `min`, `max`, ... |
-| `trend_table(..., step, alpha, zones)` | Trends of the region, or of each band or land cover (`zones`) | `rows`, `yearly`, `csv`, `chart`; with `zones`, `zone_differences`, `zones_note`, `differences_csv` |
+| `trend_table(..., step, alpha, zones)` | Trends of the region, or of each band or land cover (`zones`) | `rows`, `yearly`, `csv`, `chart`; with `zones`, `zone_differences`, `zones_note`, `small_zones`, `differences_csv`; with 2 to 4 regions, `region_differences`, `regions_note`, `differences_csv` |
 | `trend_map(..., step, part, output, alpha)` | Tiles of the trend map | like `map_layer` |
 | `download_trend(..., step, part, path)` | Trends by pixel as GeoTIFF | `file`, `bands`, ... |
 | `anomalies(region, variable, sensor, start, end, step, reference, threshold, min_years)` | [Standardized anomalies](Concepts#standardized-anomalies) and their episodes | `rows`, `episodes`, `summary`, `csv`, `episodes_csv`, `chart` |

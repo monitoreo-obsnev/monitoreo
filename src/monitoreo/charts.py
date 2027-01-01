@@ -203,12 +203,16 @@ def _png(fig, path=None):
 	return png
 
 
+LEGEND_INSIDE = 3  # regions (or zones) named in the legend inside the axes of a chart of trends; with more, it is under them
+
+
 def trends_png(yearly, trends, path=None, title=None, ylabel=None, dpi=120, source=None, season=None):
 	"""PNG (bytes) of the yearly values of each part of the year (YEARLY: [{region, part, year, value}]) with the Sen
 	line of its trend (TRENDS: rows of monitoreo.trends.trend_rows), dashed, and where the trend changes within the period, the
 	line of each part of it, solid (trends.change_lines); a panel per part and a colour per region; hollow,
 	the values of a part of the region (timeseries.hollow, with coverage in YEARLY). With the SEASON of the series,
-	if it crosses the new year, its years are seasons ('2022-23')."""
+	if it crosses the new year, its years are seasons ('2022-23'). The legend is under the axes with more than LEGEND_INSIDE
+	regions."""
 	from matplotlib.figure import Figure
 
 	from .composite import year_name
@@ -255,12 +259,16 @@ def trends_png(yearly, trends, path=None, title=None, ylabel=None, dpi=120, sour
 		ax.grid(alpha=0.3)
 	if len(regions) > 1 or low:
 		handles = fig.axes[0].get_legend_handles_labels()[0] if len(regions) > 1 else []
-		fig.axes[0].legend(handles=handles + _hollow_keys(low), fontsize=7, frameon=False)
+		if len(regions) <= LEGEND_INSIDE:
+			fig.axes[0].legend(handles=handles + _hollow_keys(low), fontsize=7, frameon=False)
 	if title:
 		fig.suptitle(textwrap.fill(title, int(width * 11)), fontsize=10)
 	if ylabel:
 		fig.supylabel(ylabel, fontsize=9)
-	fig.tight_layout(rect=(0, _with_source(fig, source), 1, 1))
+	if len(regions) > LEGEND_INSIDE:  # it covered the points of the last years
+		_legend_below(fig, handles + _hollow_keys(low), source)
+	else:
+		fig.tight_layout(rect=(0, _with_source(fig, source), 1, 1))
 	return _png(fig, path)
 
 
