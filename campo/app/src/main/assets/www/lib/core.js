@@ -1496,6 +1496,19 @@ var MonitorEO = (function () {
 		return entry.index === 'NDWI' && (entry.sensor === 'Sentinel-2' || entry.sensor === 'Landsat');
 	}
 
+	// sensors.of_water: whether the variable of ENTRY is of the water itself, so that the land has no meaning in it
+	function ofWater(entry) {
+		return Boolean(entry) && !entry.custom && measures('water', entry) && (entry.index !== 'NDWI' || darkWater(entry));
+	}
+	// coverage._other_cover: the cover without data of ENTRY that the warnings give as an example
+	function otherCover(entry) { return ofWater(entry) ? 'land' : 'water'; }
+
+	// sensors.OPEN_SEA_KM and open_sea_only: whether the variable of ENTRY is made for the open sea (the Chl-a of MODIS)
+	var OPEN_SEA_KM = 5;
+	function openSeaOnly(entry) {
+		return Boolean(entry) && !entry.custom && entry.index === 'Chl-a' && entry.sensor === 'Modis';
+	}
+
 	// sensors.denominator_mask: the pixels where the denominator of the formula of ENTRY is at least its min_denominator
 	// (the EVI: near 0 or below over snow and clouds that the filters miss; CLre, CLreB7, MSI and NDCI: dark pixels), or null
 	function denominatorMask(entry, data, names) {
@@ -4020,9 +4033,7 @@ var MonitorEO = (function () {
 
 	var MIN_COVERAGE = 0.8;  // coverage.MIN_COVERAGE: of the pixels that the best step of the region sees
 	var PART_NAMED = 6;  // coverage.PART_NAMED
-	// coverage.MOST_LEFT_OUT
-	var MOST_LEFT_OUT = ' That is more than half of the steps with a value: a longer step (e.g. annual, with a season), a ' +
-		'smaller min_coverage (e.g. 0.5) or common_pixels with min_coverage 0 keep more of them.';
+	var LESS_COVERAGE = 0.5, JUMP_STEPS = 3;  // coverage.LESS_COVERAGE, JUMP_STEPS
 
 	// coverage.masks_are_data: whether the pixels without data of the spec S are a result, not a gap
 	function masksAreData(s, metric, stat) {
@@ -4086,9 +4097,9 @@ var MonitorEO = (function () {
 	function whyNoData(s) {
 		var e = entryOf(s), of = e.custom ? {} : filters(e, s.quality);
 		var on = FILTERS.filter(function (f) { return of[f]; });
-		return !on.length ? 'The others have no data in the images (e.g. water, or the edge of the images).' :
+		return !on.length ? 'The others have no data in the images (e.g. ' + otherCover(e) + ', or the edge of the images).' :
 			'The pixel filter' + (on.length > 1 ? 's' : '') + ' (' + on.join(', ') + ') may have removed the others, also under a ' +
-			'clear sky if their quality flag is not good enough, or they have no data in the images (e.g. water, or their edge): ' +
+			'clear sky if their quality flag is not good enough, or they have no data in the images (e.g. ' + otherCover(e) + ', or their edge): ' +
 			'compare with the result without the filters.';
 	}
 	// coverage.FILTER_LOSS, FILTER_OFF, removable, lost_text and _lost_text. The losses of the regions of S (filterLosses) come
@@ -4108,7 +4119,7 @@ var MonitorEO = (function () {
 		var names = on.map(text).join(', ');
 		if (none - now < FILTER_LOSS) {
 			return 'Its pixel filter' + (many ? 's' : '') + ' (' + names + ') ' + (many ? 'do' : 'does') + ' not explain it: without ' +
-				(many ? 'them' : 'it') + ', ' + pct(none) + ' of ' + name + ' has data. The rest has none in the images (e.g. water, or ' +
+				(many ? 'them' : 'it') + ', ' + pct(none) + ' of ' + name + ' has data. The rest has none in the images (e.g. ' + otherCover(entryOf(s)) + ', or ' +
 				'their edge).';
 		}
 		var main = on.reduce(function (a, f) { return of(f) > of(a) ? f : a; });
@@ -4275,8 +4286,8 @@ var MonitorEO = (function () {
 
 	// coverage.seen_in_part: {rows, partial}: the steps of the ROWS of a series of the spec S (with coverage) over STEPS of
 	// STEP whose value is that of a part of their region, without their value (LEFT_OUT: the analyses that compare steps)
-	// or with it and low_coverage (1), and the warning that names them. partial: [{region, step, label, coverage, n_images, left_out}]
-	function seenInPart(s, rows, steps, step, minCoverage, stat, leftOut, today) {
+	// or with it and low_coverage (1), and the warning that names them (COMMON: the rows are of common pixels). partial: [{region, step, label, coverage, n_images, left_out}]
+	function seenInPart(s, rows, steps, step, minCoverage, stat, leftOut, today, common) {
 		var c = checkLeast(minCoverage), least = c[0], byDefault = c[1];
 		function day(r) { return String(r.date).slice(0, 10); }
 		function none(v) { return v === null || v === undefined; }
@@ -4303,7 +4314,7 @@ var MonitorEO = (function () {
 		});
 		var some = found.filter(function (r) { return !none(r.value); });
 		if (some.length) {
-			noteWarning(partText(s, some, covered, bounds, step, least, byDefault, keep, leftOut, name) +
+			noteWarning(partText(s, some, covered, bounds, step, least, byDefault, keep, leftOut, name, stat, common) +
 				lowestText(s, some, bounds, step, name));
 		}
 		var nothing = masksAreData(s, s.metric, stat) ? [] : found.filter(function (r) {
@@ -4363,8 +4374,58 @@ var MonitorEO = (function () {
 			"if the result holds without it: quality {'aerosols': false} (command line: --no-aerosols).");
 	}
 
+	// coverage.jump: [the first day from which the coverage is another, whether it is greater] when that of the regions jumps at
+	// a date, the same in all of those with steps left out (FOUND, of the rows COVERED), with JUMP_STEPS or more on each side; or null
+	function jump(found, covered, name) {
+		var by = {}, dates = {}, names, k;
+		covered.forEach(function (r) {
+			if (r.value === null || r.value === undefined) return;
+			(by[name(r)] = by[name(r)] || []).push([String(r.date).slice(0, 10), found.indexOf(r) >= 0]);
+		});
+		names = Object.keys(by);
+		for (var i = 0; i < names.length; i++) {
+			var steps = by[names[i]].sort(function (a, b) { return a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] - b[1]; });
+			if (!steps.some(function (x) { return x[1]; })) continue;
+			for (k = 0; k < steps.length && steps[k][1] === steps[0][1]; k++);
+			if (k === steps.length) return null;
+			for (var j = k; j < steps.length; j++) if (steps[j][1] === steps[0][1]) return null;
+			if (Math.min(k, steps.length - k) < JUMP_STEPS) return null;
+			dates[steps[k][0] + steps[0][1]] = [steps[k][0], steps[0][1]];
+		}
+		var out = Object.keys(dates);
+		return out.length === 1 ? dates[out[0]] : null;
+	}
+
+	// coverage._most_left_out: how to keep more of the steps FOUND left out: with the common pixels when the coverage jumps at a
+	// date; else, if they are more than half, with what this analysis does not use yet (CANCOMMON, COMMON: whether it could and does
+	// compare common pixels)
+	function mostLeftOut(found, covered, bounds, step, least, byDefault, name, canCommon, common, season) {
+		function days(rows) {
+			var out = {};
+			rows.forEach(function (r) { out[String(r.date).slice(0, 10)] = true; });
+			return Object.keys(out).length;
+		}
+		var valued = covered.filter(function (r) { return r.value !== null && r.value !== undefined; });
+		var most = 2 * days(found) > days(valued), text = most ? ' That is more than half of the steps with a value' : '';
+		var at = common ? null : jump(found, covered, name);
+		if (at) {
+			return text + (text ? '.' : '') + ' From ' + stepLabel(bounds[at[0]][0], bounds[at[0]][1], step, season) + ' on, the steps see ' +
+				(at[1] ? 'more' : 'less') + ' of the region than before, as when the images or their processing change: ' + (canCommon ?
+				'compare the common pixels (common_pixels true, with min_coverage 0) and look whether their values jump on that date too.' : 'compare only the steps of one side of that date.');
+		}
+		if (!most) return '';
+		var ways = step === 'annual' ? [] : ['a longer step (e.g. annual, with a season)'];
+		if ((byDefault || least > LESS_COVERAGE) && valued.filter(function (r) { return r.coverage >= LESS_COVERAGE; }).length >
+			valued.filter(function (r) { return found.indexOf(r) < 0; }).length) {
+			ways.push('a smaller min_coverage (e.g. ' + LESS_COVERAGE + ')');
+		}
+		if (canCommon && !common) ways.push('common_pixels with min_coverage 0');
+		return text + (ways.length ? ': ' + (ways.length > 1 ? ways.slice(0, -1).join(', ') + ' or ' : '') + ways[ways.length - 1] +
+			' would keep more of them' : '') + '.';
+	}
+
 	// coverage._part_text: the text of the warning of the steps FOUND (rows) seen in part (seenInPart)
-	function partText(s, found, covered, bounds, step, least, byDefault, keep, leftOut, name) {
+	function partText(s, found, covered, bounds, step, least, byDefault, keep, leftOut, name, stat, common) {
 		var by = {}, regions = {}, all = {};
 		function day(r) { return String(r.date).slice(0, 10); }
 		found.forEach(function (r) { by[day(r)] = Math.min(by[day(r)] === undefined ? 1 : by[day(r)], r.coverage); });
@@ -4372,6 +4433,7 @@ var MonitorEO = (function () {
 		var days = Object.keys(by), one = days.length === 1;
 		var first = days.sort(function (a, b) { return by[a] - by[b] || (a < b ? -1 : 1); }).slice(0, PART_NAMED).sort();
 		var its = one ? 'Its value is that' : 'Their values are those';
+		var unlike = ofWater(entryOf(s)) ? 'which may not be like the others' : 'which may be the driest or the greenest ones';
 		var text = days.length + ' of the ' + Object.keys(all).length + ' steps of ' + dataName(entryOf(s)) + ' ' +
 			(one ? 'has' : 'have') + ' data on less than ' + pyRound(100 * least, 1) + '% of ' +
 			(Object.keys(regions).length === 1 ? 'the region' : 'some of the regions') +
@@ -4380,11 +4442,10 @@ var MonitorEO = (function () {
 			}).join(', ') + (days.length > PART_NAMED ? ', and ' + (days.length - PART_NAMED) + ' more with a greater coverage' : '') +
 			'. ';
 		if (!keep) {
-			text += its + ' of the pixels seen, which may be the driest or the greenest ones, so ' + (one ? 'it is' : 'they are') +
+			text += its + ' of the pixels seen, ' + unlike + ', so ' + (one ? 'it is' : 'they are') +
 				' left out (min_coverage: another fraction, of all the pixels, or 0 to keep them all).';
-			var valued = {};
-			covered.forEach(function (r) { if (r.value !== null && r.value !== undefined) valued[day(r)] = true; });
-			if (2 * days.length > Object.keys(valued).length) text += MOST_LEFT_OUT;
+			text += mostLeftOut(found, covered, bounds, step, least, byDefault, name,
+				String(stat || 'mean').trim().toLowerCase() === 'mean' && step !== 'daily', common, s.season);
 			if (step === 'monthly') {  // e.g. the winter of a mountain with snow
 				var months = {};
 				covered.forEach(function (r) {
@@ -4399,7 +4460,7 @@ var MonitorEO = (function () {
 			text += (one ? 'It is' : 'They are') + ' not left out, because here a pixel without data may be a result, not a gap: ' +
 				'give min_coverage to leave them out.';
 		} else {
-			text += its + ' of the pixels seen, which may be the driest or the greenest ones: do not compare ' +
+			text += its + ' of the pixels seen, ' + unlike + ': do not compare ' +
 				(one ? 'it' : 'them') + ' with the others.';
 		}
 		return text + fillAdvice(s, days.map(function (d) { return bounds[d]; }));
@@ -5002,11 +5063,18 @@ var MonitorEO = (function () {
 	}
 
 	// services.valid_area_warning: the warning of the variable of the catalog ENTRY when its formula is calibrated only
-	// for some waters (valid_area: the Chl-a of Sentinel-2) and the region is not INSIDE them, or null
+	// for some waters (valid_area: the Chl-a of Sentinel-2; openSeaOnly: that of MODIS) and the region is not INSIDE them, or null
 	function validAreaWarning(entry, inside) {
-		if (inside || !entry || !entry.valid_area) return null;
+		if (inside || !entry) return null;
+		if (openSeaOnly(entry)) {
+			return entry.index + ' of ' + entry.sensor + ' is made for the open sea: in lakes, coastal lagoons and waters within about ' +
+				OPEN_SEA_KM + ' km of the land its values are not reliable (its pixels of 4.6 km mix water and land, and the sediments, the ' +
+				'dissolved organic matter and the bottom can pass for chlorophyll). There, use NDCI (Sentinel-2), an index and not a ' +
+				'concentration.';
+		}
+		if (!entry.valid_area) return null;
 		return entry.index + ' of ' + entry.sensor + ' is calibrated only for the ' + entry.valid_area.name + ': elsewhere its ' +
-			'values are not chlorophyll. At sea, use Chl-a (Modis); in other lakes, reservoirs and lagoons, NDCI (Sentinel-2), ' +
+			'values are not chlorophyll. In the open sea, use Chl-a (Modis); in other lakes, reservoirs and lagoons, NDCI (Sentinel-2), ' +
 			'an index and not a concentration.';
 	}
 
@@ -5018,6 +5086,17 @@ var MonitorEO = (function () {
 			if (e.valid_area) out[String(e.ref)] = ee.Geometry.Polygon([e.valid_area.polygon], null, false).contains(geom, 100);
 		});
 		return out;
+	}
+
+	// services.open_sea: on the server, whether most of the water of the geometry GEOM is sea with nothing else within OPEN_SEA_KM
+	function openSea(geom) {
+		var cover = ee.ImageCollection(OCEAN.image).select(OCEAN.band).mosaic().unmask(OCEAN.value);
+		var sea = cover.neq(OCEAN.value).focalMax(1000 * OPEN_SEA_KM, 'circle', 'meters').not();
+		var found = ee.Image.cat([sea.rename('sea'), cover.neq(0).rename('water')]).reduceRegion({
+			reducer: ee.Reducer.sum(), geometry: geom, scale: geom.area(1000).divide(2e4).sqrt().max(300).min(2000),
+			bestEffort: true, tileScale: 4
+		});
+		return ee.Number(found.get('sea')).multiply(2).gt(ee.Number(found.get('water')));
 	}
 
 	// Whether the point LON, LAT is inside the valid_area of ENTRY (without Earth Engine, for the field app)
@@ -6202,8 +6281,8 @@ var MonitorEO = (function () {
 			pyG(Math.max(scale, native) / 1000, 3) + ' km) in: ' + few.slice(0, FEW_NAMED).map(function (x) {
 				return x[0] + ' (about ' + x[1] + ')';
 			}).join('; ') + (few.length > FEW_NAMED ? '; and ' + (few.length - FEW_NAMED) + ' more' : '') + '. The values ' +
-			'are those of a few big pixels, which smooth the differences within them (e.g. the relief of a mountain ' +
-			'area): compare them with field measurements before using their absolute values';
+			'are those of a few big pixels, which smooth the differences within them (e.g. ' +
+			(ofWater(entry) ? 'between the shore and the open water' : 'the relief of a mountain area') + '): compare them with field measurements before using their absolute values';
 	}
 	// timeseries.LOW_COVERAGE and hollow: whether ROW of a series has its value on less than half of the pixels of its
 	// region, or is of a step that a warning names because it sees less of it than the others (low_coverage: seenInPart),
@@ -10670,7 +10749,7 @@ var MonitorEO = (function () {
 		findMunicipalities: findMunicipalities, municipalityCodes: municipalityCodes,
 		municipalityRegion: municipalityRegion, adminCredits: adminCredits, SEAS: SEAS, SEA_GROUPS: SEA_GROUPS, SEA_GROUP_MAX_ERROR: SEA_GROUP_MAX_ERROR, CITED_REGIONS: CITED_REGIONS,
 		seaPlain: seaPlain, findSeas: findSeas, seaCodes: seaCodes, seaRegion: seaRegion, seaAt: seaAt, isSea: isSea,
-		seaWarning: seaWarning, validAreaWarning: validAreaWarning, openWaterWarning: openWaterWarning, pointInValidArea: pointInValidArea, waterOnlyMask: waterOnlyMask, inValidAreas: inValidAreas, driftWarning: driftWarning, aerosolsWarning: aerosolsWarning, LANDSAT_HOUR: LANDSAT_HOUR, AEROSOLS_LOST: AEROSOLS_LOST, HOUR_LIMITS: [HOUR_OF_PERIODS, HOUR_OF_YEARS], fillable: fillable, LARGE_AREA_KM2: LARGE_AREA_KM2, LARGE_PIXEL: LARGE_PIXEL, isLarge: isLarge,
+		seaWarning: seaWarning, validAreaWarning: validAreaWarning, openSeaOnly: openSeaOnly, openSea: openSea, openWaterWarning: openWaterWarning, pointInValidArea: pointInValidArea, waterOnlyMask: waterOnlyMask, inValidAreas: inValidAreas, driftWarning: driftWarning, aerosolsWarning: aerosolsWarning, LANDSAT_HOUR: LANDSAT_HOUR, AEROSOLS_LOST: AEROSOLS_LOST, HOUR_LIMITS: [HOUR_OF_PERIODS, HOUR_OF_YEARS], fillable: fillable, LARGE_AREA_KM2: LARGE_AREA_KM2, LARGE_PIXEL: LARGE_PIXEL, isLarge: isLarge,
 		defaultScale: defaultScale, TARGET_PIXELS: TARGET_PIXELS,
 		islandAt: islandAt, BIOME_MAX_ERROR: BIOME_MAX_ERROR, WITHIN_MAX_ERROR: WITHIN_MAX_ERROR,
 		GLOBAL_CRS: GLOBAL_CRS, WIDE_DEGREES: WIDE_DEGREES, regionCrs: regionCrs, biomes: biomes, biomeName: biomeName,

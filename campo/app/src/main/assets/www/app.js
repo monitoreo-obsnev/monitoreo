@@ -1220,9 +1220,11 @@
   }
 
   // The warnings of the variable E at the points PTS: a formula calibrated only for some waters (the Chl-a of
-  // Sentinel-2, the lakes of Sierra Nevada), in any other place
+  // Sentinel-2, the lakes of Sierra Nevada), in any other place; and that of MODIS, made for the open sea, always: the app does
+  // not know how far the land is, and its text says where the values are not reliable
   function placeWarnings(e, pts) {
-    var w = e.valid_area && mo.validAreaWarning(e, pts.every(function (p) { return mo.pointInValidArea(e, p.lon, p.lat); }));
+    var w = mo.openSeaOnly(e) ? mo.validAreaWarning(e, false) :
+      e.valid_area && mo.validAreaWarning(e, pts.every(function (p) { return mo.pointInValidArea(e, p.lon, p.lat); }));
     return w ? [w] : [];
   }
 

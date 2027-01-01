@@ -120,8 +120,12 @@ Chl-a, el NDCI y el WAVI; hasta la versión 0.3.170 del paquete estaba activado 
 ([Conceptos](Conceptos#filtros-por-píxel)).
 
 **La Chl-a de Sentinel-2 sale vacía o con un aviso.** Solo tiene datos en el agua, y solo está calibrada para las pequeñas
-lagunas de alta montaña de Sierra Nevada: en otros sitios sus valores no son clorofila. En el mar usa la Chl-a de MODIS; en
+lagunas de alta montaña de Sierra Nevada: en otros sitios sus valores no son clorofila. En mar abierto usa la Chl-a de MODIS; en
 otros lagos, embalses y lagunas, el NDCI ([Conceptos](Conceptos#chl-a-clorofila-a-en-el-agua)).
+
+**"Chl-a of Modis is made for the open sea".** La mayor parte del agua de la región es un lago, una laguna o está a menos de
+5 km de la tierra: ahí sus valores no son fiables. Usa el NDCI de Sentinel-2
+([Conceptos](Conceptos#chl-a-clorofila-a-en-el-agua)).
 
 **"The images of ... start on 2017-03-28: the period asked for ... has no data" (o "... so its first 15 months have no
 data").** El periodo empieza antes de la primera imagen de los datos (o termina después de la última de datos que

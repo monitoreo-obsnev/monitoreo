@@ -118,8 +118,12 @@ by default with the NDWI, Chl-a, NDCI and WAVI; up to version 0.3.170 of the pac
 `{'water': False}` ([Concepts](Concepts#per-pixel-filters)).
 
 **The Chl-a of Sentinel-2 comes out empty, or with a warning.** It has data only on water, and it is calibrated only for the
-small high-mountain lakes of Sierra Nevada: elsewhere its values are not chlorophyll. At sea use the Chl-a of MODIS; in
+small high-mountain lakes of Sierra Nevada: elsewhere its values are not chlorophyll. In the open sea use the Chl-a of MODIS; in
 other lakes, reservoirs and lagoons, the NDCI ([Concepts](Concepts#chl-a-chlorophyll-a-in-water)).
+
+**"Chl-a of Modis is made for the open sea".** Most of the water of the region is a lake, a lagoon or less than 5 km from the
+land: there its values are not reliable. Use the NDCI of Sentinel-2
+([Concepts](Concepts#chl-a-chlorophyll-a-in-water)).
 
 **"The images of ... start on 2017-03-28: the period asked for ... has no data" (or "... so its first 15 months have no
 data").** The period begins before the first image of the data (or ends after the last one of data that ended): if it

@@ -57,9 +57,10 @@ IRREGULAR = ('Landsat', 'Sentinel-2', 'ECOSTRESS', 'MODIS/061/MCD19A2_GRANULES')
 # wettest part: a dry year (z = -1.3 with all of it) came out as a wet one (+0.7). A convention, not a test
 MIN_COVERAGE = 0.8
 PART_NAMED = 6  # the steps that its warning names, those of the smallest coverage; the others are in partial_steps
-# what the warning adds when the analysis loses more than half of its steps (the months of Landsat in mountains with snow)
-MOST_LEFT_OUT = (' That is more than half of the steps with a value: a longer step (e.g. annual, with a season), a smaller '
-                 'min_coverage (e.g. 0.5) or common_pixels with min_coverage 0 keep more of them.')
+LESS_COVERAGE = 0.5  # the min_coverage that the warning suggests when the analysis loses more than half of its steps (most_left_out)
+# the coverage jumps at a date (jump) when all the steps left out are before it and the others after it, or the other way round, with
+# at least these on each side: by chance, one time in 10 with 3 and 3 steps, and fewer with more. A convention, not a test
+JUMP_STEPS = 3
 SATELLITES_OF = 200  # the steps in part, at most, whose images and satellites are asked to Earth Engine
 LATE = 180  # days: the images of a step that ended before are not expected any more (ERA5-Land comes months later)
 ASSET_STEP = 31  # days: the images of the data given by their ID may each cover up to a month (their step is unknown)
@@ -1206,7 +1207,8 @@ def step_label(a, b, step=None, season=None):
 	return composite.step_name(a, step, season)
 
 
-def seen_in_part(spec, rows, steps, step, min_coverage=None, stat=None, left_out=True, region=None, today=None, scale=None):
+def seen_in_part(spec, rows, steps, step, min_coverage=None, stat=None, left_out=True, region=None, today=None, scale=None,
+                 common=False):
 	"""(ROWS, partial_steps): the steps of the ROWS of a series of SPEC ([{region, date, value, coverage, n_images}], over STEPS
 	[(first day, day after the last)] of STEP) whose value is that of a part of their region, without their value (LEFT_OUT: the
 	analyses that compare steps) or with it (the time series), and a PartialCoverageWarning that names them. MIN_COVERAGE
@@ -1218,7 +1220,8 @@ def seen_in_part(spec, rows, steps, step, min_coverage=None, stat=None, left_out
 	satellites of the images over each region, with REGION (the ee.FeatureCollection), which also lets the warnings of the lowest
 	step seen in part and of a region that no step sees whole name the pixel filter that removes most of it (in Earth Engine, on
 	pixels of SCALE metres: timeseries.filter_losses). The rows named that keep their value have low_coverage (1): the charts draw
-	their points hollow (timeseries.hollow)."""
+	their points hollow (timeseries.hollow). COMMON: whether the rows are those of common_pixels, which the warning then does not
+	suggest."""
 	from . import variable
 	least, default = check_least(min_coverage)
 	covered = [r for r in rows if r.get('coverage') is not None]
@@ -1258,7 +1261,7 @@ def seen_in_part(spec, rows, steps, step, min_coverage=None, stat=None, left_out
 	nothing = [] if masks_are_data(spec, metric, stat) else [r for r in found if not r['coverage'] and r.get('value') is None
 	                                                         and str(r['date'])[:10] not in empty]
 	if some:
-		_warn(_part_text(spec, some, covered, bounds, step, least, default, keep, left_out, name)
+		_warn(_part_text(spec, some, covered, bounds, step, least, default, keep, left_out, name, stat, common)
 		      + _lowest_text(spec, some, bounds, step, name, region, scale), PartialCoverageWarning)
 	if nothing:
 		_warn(_no_data_text(spec, nothing, bounds, step, name), PartialCoverageWarning)
@@ -1323,6 +1326,17 @@ def aerosols_warning(spec, rows, steps):
 	             '--no-aerosols).', AerosolsFilterWarning)
 
 
+def _of_water(spec):
+	"""Whether the variable of SPEC is of the water itself (sensors.of_water): what the warnings say of its pixels."""
+	from . import sensors, variable
+	return variable.kind(spec) == 'catalog' and sensors.of_water(variable.entry_of(spec))
+
+
+def _other_cover(spec):
+	"""The cover without data of SPEC that the warnings give as an example: the land in a variable of the water."""
+	return 'land' if _of_water(spec) else 'water'
+
+
 def _why_no_data(spec):
 	"""Why the other pixels of a region may have no data, for the warnings of a small coverage: the pixel filters of SPEC that are
 	on, which also remove pixels under a clear sky (the quality flag of the LST of MODIS), and the water or the edge of the
@@ -1331,9 +1345,9 @@ def _why_no_data(spec):
 	entry = variable.entry_of(spec) if variable.kind(spec) == 'catalog' else None
 	on = [f for f, yes in sensors.filters(entry, spec.get('quality')).items() if yes] if entry else []
 	if not on:
-		return 'The others have no data in the images (e.g. water, or the edge of the images).'
+		return f'The others have no data in the images (e.g. {_other_cover(spec)}, or the edge of the images).'
 	return (f"The pixel filter{'s' if len(on) > 1 else ''} ({', '.join(on)}) may have removed the others, also under a clear sky if "
-	        'their quality flag is not good enough, or they have no data in the images (e.g. water, or their edge): compare with '
+	        f'their quality flag is not good enough, or they have no data in the images (e.g. {_other_cover(spec)}, or their edge): compare with '
 	        'the result without the filters.')
 
 
@@ -1368,7 +1382,7 @@ def lost_text(spec, name, lost):
 	now, none = lost['now'], lost['none']
 	if none - now < FILTER_LOSS:
 		return (f'Its pixel filter{many} ({names}) {"do" if many else "does"} not explain it: without {"them" if many else "it"}, '
-		        f'{none:.0%} of {name} has data. The rest has none in the images (e.g. water, or their edge).')
+		        f'{none:.0%} of {name} has data. The rest has none in the images (e.g. {_other_cover(spec)}, or their edge).')
 	main = max(on, key=lambda f: lost.get(f, now))  # the first one, if two are equal
 	gain = lost.get(main, now) - now
 	if gain < FILTER_LOSS:
@@ -1507,7 +1521,56 @@ def _no_data_text(spec, found, bounds, step, name):
 	        + _fill_advice(spec, [bounds[d] for d in days]))
 
 
-def _part_text(spec, found, covered, bounds, step, least, default, keep, left_out, name):
+def jump(found, covered, name):
+	"""(The first day from which the coverage is another, whether it is greater) when the coverage of the regions jumps at a date: in
+	each region with steps left out (FOUND, of the rows COVERED; NAME: {id of a row: its region}) they are all its steps with a value
+	before that date, or all those from it, with JUMP_STEPS or more on each side, and it is the same date in all of them. Else None.
+	It is what a change of the images or of their processing does (the Chl-a of MODIS in the Mar Menor: 3 pixels until 2021, 8 from
+	2022), and not the clouds or the snow, which come and go."""
+	left, by = {id(r) for r in found}, {}
+	for r in covered:
+		if r.get('value') is not None:
+			by.setdefault(name[id(r)], []).append((str(r['date'])[:10], id(r) in left))
+	dates = set()
+	for steps in by.values():
+		steps.sort()
+		low = [x for _, x in steps]
+		if not any(low):
+			continue
+		k = next((i for i, x in enumerate(low) if x != low[0]), 0)
+		if min(k, len(low) - k) < JUMP_STEPS or len(set(low[k:])) > 1:
+			return None
+		dates.add((steps[k][0], low[0]))
+	return dates.pop() if len(dates) == 1 else None
+
+
+def _most_left_out(found, covered, bounds, step, least, default, name, can_common, common, season=None):
+	"""What the warning of the steps FOUND (rows) left out adds on how to keep more of them: when the coverage jumps at a date (jump),
+	the common pixels, or only one side of it if the analysis cannot compare them (CAN_COMMON); else, when they are more than half of
+	the steps with a value, what this analysis does not use yet: a longer STEP than the annual one does not exist, a smaller
+	min_coverage only if it keeps more, and the common pixels if they are not on (COMMON)."""
+	valued = [r for r in covered if r.get('value') is not None]
+	most = 2 * len({str(r['date'])[:10] for r in found}) > len({str(r['date'])[:10] for r in valued})
+	text = ' That is more than half of the steps with a value' if most else ''
+	at = None if common else jump(found, covered, name)
+	if at:
+		label = step_label(*bounds[at[0]], step, season)
+		return (f"{text}{'.' if text else ''} From {label} on, the steps see {'more' if at[1] else 'less'} of the region than before, as when "
+		        'the images or their processing change: '
+		        + ('compare the common pixels (common_pixels true, with min_coverage 0) and look whether their values jump on that date too.' if can_common else
+		           'compare only the steps of one side of that date.'))
+	if not most:
+		return ''
+	left = {id(r) for r in found}
+	ways = [] if step == 'annual' else ['a longer step (e.g. annual, with a season)']
+	if (default or least > LESS_COVERAGE) and sum(r['coverage'] >= LESS_COVERAGE for r in valued) > sum(id(r) not in left for r in valued):
+		ways.append(f'a smaller min_coverage (e.g. {LESS_COVERAGE})')
+	if can_common and not common:
+		ways.append('common_pixels with min_coverage 0')
+	return text + (f": {' or '.join([', '.join(ways[:-1]), ways[-1]] if len(ways) > 1 else ways)} would keep more of them" if ways else '') + '.'
+
+
+def _part_text(spec, found, covered, bounds, step, least, default, keep, left_out, name, stat=None, common=False):
 	"""The text of the warning of the steps FOUND (rows) seen in part (seen_in_part)."""
 	by = {}
 	for r in found:
@@ -1523,11 +1586,12 @@ def _part_text(spec, found, covered, bounds, step, least, default, keep, left_ou
 	text = (f'{len(by)} of the {total} steps of {_name_of(spec)} {"has" if one else "have"} data on less than {round(100 * least, 1):g}% of '
 	        f'{where}{" (of what its best step sees)" if default else ""}: {named}{more}. ')
 	its = 'Its value is that' if one else 'Their values are those'
+	unlike = 'which may not be like the others' if _of_water(spec) else 'which may be the driest or the greenest ones'
 	if not keep:
-		text += (f'{its} of the pixels seen, which may be the driest or the greenest ones, so {"it is" if one else "they are"} left '
+		text += (f'{its} of the pixels seen, {unlike}, so {"it is" if one else "they are"} left '
 		         'out (min_coverage: another fraction, of all the pixels, or 0 to keep them all).')
-		if 2 * len(by) > len({str(r['date'])[:10] for r in covered if r.get('value') is not None}):
-			text += MOST_LEFT_OUT
+		text += _most_left_out(found, covered, bounds, step, least, default, name,
+		                       str(stat or 'mean').strip().lower() == 'mean' and step != 'daily', common, spec.get('season'))
 		if step == 'monthly':  # e.g. the winter of a mountain with snow
 			left = {id(r) for r in found}
 			valued = [r for r in covered if r.get('value') is not None]
@@ -1538,7 +1602,7 @@ def _part_text(spec, found, covered, bounds, step, least, default, keep, left_ou
 		text += (f'{"It is" if one else "They are"} not left out, because here a pixel without data may be a result, not a gap: '
 		         'give min_coverage to leave them out.')
 	else:
-		text += f'{its} of the pixels seen, which may be the driest or the greenest ones: do not compare {"it" if one else "them"} with the others.'
+		text += f'{its} of the pixels seen, {unlike}: do not compare {"it" if one else "them"} with the others.'
 	return text + _fill_advice(spec, [bounds[d] for d in by])
 
 

@@ -1634,10 +1634,13 @@
 			render();
 		});
 		// apart from the others: if it fails (a region with a very complex outline), only its warning is given
-		state.validAreas = null;
+		var valid = {}, spec = state.regionSpec || {};
+		state.validAreas = valid;
 		ee.Dictionary(mo.inValidAreas(fc.geometry(100))).evaluate(function (v) {
-			if (v && state.region === fc) state.validAreas = v;
+			for (var ref in v || {}) valid[ref] = v[ref];
 		});
+		if (spec.sea || spec.sea_at) valid.open_sea = true;  // as services.open_sea, without asking
+		else mo.openSea(fc.geometry(100)).evaluate(function (v) { valid.open_sea = Boolean(v); });
 		fc.geometry().bounds(1000).evaluate(function (b) {
 			if (!b || state.region !== fc) return;
 			frame.bounds = b;
@@ -2828,11 +2831,12 @@
 	}
 
 	// The warnings of the entry E and of the variable of where when their formula is calibrated only for some waters (the
-	// Chl-a of Sentinel-2) and the place is not inside them: INSIDE, from mo.inValidAreas (none: not known, warned)
+	// Chl-a of Sentinel-2, and that of MODIS) and the place is not inside them: INSIDE, from mo.inValidAreas, with the
+	// open_sea of mo.openSea (none: not known, warned)
 	function noteValidAreas(e, inside) {
 		var where = state.whereOn ? mo.byRef(whereRef()) : null;
 		[[e, ''], [where, 'where, the condition on ']].forEach(function (x) {
-			var text = mo.validAreaWarning(x[0] && !x[0].custom ? x[0] : null, x[0] && (inside || {})[String(x[0].ref)]);
+			var text = mo.validAreaWarning(x[0] && !x[0].custom ? x[0] : null, x[0] && (inside || {})[mo.openSeaOnly(x[0]) ? 'open_sea' : String(x[0].ref)]);
 			if (text) mo.noteWarning((x[1] ? x[1] + x[0].index + ' (' + x[0].sensor + '): ' : '') + text);
 		});
 	}
@@ -3883,7 +3887,7 @@
 		var dem = mo.image(demSpec, line.buffer(1000), 30);
 		var id = start();
 		ee.Dictionary({length: line.length(1), centroid: line.centroid(1).coordinates(),
-			valid: mo.inValidAreas(line)}).evaluate(guardedAsync(id, function (d) {
+			valid: ee.Dictionary(mo.inValidAreas(line)).combine(mo.openSeaOnly(e) ? {open_sea: mo.openSea(line)} : {})}).evaluate(guardedAsync(id, function (d) {
 			mo.withNotes(runNotes, function () { noteValidAreas(e, d.valid); });
 			var step = Math.max(native, d.length / 100);
 			var cuts = mo.transectCuts(d.length, step);
@@ -4462,7 +4466,8 @@
 	// it, and their warning (mo.seenInPart with the notes of the computation that is running)
 	function seenRows(s, rows, steps, step, leftOut) {
 		var out, least = leastOf(leftOut);
-		mo.withNotes(runNotes, function () { out = mo.seenInPart(s, rows, steps, step, least, state.stat, leftOut); });
+		mo.withNotes(runNotes, function () { out = mo.seenInPart(s, rows, steps, step, least, state.stat, leftOut,
+			null, leftOut && state.commonPixels); });
 		return out.rows;
 	}
 
