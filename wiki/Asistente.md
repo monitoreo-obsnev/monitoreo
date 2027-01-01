@@ -404,6 +404,9 @@ dentro del periodo: subió hasta alrededor de 2000 (+0,0066 por año) y no tiene
 [Conceptos](Conceptos#cambia-la-tendencia-dentro-del-periodo)). Si preguntas *«¿ha seguido subiendo?»*, el asistente calcula también la tendencia de la segunda mitad del periodo, y con
 ella responde sobre lo que pasa ahora.
 
+**¿Y con la mediana?** La tendencia anual se calcula con la media de las imágenes de cada año y también con la mediana. Si el resultado cambia, la línea
+clave lo dice: *«... y cambia de signo con la mediana de cada año (-0,000542 por año, p = 0,86)»*, y el asistente recibe el aviso (ver [Conceptos](Conceptos#depende-la-tendencia-de-la-métrica-de-cada-año)).
+
 **¿Depende la tendencia de la altitud, o del uso del suelo?** Pregúntalo con esas palabras: el asistente calcula la tendencia de
 cada franja y la de la diferencia de cada año entre ellas, y la página escribe debajo de la respuesta si son distintas. Que
 una franja sea significativa y otra no, no lo demuestra, y la página lo dice también bajo las tendencias de varias áreas (ver

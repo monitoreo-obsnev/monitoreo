@@ -237,7 +237,7 @@ def test_the_service(faked, tmp_path):
 def test_without_zones_nothing_changes(faked):
 	res = services.trend_table(REGION, **SCD)
 	assert not {'zone_differences', 'zones_note', 'differences_csv'} & set(res)
-	assert set(res['rows'][0]) == set(services.TREND_COLUMNS)
+	assert set(res['rows'][0]) == set(services.TREND_COLUMNS) - set(trends.METRIC_COLUMNS)  # SCD has one metric
 	assert not {'gelman2006', 'holm1979'} & {r['id'] for r in res['references']}
 
 

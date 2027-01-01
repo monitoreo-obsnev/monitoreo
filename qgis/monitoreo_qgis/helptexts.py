@@ -574,7 +574,10 @@ HELP = {
 		'<p>How the images of each part of the year are summarized in each year: with <b>Months</b> and <b>Mean</b>, '
 		'the mean of the images of each July. In the table, that value is computed for the region with the '
 		'<b>Statistic of the region</b> of the group Time series; in the map, on each pixel.</p>'
-		+ manual('Concepts#seasonal-trends-mann-kendall-and-sen'),
+		'<p>With <b>Year</b> and the mean or the median of a satellite variable, the table also computes the trend with the other of '
+		'the two (<b>Other metric</b>), and a warning says if its sign or its significance changes. Do not choose the metric by its '
+		'p-value: decide it before, and give the other one as a check.</p>'
+		+ manual('Concepts#does-the-trend-depend-on-the-metric-of-each-year'),
 	'trend_test':
 		'<p>The test of the trend of each part of the year: <b>Mann-Kendall</b>, or a version of it corrected for '
 		'the autocorrelation of the yearly values. Values that depend on those of the years before (a slow recovery '

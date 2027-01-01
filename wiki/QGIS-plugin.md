@@ -401,6 +401,9 @@ In the example, the EVI rises in almost every month, but only significantly in A
 The table also gives **p (MK-AR1)**, the p-value corrected if each year depends on the one before, and **φ (MK-AR1)**, how much it
 does (from 0 to 0.99); a warning says which trends stop being significant.
 
+With **Year** in **Parts of the year** and the mean or the median in **Metric of each year**, the table also has the trend with the other one
+(**Other metric**, its slope and its p), and a warning if the sign or the significance changes. See [Concepts](Concepts#does-the-trend-depend-on-the-metric-of-each-year).
+
 With 20 years with data or more, the table also says whether the slope changes within the period, e.g. a rise that stopped years ago:
 **Changes about** (the year, approximate) and Sen's slope and its p **until then** and **since then**, which is what happens now. A warning says
 it in words and the chart draws both lines. See [Concepts](Concepts#does-the-trend-change-within-the-period).

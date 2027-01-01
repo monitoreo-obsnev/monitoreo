@@ -51,7 +51,8 @@
                                                      variation, %) and percentiles; also the fixed layers; of a
                                                      categorical layer (ECOREGION, BIOME), the majority class (mode)
     monitoreo trend VARIABLE --sensor S --region JSON --start D --end D [--step annual|monthly|16-day]
-                    [--test mk|mk-ar1|hamed-rao|tfpw] [--deseasonalize] [--zones JSON] [--csv F]
+                    [--test mk|mk-ar1|hamed-rao|tfpw] [--deseasonalize] [--no-check-metric]
+                    [--zones JSON] [--csv F]
                                                      seasonal trends (Mann-Kendall and Sen) of each part of the year;
                                                      with --zones (as stats), of each elevation band or land cover, and
                                                      whether they differ (the trend of their yearly difference)
@@ -1348,6 +1349,9 @@ def _main(argv):
 		if name == 'trend':
 			p.add_argument('--test', default='mk', choices=TREND_TESTS, help=TEST_HELP)
 			p.add_argument('--deseasonalize', action='store_true', help=DESEASONALIZE_HELP)
+			p.add_argument('--check-metric', action=argparse.BooleanOptionalAction, default=None,
+			               help='with the step annual and the metric mean or median, compute the trend with the other of the two too, and '
+			                    'warn if its sign or its significance changes (default: for the satellite variables of the catalog)')
 			p.add_argument('--zones', help='the trend of each zone instead, a JSON dictionary as that of monitoreo stats '
 			                               '(the bands of a variable, the classes of a categorical layer or the land '
 			                               'covers of a map), e.g. \'{"variable": "ELEVATION", "sensor": "Copernicus", '
@@ -2695,7 +2699,7 @@ def _trend_or_compare(args, services):
 		            min_coverage=args.min_coverage, common_pixels=args.common_pixels)
 		if args.cmd == 'trend':
 			res = services.trend_table(region, test=args.test, deseasonalize=args.deseasonalize,
-			                           zones=json.loads(args.zones) if args.zones else None, **same)
+			                           zones=json.loads(args.zones) if args.zones else None, check_metric=args.check_metric, **same)
 		else:
 			res = services.compare_series(region, other_start=args.other_start, other_end=args.other_end, **same)
 	except ValueError as e:  # e.g. an image given as a collection, a unit that is not UDUNITS
@@ -2706,6 +2710,7 @@ def _trend_or_compare(args, services):
 		         ['zone_ha', 'zone_percent']) if args.zones else []
 		_table(_fmt(res['rows']), ['region'] + zoned + ['key', 'label', 'n', 'tau', 'z', 'p_value', 'significant',
 		                                                'p_ar1', 'phi', 'slope', 'intercept']
+		       + (list(trends.METRIC_COLUMNS) if JSON_TABLES is not None or any(r.get('p_other') is not None for r in res['rows']) else [])
 		       + (list(trends.CHANGE_COLUMNS) if JSON_TABLES is not None else
 		          [c for c in trends.CHANGE_COLUMNS if not c.startswith('value')] if any(r['change_year'] is not None for r in res['rows'])
 		          else []))
@@ -2739,6 +2744,8 @@ def _trend_or_compare(args, services):
 			print('\nhomogeneous: whether the series combined share the trend (homogeneity test of van Belle & Hughes 1984; '
 			      'corrected: with their covariance); False: read the trend of each one, not the common one')
 		print('\np_ar1: the p-value if each year depends on the one before (test mk-ar1), phi: how much (0 to 1)')
+		if any(r.get('p_other') is not None for r in res['rows']):
+			print('slope_other, p_other: the trend with the other usual metric of each year, other_metric')
 		if any(r['change_year'] is not None for r in res['rows']):
 			print('p_change: whether the slope changes within the period; change_year: about when; slope_until, slope_since: the trend '
 			      'up to that year and after it')

@@ -242,6 +242,10 @@
       Object.assign(o, {test: p(r.params.test), anos: r.years.map(function (x) { return [x.year, round(x.value)]; }),
         n: t.n, pendiente_sen_por_ano: round(t.slope), tau_kendall: round(t.tau), p: round(t.p_value),
         significativa_p_005: Boolean(t.significant), p_mk_ar1: round(t.p_ar1), phi: round(t.phi)});
+      if (typeof t.p_other === 'number') {
+        o.con_la_otra_metrica = {metrica: t.other_metric, pendiente_sen_por_ano: round(t.slope_other), p: round(t.p_other),
+          depende_de_la_metrica: {sign: 'cambia de signo', significance: 'solo es significativa con una de las dos'}[mo.metricDiffers(t)] || 'no'};
+      }
       if (mo.changeLine(t, t.change_year) !== null) {
         o.cambia_dentro_del_periodo = {ano_aproximado: t.change_year, p_del_cambio: round(t.p_change), pendiente_hasta_entonces: round(t.slope_until),
           p_hasta_entonces: round(t.p_until), pendiente_desde_entonces: round(t.slope_since), p_desde_entonces: round(t.p_since),

@@ -480,7 +480,8 @@ attr(tr, "small_zones")       # las zonas demasiado pequeñas para compararlas (
 ```
 
 Las columnas `p_ar1` y `phi` dan el valor p corregido si cada año depende del anterior (MK-AR1) y cuánto depende, con un aviso
-si una tendencia deja de ser significativa. Con 20 años con datos o más, `change_year`, `slope_since` y `p_since` dicen si la tendencia cambia dentro
+si una tendencia deja de ser significativa. Con el paso anual, `slope_other` y `p_other` dan la tendencia con la otra métrica de cada año (la mediana si pediste la media), con un
+aviso si cambia el resultado; `check_metric = FALSE` no la calcula (ver [Conceptos](Conceptos#depende-la-tendencia-de-la-métrica-de-cada-año)). Con 20 años con datos o más, `change_year`, `slope_since` y `p_since` dicen si la tendencia cambia dentro
 del periodo y qué pasa desde entonces (ver [Conceptos](Conceptos#cambia-la-tendencia-dentro-del-periodo)). Con `test = "mk-ar1"` esa corrección es el test; `"hamed-rao"` y `"tfpw"` (columnas
 `n_ratio` o `r1`) dan más tendencias falsas con pocos años (ver [Conceptos](Conceptos#valores-anuales-autocorrelacionados-mk-ar1-hamed-rao-y-tfpw)); también
 en `mo_trend_map()`, `mo_download_trend()` y `mo_area_by_class(trend = TRUE)`. En `mo_trend_map()` y
