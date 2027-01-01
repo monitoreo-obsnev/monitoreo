@@ -245,6 +245,7 @@
       if (mo.changeLine(t, t.change_year) !== null) {
         o.cambia_dentro_del_periodo = {ano_aproximado: t.change_year, p_del_cambio: round(t.p_change), pendiente_hasta_entonces: round(t.slope_until),
           p_hasta_entonces: round(t.p_until), pendiente_desde_entonces: round(t.slope_since), p_desde_entonces: round(t.p_since),
+          o_un_escalon_brusco_en: t.step_year || undefined,
           nota: 'para decir qué pasa ahora usa la pendiente desde entonces, no la de todo el periodo'};
       }
     } else if (r.kind === 'ficha') {

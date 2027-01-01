@@ -3344,18 +3344,20 @@ quieta tiene una tendencia significativa, y sería un error decir que sigue subi
 tendencias prueba además si cambia la pendiente, y un **aviso** lo dice con palabras:
 
 > la tendencia cambia dentro del periodo (p_change < 0,05): subió hasta alrededor de 2000 (+0,0066 por año) y no tiene tendencia
-> significativa desde entonces (+0,000032 por año).
+> significativa desde entonces (+0,000032 por año), pero un escalón brusco en 1999 encaja al menos igual de bien.
 
-(Es el albedo de verano de Landsat en El Ejido, de 1985 a 2026; la pendiente de todo el periodo, +0,0026 por año, no describe
-ninguna de las dos partes.)
+(Es el albedo de verano de Landsat en El Ejido, de 1985 a 2026. La pendiente de todo el periodo, +0,0026 por año, no describe ninguna de las
+dos partes. El albedo pasó de 0,31 en 1998 a 0,37 en 1999, el primer verano de Landsat 7: solo con estos datos no se puede distinguir una
+subida que se paró de un salto. Las dos lecturas dicen lo mismo de hoy: no sube desde alrededor de 2000.)
 
 | Columna | Qué es |
 |---|---|
-| `p_change` | el valor p del cambio de pendiente (nunca se da por debajo de 0,001). Vacía con menos de 20 años |
+| `p_change` | el valor p del cambio de pendiente (nunca se da por debajo de 0,001, así que con un `alpha` de 0,001 o menos no se da ningún cambio). Vacía con menos de 20 años |
 | `change_year` | el último año antes del cambio, **aproximado**. Esta columna y las siguientes están vacías si `p_change` no es menor que `alpha` |
 | `slope_until`, `p_until` | la pendiente de Sen hasta ese año y su valor p |
 | `slope_since`, `p_since` | la pendiente de Sen después y su valor p: **lo que pasa ahora** |
 | `value_until`, `value_since` | el valor de cada una de esas dos rectas en `change_year`, para dibujarlas |
+| `step_year` | el primer año después de un **escalón brusco** (un salto de un año al siguiente) que encaja al menos igual de bien que el cambio de pendiente: puede que fuera eso |
 
 La gráfica dibuja la recta de todo el periodo a trazos y las de las dos partes continuas.
 
@@ -3374,6 +3376,9 @@ bajo ([Davies, 1987](https://doi.org/10.1093/biomet/74.1.33)): `p_change` compar
 100 000 series simuladas sin cambio. `p_until` y `p_since` son los de Mann-Kendall corregidos como MK-AR1 con el φ de toda la serie,
 porque cada parte tiene muy pocos años para estimar el suyo.
 
+También se ajusta una recta con una sola pendiente y un salto, que tiene los mismos parámetros (3 años con datos o más a cada lado, el mismo φ).
+Si su suma de cuadrados no es mayor que la del cambio de pendiente, `step_year` tiene su año y el aviso lo dice.
+
 **Por qué no el test de Pettitt**, el habitual para un punto de cambio: pregunta si cambia *algo*, no si cambia la *tendencia*. En
 simulaciones encuentra un «cambio» en medio del 98 al 100 % de las tendencias rectas (4 desviaciones típicas en total), y en el 11 al
 42 % de las series sin ningún cambio cuyos años dependen entre sí (φ de 0,3 a 0,6; ver también
@@ -3384,15 +3389,18 @@ simulaciones encuentra un «cambio» en medio del 98 al 100 % de las tendencias 
 - **Encuentra cambios fuertes y antiguos, no los recientes.** Una subida de 5 desviaciones típicas que se para tras el 40 % de 42 años se
   encuentra en el 86 % de las series con φ 0,3, pero en el 26 % si se para tras el 70 %; con 26 años, el 65 % y el 13 %. Aunque no
   haya aviso, la tendencia puede haberse parado en los últimos años.
-- **Cambios falsos**: del 1 al 5 % con φ de hasta 0,45, del 6 al 7 % con 0,6 y del 8 al 10 % con 0,75; un 13 % si cada año depende también
-  del de dos años antes. En una tabla con muchas tendencias (12 meses, varias regiones) alguna cambia por azar: el aviso dice unas cuántas.
-- **El año es aproximado**: el 80 % de las veces, a 4 a 6 años como mucho del verdadero. No lo atribuyas a un suceso de ese mismo año sin
+- **Cambios falsos**: del 1 al 5 % con φ de hasta 0,45, del 6 al 7 % con 0,6 y del 8 al 10 % con 0,75 y un 17 % con 0,9; del 6 al 21 % si cada año depende también
+  del de dos años antes (coeficientes de 0,2 y 0,2 a 0,4 y 0,3). En una tabla con muchas tendencias (12 meses, varias regiones) alguna cambia por azar: el aviso dice unas cuántas.
+- **El año es aproximado**: el 80 % de las veces, a 3 a 7 años como mucho del verdadero, y a 11 en el peor caso probado (φ 0,6 y una parada reciente). No lo atribuyas a un suceso de ese mismo año sin
   otras pruebas.
 - **`p_since` es algo optimista**, porque el año se eligió con los mismos datos: cuando nada cambia desde entonces, es menor que 0,05 en el
-  4 al 12 % de las series. Para responder «¿sigue subiendo?» con un valor p que no dependa de esa elección, calcula la tendencia de un
+  4 al 13 % de las series con φ de hasta 0,3, y hasta en el 19 % con 0,6. Para responder «¿sigue subiendo?» con un valor p que no dependa de esa elección, calcula la tendencia de un
   periodo reciente fijado de antemano.
-- **Un escalón brusco no es un cambio de pendiente** (un incendio, una tala, un invernadero nuevo) y casi nunca se encuentra: mira los
-  valores anuales y usa [el mayor cambio de cada píxel](#el-mayor-cambio-de-cada-píxel-landtrendr).
+- **Un escalón brusco puede pasar por un cambio de pendiente** (un incendio, una tala, un invernadero nuevo, otro sensor). Con un escalón de 3
+  desviaciones típicas al 20 o al 80 % de 42 años, `p_change` es menor que 0,05 en el 75 al 80 % de las series con φ 0 y en alrededor del 50 % con 0,3; en
+  medio de la serie, en el 1 %. `step_year` nombra del 65 al 95 % de esos escalones, pero también sale en el 12 al 25 % de las subidas reales que se paran al
+  40 % del periodo, y en el 30 al 50 % de las que se paran al 70 %: quiere decir que estos datos no distinguen una cosa de otra, no que fuera un
+  escalón. Mira los valores anuales y usa [el mayor cambio de cada píxel](#el-mayor-cambio-de-cada-píxel-landtrendr).
 - **Supone un cambio como mucho**, y no sabe su causa: un cambio de satélite o del número de imágenes puede imitarlo.
 - No se calcula en cada píxel de los mapas de tendencia ni en las [diferencias entre zonas](#tendencias-por-zonas-depende-la-tendencia-de-la-altitud).
 

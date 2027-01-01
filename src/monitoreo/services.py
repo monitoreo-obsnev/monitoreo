@@ -4613,7 +4613,7 @@ def trend_table(region, variable=None, sensor=None, start=None, end=None, step='
 	trend. Writes the trends to CSV and the chart of the yearly values with their Sen lines to CHART if given.
 	Returns {'rows': [{region, part, key, label, n, tau, z, p_value, significant (p < ALPHA), slope, intercept,
 	first_year, last_year, n_ratio (hamed-rao, mk-ar1), r1 (tfpw), p_ar1, phi, p_change, change_year, slope_until, p_until,
-	value_until, slope_since, p_since, value_since}], 'yearly': [{region, part, year, value, n_pixels, n_images,
+	value_until, slope_since, p_since, value_since, step_year}], 'yearly': [{region, part, year, value, n_pixels, n_images,
 	coverage}],
 	'seasonal': the seasonal Kendall test of each region over the parts of a monthly or 16-day STEP (Hirsch et al. 1982,
 	with the covariance of the parts of Hirsch & Slack 1984), 'regional': the regional Kendall test of each part over

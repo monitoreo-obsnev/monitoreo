@@ -43,6 +43,7 @@ def test_the_albedo_of_el_ejido_stopped_rising_about_2000():
 	assert row['p_change'] < 0.01 and row['change_year'] == 2000
 	assert row['slope_until'] == pytest.approx(0.0066, abs=2e-4) and row['p_until'] < 0.01
 	assert abs(row['slope_since']) < 2e-4 and row['p_since'] > 0.5
+	assert row['step_year'] == 1999  # Landsat 7 begins: 0.312 in 1998, 0.373 in 1999. The data cannot tell both apart
 	text = trends.change_warning([row], unit='')
 	assert text.startswith('the trend changes within the period (p_change < 0.05): it rose until about 2000 (+0.0066 per year) and has no '
 	                       'significant trend since (+0.0000')
@@ -77,6 +78,17 @@ def test_most_rises_that_stopped_are_found():
 	yes = [f for f in found if f['p_value'] < 0.05]
 	assert len(yes) >= 72  # 86 % in those simulations
 	assert sum(abs(f['year'] - 2002) <= 6 for f in yes) >= 0.75 * len(yes)
+
+
+def test_an_abrupt_step_near_an_end_is_named():
+	rng, found = random.Random(3), []
+	for _ in range(60):
+		found.append(trends.slope_change(range(1985, 2027), [v + 5 * (i >= 34) for i, v in enumerate(noise(42, 0, rng))]))
+	yes = [f for f in found if f['p_value'] < 0.05]
+	assert len(yes) >= 50  # it imitates a change of slope...
+	assert sum(f['step'] is not None and abs(f['step'] - 2019) <= 1 for f in yes) >= 0.9 * len(yes)  # ...and the warning says it
+	bends = [trends.slope_change(range(1985, 2027), [v + 5 * min(i, 17) / 17 for i, v in enumerate(noise(42, 0, rng))]) for _ in range(60)]
+	assert sum(f['step'] is not None for f in bends) <= 25  # 17 % in the simulations
 
 
 def test_exact_lines():
@@ -115,6 +127,15 @@ def test_the_words_of_each_case():
 	assert trends.change_text(dict(base, p_until=0.3)).startswith('it has no significant trend until about 2000')
 	assert trends.change_text(dict(base, slope_since=0.002), lang='es') == (
 		'subió hasta alrededor de 2000 (+0,0066 por año) y sube más despacio desde entonces (+0,0020 por año)')
+	neither = dict(base, p_until=0.3, p_since=0.4, step_year=2005)
+	assert trends.change_text(neither, '[mm]') == ('its slope changes about 2000, though neither part has a significant trend (+0.0066 mm per year until then, '
+	                                             '-0.020 mm per year since), but an abrupt step in 2005 fits at least as well')
+	assert trends.change_text(dict(base, step_year=2005), season=('10-01', '06-30')).endswith(', but an abrupt step in 2005-06 fits at least as well')
+	for row in (neither, dict(base, step_year=2005), dict(base, p_until=0.3)):  # the same Spanish from the sentence and from its numbers
+		said = trends.change_warning([dict(row, region='A', part=0, label='year', p_change=0.01)], unit='days')
+		assert trends.change_text(row, 'días', lang='es') in warnings_es.spanish(said)
+	ten = [dict(base, region='A', part=i, label='January', p_change=0.01) for i in range(1, 11)]
+	assert trends.change_warning(ten).endswith('About 1 of the 10 trends tested may seem to change by chance')
 	assert 'about 2000-01 (' in trends.change_text(base, season=('10-01', '06-30'))
 	assert trends._signed(1234) == '+1200' and trends._signed(0) == '0' and trends._signed(-3.2e-5) == '-0.000032'
 
@@ -169,6 +190,16 @@ def test_the_table_says_it_everywhere(table, tmp_path):
 	assert charts.trends_png(yearly, res['rows'])[:4] == b'\x89PNG'
 
 
+def test_the_key_line_of_many_trends_names_those_that_change():
+	rng = random.Random(6)
+	months = [r for m in range(1, 13) for r in series([-abs(i - 20) / 5 + v / 3 for i, v in enumerate(noise(41, 0, rng))], part=m)]
+	rows = trends.trend_rows(months, 'monthly')
+	assert all(r['change_year'] for r in rows) and sum(r['significant'] for r in rows) < 4
+	item = {'tool': 'trend_table', 'args': {'step': 'monthly'}, 'result': {'rows': rows, 'unit': ''}}
+	assert '; 12 change within the period. ' in assistant.key_figures(item) and 'falls since' in assistant.key_figures(item)
+	assert '; 12 cambian dentro del periodo. ' in assistant.key_figures(item, 'es')
+
+
 def test_without_a_change_the_report_has_no_columns_of_it():
 	rows = trends.trend_rows(series([0.1 * i + v for i, v in enumerate(noise(41, 0, random.Random(4)))]), 'annual')
 	labels, _ = report.item_table('trend_table', {'rows': rows, 'unit': ''})
@@ -206,6 +237,7 @@ def test_the_differences_of_zones_do_not_have_it():
 @pytest.mark.skipif(not shutil.which('node'), reason='no Node')
 def test_the_earth_engine_app_computes_and_says_the_same():
 	rng, yearly = random.Random(7), several()
+	yearly += [dict(region=f'S{k}', part=0, year=1985 + i, value=4 * (i >= 34) + v) for k in range(4) for i, v in enumerate(noise(42, 0.3, rng))]
 	for k in range(12):  # random series of 18 to 60 years, with gaps, a few of one value
 		n, phi = rng.randint(18, 60), rng.choice([0, 0.3, 0.7, 0.95])
 		values = [v + 5 * min(i / n, 0.4) * rng.choice([0, 2, -4]) for i, v in enumerate(noise(n, phi, rng))]
@@ -232,7 +264,7 @@ process.stdout.write(JSON.stringify(out));
 	out = json.loads(run.stdout)
 	rows = trends.trend_rows(yearly, 'monthly', 1960)
 	js = {(r['region'], r['part']): r for r in out['rows']}
-	assert sum(r['change_year'] is not None for r in rows) > 10
+	assert sum(r['change_year'] is not None for r in rows) > 10 and sum(r['step_year'] is not None for r in rows) > 2
 	for r in rows:
 		got = js[r['region'], r['part']]
 		for k in trends.CHANGE_COLUMNS:

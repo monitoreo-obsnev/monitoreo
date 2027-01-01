@@ -6,6 +6,7 @@ template (RULES, a regular expression of the English text and its Spanish one), 
 warning without a rule stays in English, never half translated: a test (tests/test_warnings_es.py) reads the warnings in
 the code and fails if one of them has no rule. The names of variables, datasets, regions and arguments are not translated.
 """
+import functools
 import re
 
 # also in publish, which imports the services (and Earth Engine)
@@ -299,6 +300,13 @@ def _depend(m):
 # a sentence of monitoreo.trends.change_text
 _CHANGE = re.compile(r'it (?P<a>rose|fell|has no significant trend) until about (?P<y>\S+) \((?P<sa>.+?) per year\) and '
                      r'(?:(?P<b>rises|falls)(?P<how> faster| more slowly)?|has no significant trend) since \((?P<sb>.+?) per year\)')
+_NEITHER = re.compile(r'its slope changes about (?P<y>\S+), though neither part has a significant trend \((?P<sa>.+?) per year until then, '
+                      r'(?P<sb>.+?) per year since\)')
+
+
+def _per_year(text):  # '+0.3 days': its number and its unit
+	from .publish import UNIT_WORDS_ES
+	return functools.reduce(lambda t, w: re.sub(rf'\b{w[0]}\b', w[1], t), UNIT_WORDS_ES, _comma(text)) + ' por año'
 
 
 def _change(m):
@@ -306,8 +314,11 @@ def _change(m):
 		start = {'rose': 'subió', 'fell': 'bajó'}.get(c['a'], 'no tiene tendencia significativa')
 		end = {'rises': 'sube', 'falls': 'baja'}.get(c['b'], 'no tiene tendencia significativa')
 		how = {' faster': ' más deprisa', ' more slowly': ' más despacio'}.get(c['how'], '')
-		return f"{start} hasta alrededor de {c['y']} ({_comma(c['sa'])} por año) y {end}{how} desde entonces ({_comma(c['sb'])} por año)"
+		return f"{start} hasta alrededor de {c['y']} ({_per_year(c['sa'])}) y {end}{how} desde entonces ({_per_year(c['sb'])})"
 	said = _CHANGE.sub(one, m['said'])
+	said = _NEITHER.sub(lambda c: f"su pendiente cambia hacia {c['y']}, aunque ninguna de las dos partes tiene una tendencia significativa "
+	                    f"({_per_year(c['sa'])} hasta entonces, {_per_year(c['sb'])} desde entonces)", said)
+	said = re.sub(r', but an abrupt step in (\S+) fits at least as well', r', pero un escalón brusco en \1 encaja al menos igual de bien', said)
 	said = re.sub(r'\b(?:' + '|'.join(MONTHS) + r')(?=: )', lambda x: MONTHS_ES[MONTHS.index(x[0])], re.sub(r'\bdays (\d+-\d+)(?=: )', r'días \1', said))
 	return (f"la tendencia cambia dentro del periodo (p_change < {_comma(m['a'])}): {said}"
 	        + (f"; y {m['more']} más" if m['more'] else '')

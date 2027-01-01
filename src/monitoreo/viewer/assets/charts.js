@@ -15,7 +15,7 @@ MO.chart = (() => {
 		'rdnbr_min', 'rdnbr_max', 'ha', 'scale_m', 'mean', 'median', 'std', 'cv', 'p10', 'p90', 'min', 'max', 'percent',
 		'value_from', 'value_to', 'year', 'zone', 'zone_from', 'zone_to', 'p25', 'p50', 'p75', 'p5', 'p95', 'distance_m',
 		'lon', 'lat', 'elevation', 'n_pixels', 'doy', 'n_years', 'mode', 'group', 'count', 'n_ratio', 'r1', 'p_ar1', 'phi', 'p_change', 'change_year',
-		'slope_until', 'p_until', 'value_until', 'slope_since', 'p_since', 'value_since', 'observations', 'observations_all',
+		'slope_until', 'p_until', 'value_until', 'slope_since', 'p_since', 'value_since', 'step_year', 'observations', 'observations_all',
 		'coverage', 'coverage_reference', 'coverage_other', 'partial', 'low_coverage', 'no_data_ha', 'reference_median', 'reference_mad', 'S95', 'minimum_effect', 'impact', 'impact_pct', 'impact_mad',
 		'DIT_years', 'RRT_years', 'RET_years', 'recovered_pct', 'z_min_first_year', 'z_max_first_year',
 		'steps_abs_z_over_2_after', 'sen_before', 'p_before', 'sen_after', 'p_after', 'amplitude_before',
@@ -38,7 +38,7 @@ MO.chart = (() => {
 		n_years: 'Años', mode: 'Clase mayoritaria', mode_label: 'Clase mayoritaria (nombre)', group: 'Bioma (código)',
 		group_label: 'Bioma', count: 'Píxeles', n_ratio: 'n/n*', r1: 'r1 (TFPW)', p_ar1: 'p (MK-AR1)', phi: 'φ',
 		p_change: 'p del cambio de pendiente', change_year: 'Cambia hacia', slope_until: 'Pendiente hasta entonces', p_until: 'p hasta entonces',
-		slope_since: 'Pendiente desde entonces', p_since: 'p desde entonces',
+		slope_since: 'Pendiente desde entonces', p_since: 'p desde entonces', step_year: 'O un escalón en',
 		observations: 'Observaciones válidas por píxel con datos', observations_all: 'Observaciones válidas por píxel de la región', coverage: 'Cobertura',
 		coverage_reference: 'Cobertura (ref.)', coverage_other: 'Cobertura (otro)', partial: 'Paso incompleto (1)',
 		no_data_ha: 'Hectáreas sin datos', low_coverage: 'Ve menos región que los demás pasos (1)',
@@ -69,7 +69,7 @@ MO.chart = (() => {
 		n_years: 'Years', mode: 'Majority class', mode_label: 'Majority class (name)', group: 'Biome (code)',
 		group_label: 'Biome', count: 'Pixels', n_ratio: 'n/n*', r1: 'r1 (TFPW)', p_ar1: 'p (MK-AR1)', phi: 'φ',
 		p_change: 'p of the change of slope', change_year: 'Changes about', slope_until: 'Slope until then', p_until: 'p until then',
-		slope_since: 'Slope since then', p_since: 'p since then',
+		slope_since: 'Slope since then', p_since: 'p since then', step_year: 'Or a step in',
 		observations: 'Valid observations per pixel with data', observations_all: 'Valid observations per pixel of the region', coverage: 'Coverage',
 		coverage_reference: 'Coverage (ref.)', coverage_other: 'Coverage (other)', partial: 'Incomplete step (1)',
 		no_data_ha: 'Hectares without data', low_coverage: 'Sees less of the region than the other steps (1)',
@@ -84,13 +84,13 @@ MO.chart = (() => {
 		direction_given: 'Change given', unit: 'Unit', scale_m: 'Pixel size (m)',
 	};
 	// columns of some trend tests only, and of the tables made since the coverage: left out when they are empty
-	const OPTIONAL = ['n_ratio', 'r1', 'p_ar1', 'phi', 'p_change', 'change_year', 'slope_until', 'p_until', 'slope_since', 'p_since', 'observations_all', 'coverage', 'coverage_reference', 'coverage_other', 'partial', 'low_coverage'];
+	const OPTIONAL = ['n_ratio', 'r1', 'p_ar1', 'phi', 'p_change', 'change_year', 'slope_until', 'p_until', 'slope_since', 'p_since', 'step_year', 'observations_all', 'coverage', 'coverage_reference', 'coverage_other', 'partial', 'low_coverage'];
 	// the trend tests (monitoreo.trends.TEST_SHORT)
 	const TESTS = {mk: 'Mann-Kendall', 'mk-ar1': 'MK-AR1', 'hamed-rao': 'Hamed-Rao', tfpw: 'TFPW'};
 	const TABLES = {
 		series: ['region', 'date', 'value', 'n_images', 'n_pixels', 'coverage', 'partial', 'low_coverage'],
 		trends: ['region', 'label', 'slope', 'p_value', 'significant', 'p_ar1', 'phi', 'tau', 'z', 'n', 'intercept', 'first_year', 'last_year',
-			'n_ratio', 'r1', 'p_change', 'change_year', 'slope_until', 'p_until', 'slope_since', 'p_since'],
+			'n_ratio', 'r1', 'p_change', 'change_year', 'slope_until', 'p_until', 'slope_since', 'p_since', 'step_year'],
 		comparison: ['region', 'label', 'reference', 'other', 'difference', 'std_reference', 'std_other', 'n_reference',
 			'n_other', 'coverage_reference', 'coverage_other'],
 		burn_severity: ['region', 'label', 'class', 'dnbr_min', 'dnbr_max', 'rdnbr_min', 'rdnbr_max', 'ha'],
@@ -349,9 +349,16 @@ MO.chart = (() => {
 			serie: `${L("Sen's line", 'Recta de Sen')} ${s.period}` + (regions.length > 1 ? ` · ${s.region}` : '') +
 				(s.significant ? ` (p ${MO.pValue(s.p_value).startsWith('<') ? '' : '= '}${MO.pValue(s.p_value)})` :
 					L(' (not significant)', ' (no significativa)')),
-			slope: s.slope, p_value: s.p_value})));
-		const domain = [...new Set(data.map((d) => d.serie).concat(sen.map((d) => d.serie)))];
-		const color = {field: 'serie', type: 'nominal', scale: {domain, range: palette()},
+			part: s.part ? 1 : 0, slope: s.slope, p_value: s.p_value})));
+		// the lines of each part of a period (publish._change_lines), solid, have the colour of the line of the whole of it, dashed
+		const whole = [...new Set(data.map((d) => d.serie).concat(sen.filter((d) => !d.part).map((d) => d.serie)))];
+		const parts = new Map();
+		sen.forEach((d, i) => {
+			if (d.part && !whole.includes(d.serie)) parts.set(d.serie, sen.slice(0, i).reverse().find((o) => !o.part && o.region === d.region)?.serie);
+		});
+		const domain = [...whole, ...parts.keys()], colours = palette();
+		const range = domain.map((s) => colours[Math.max(whole.indexOf(parts.get(s) ?? s), 0) % colours.length]);
+		const color = {field: 'serie', type: 'nominal', scale: {domain, range},
 			legend: domain.length > 1 ? {columns: narrow ? 1 : Math.min(domain.length, 2)} : null};
 		const yTitle = axisTitle(result);
 		// an annual series: a label under the point of each year (of one in 5 in a long one)
@@ -378,8 +385,9 @@ MO.chart = (() => {
 			annual && {mark: {type: 'point', filled: true, size: 40, opacity: 1}, encoding: {x: x(long), y, color}},
 			data.some(marked) && {data: {values: data.filter(marked)}, mark: {type: 'point', filled: false, fill: HOLLOW_FILL(),
 				size: 60, strokeWidth: 1.5, opacity: 1}, encoding: {x: x(long), y, color, shape: MARK_SHAPE}},
-			sen.length && {data: {values: sen}, mark: {type: 'line', strokeDash: [6, 4], strokeWidth: 2},
+			sen.length && {data: {values: sen}, mark: {type: 'line', strokeWidth: 2},
 				encoding: {x: x(long), y, color, detail: {field: 'serie'},
+					strokeDash: {field: 'part', type: 'nominal', scale: {domain: [0, 1], range: [[6, 4], [1, 0]]}, legend: null},
 					tooltip: [{field: 'serie', title: L('Line', 'Línea')}, {field: 'slope', title: L('Slope per year', 'Pendiente por año'), format: '+.3~g'}]}},
 			{transform: regions.length > 1 ? [{pivot: 'rk', value: 'value', groupby: ['t']}] : [],
 				mark: {type: 'rule', color: MO.css('--ink-2'), strokeWidth: 1},
@@ -1004,11 +1012,11 @@ MO.chart = (() => {
 		const cols = (only || TABLES[kind] || (RBR_BASE.every((c) => all.includes(c)) ? RBR_STATS : all))
 			.filter((c) => rows.length && c in rows[0] && (!OPTIONAL.includes(c) || rows.some((r) => r[c] != null && r[c] !== '')));
 		const cell = (c, v) => season && c === 'date' && v ? stepName(v, result) :
-			named && ['year', 'first_year', 'last_year', 'change_year'].includes(c) && Number.isFinite(v) ? yearName(v, named) :
+			named && ['year', 'first_year', 'last_year', 'change_year', 'step_year'].includes(c) && Number.isFinite(v) ? yearName(v, named) :
 			c === 'significant' ? (v ? L('yes', 'sí') : 'no') :
 			['p_value', 'p_ar1', 'p_before', 'p_after', 'p_change', 'p_until', 'p_since'].includes(c) ? MO.pValue(v) :
 			MO.es && ['series', 'direction', 'direction_given'].includes(c) ? (VALUES_ES[v] || v || '–') :
-			typeof v === 'number' ? (['n', 'n_images', 'n_pixels', 'first_year', 'last_year', 'change_year', 'class', 'n_reference', 'n_other',
+			typeof v === 'number' ? (['n', 'n_images', 'n_pixels', 'first_year', 'last_year', 'change_year', 'step_year', 'class', 'n_reference', 'n_other',
 				'doy', 'n_years'].includes(c) ? String(v) : MO.num(v)) : (v ?? '–');
 		return el('div', {class: 'table-wrap'}, el('table', {class: 'data'},
 			el('thead', {}, el('tr', {}, cols.map((c) => el('th', {scope: 'col'}, season && c === 'date' ? SEASON : (HEADS[kind] || {})[c] || COLUMNS[c] || c)))),

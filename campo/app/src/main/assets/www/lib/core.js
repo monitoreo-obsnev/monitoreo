@@ -6834,7 +6834,7 @@ var MonitorEO = (function () {
 	var MIN_YEARS_MAP = 8;  // trends.MIN_YEARS_MAP: those of each pixel of a map (defaultMinYears)
 	var TREND_TESTS = ['mk', 'mk-ar1', 'hamed-rao', 'tfpw'];  // trends.TESTS
 	var AR1_YEARS = 8, AR1_MAX = 0.99, AR1_HIGH = 0.6;  // trends.AR1_YEARS, AR1_MAX, AR1_HIGH (mk-ar1)
-	var CHANGE_YEARS = 20, CHANGE_SIDE = 8, CHANGE_MAX = 0.95;  // trends.slope_change: trends.CHANGE_YEARS, CHANGE_SIDE, CHANGE_MAX
+	var CHANGE_YEARS = 20, CHANGE_SIDE = 8, CHANGE_MAX = 0.95, STEP_SIDE = 3;  // trends.slope_change: trends.CHANGE_YEARS, CHANGE_SIDE...
 	var CHANGE_P = [0.5, 0.2, 0.1, 0.05, 0.02, 0.01, 0.005, 0.002, 0.001];  // trends.CHANGE_P and CHANGE_T
 	var CHANGE_T = {20: [0.97, 1.7, 2.34, 3.03, 3.91, 4.57, 5.22, 6.05, 6.58],
 		22: [1.04, 1.78, 2.41, 3.07, 3.93, 4.58, 5.31, 6.11, 6.89],
@@ -7839,8 +7839,8 @@ var MonitorEO = (function () {
 		return {z: z, p_value: erfc(Math.abs(z) / Math.SQRT2), n_ratio: ratio, phi: phi};
 	}
 
-	// trends._hinges: [[T, rss, i, residuals]] of the line in two parts of YS against TS that meet in ts[i]
-	function hinges(ts, ys, phi) {
+	// trends._hinges: [[T, rss, i, residuals]] of the line in two parts of YS against TS that meet in ts[i], or with a STEP after it
+	function hinges(ts, ys, phi, step) {
 		var n = ts.length;
 		function white(v) {
 			return v.map(function (x, j) {
@@ -7859,8 +7859,9 @@ var MonitorEO = (function () {
 		}
 		var one = white(ts.map(function () { return 1; })), base = [one, minus(white(ts), [one])];
 		var y = minus(white(ys), base), total = dot(y, y), out = [];
-		for (var i = CHANGE_SIDE - 1; i < n - CHANGE_SIDE; i++) {
-			var h = minus(white(ts.map(function (t) { return Math.max(t - ts[i], 0); })), base);
+		var side = step ? STEP_SIDE : CHANGE_SIDE;
+		for (var i = side - 1; i < n - side; i++) {
+			var h = minus(white(ts.map(function (t) { return step ? (t > ts[i] ? 1 : 0) : Math.max(t - ts[i], 0); })), base);
 			var hh = dot(h, h), hy = dot(h, y), rss = Math.max(total - hy * hy / hh, 0);
 			out.push([rss === 0 ? (hy < 0 ? -Infinity : Infinity) : hy / Math.sqrt(hh * rss / (n - 3)), rss, i,
 				y.map(function (a, j) { return a - hy / hh * h[j]; })]);
@@ -7884,7 +7885,7 @@ var MonitorEO = (function () {
 		return Math.exp(low + (high - low) * (t - cuts[i - 1]) / (cuts[i] - cuts[i - 1]));
 	}
 
-	// trends.slope_change: {year, p_value, phi}, or null
+	// trends.slope_change: {year, p_value, phi, step}, or null
 	function slopeChange(years, values) {
 		var pts = sortedPoints(years, values), n = pts.length;
 		if (n < CHANGE_YEARS) return null;
@@ -7902,18 +7903,20 @@ var MonitorEO = (function () {
 		var r = pairs.length ? total(pairs) / pairs.length * (n - 1) / best[1] : 0;
 		var phi = Math.min(Math.max((n * r + 4) / (n - 8), 0), CHANGE_MAX);
 		var top = hinges(ts, ys, phi).reduce(function (a, h) { return Math.abs(h[0]) > Math.abs(a[0]) ? h : a; });
-		return {year: pts[top[2]][0], p_value: changeP(top[0], n), phi: phi};
+		var other = hinges(ts, ys, phi, true).reduce(function (a, h) { return h[1] < a[1] ? h : a; });
+		return {year: pts[top[2]][0], p_value: changeP(top[0], n), phi: phi, step: other[1] <= top[1] ? pts[other[2] + 1][0] : null};
 	}
 
 	// trends.change_columns
 	function changeColumns(years, values, alpha) {
 		var out = {p_change: null, change_year: null, slope_until: null, p_until: null, value_until: null, slope_since: null,
-			p_since: null, value_since: null};
+			p_since: null, value_since: null, step_year: null};
 		var found = slopeChange(years, values);
 		if (!found) return out;
 		out.p_change = found.p_value;
 		if (found.p_value >= alpha || found.year === null) return out;
 		out.change_year = found.year;
+		out.step_year = found.step === undefined ? null : found.step;
 		var pts = sortedPoints(years, values);
 		['until', 'since'].forEach(function (name) {
 			var part = pts.filter(function (p) { return (p[0] <= found.year) === (name === 'until'); });
@@ -7952,11 +7955,18 @@ var MonitorEO = (function () {
 		if (first && then && a * b > 0 && Math.abs(a) !== Math.abs(b)) {
 			how = Math.abs(b) > Math.abs(a) ? (es ? ' más deprisa' : ' faster') : (es ? ' más despacio' : ' more slowly');
 		}
+		var step = row.step_year === null || row.step_year === undefined ? '' : (es ? ', pero un escalón brusco en ' + yearName(row.step_year, season) +
+			' encaja al menos igual de bien' : ', but an abrupt step in ' + yearName(row.step_year, season) + ' fits at least as well');
+		if (!first && !then) {
+			return (es ? 'su pendiente cambia hacia ' + year + ', aunque ninguna de las dos partes tiene una tendencia significativa (' + signedText(a, es) + per +
+				' hasta entonces, ' + signedText(b, es) + per + ' desde entonces)' : 'its slope changes about ' + year +
+				', though neither part has a significant trend (' + signedText(a) + per + ' until then, ' + signedText(b) + per + ' since)') + step;
+		}
 		var at = '(' + signedText(a, es) + per + ')', bt = '(' + signedText(b, es) + per + ')';
 		return es ? (first ? (a > 0 ? 'subió' : 'bajó') : 'no tiene tendencia significativa') + ' hasta alrededor de ' + year + ' ' + at + ' y ' +
-			(then ? (b > 0 ? 'sube' : 'baja') + how : 'no tiene tendencia significativa') + ' desde entonces ' + bt :
+			(then ? (b > 0 ? 'sube' : 'baja') + how : 'no tiene tendencia significativa') + ' desde entonces ' + bt + step :
 			'it ' + (first ? (a > 0 ? 'rose' : 'fell') : 'has no significant trend') + ' until about ' + year + ' ' + at + ' and ' +
-			(then ? (b > 0 ? 'rises' : 'falls') + how : 'has no significant trend') + ' since ' + bt;
+			(then ? (b > 0 ? 'rises' : 'falls') + how : 'has no significant trend') + ' since ' + bt + step;
 	}
 
 	// trends.change_warning (in Spanish, as monitoreo.warnings_es), or null
@@ -7971,7 +7981,7 @@ var MonitorEO = (function () {
 			return (name ? name + ': ' : '') + changeText(r, unit, season, alpha, lang);
 		});
 		var tested = rows.filter(function (r) { return r.p_change !== null && r.p_change !== undefined; }).length;
-		var chance = tested * alpha >= 0.5 ? pyRound(tested * alpha) : 0, more = found.length - 3;
+		var chance = tested * alpha >= 0.5 ? Math.max(1, pyRound(tested * alpha)) : 0, more = found.length - 3;
 		return (es ? 'la tendencia cambia dentro del periodo (p_change < ' : 'the trend changes within the period (p_change < ') + dec(alpha) +
 			'): ' + said.join('; ') + (more > 0 ? (es ? '; y ' + more + ' más' : '; and ' + more + ' more') : '') +
 			(es ? '. La pendiente de todo el periodo no dice qué pasa ahora. El año es aproximado, y que no haya una tendencia ' +

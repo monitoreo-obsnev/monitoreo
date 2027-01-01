@@ -2120,7 +2120,7 @@ def _change_row(r):
 	"""The columns of the change of the trend of a row R of a CSV (trends.CHANGE_COLUMNS) as numbers, with its first and last years;
 	None without a change, or in a table made before it was tested."""
 	row = {k: _num(r.get(k)) for k in trends.CHANGE_COLUMNS + ('first_year', 'last_year')}
-	if any(row[k] is None for k in row):
+	if any(row[k] is None for k in row if k != 'step_year'):
 		return None
 	return dict(row, **{k: int(row[k]) for k in ('change_year', 'first_year', 'last_year')})
 
@@ -2147,7 +2147,7 @@ def _change_lines(row, like, season, lang):
 	"""The Sen lines of the two parts of the trend ROW (_change_row) that changes, as the line LIKE of its whole period."""
 	def name(y):
 		return composite.year_name(y, season)
-	return [dict(like, period=f"{name(a)}{(' a ' if _es(lang) else ' to ') if composite.crosses_year(season) else '-'}{name(b)}",
+	return [dict(like, part=True, period=f"{name(a)}{(' a ' if _es(lang) else ' to ') if composite.crosses_year(season) else '-'}{name(b)}",
 	             origin=row['change_year'], slope=slope, intercept=at, p_value=p, significant=p < like.get('alpha', 0.05), **{'from': a, 'to': b})
 	        for a, b, slope, at, p in trends.change_lines(row)]
 

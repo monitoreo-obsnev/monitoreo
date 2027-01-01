@@ -398,7 +398,7 @@ mediana del cambio por año, y p es el de la prueba de Mann-Kendall (ver [Concep
 significativa» quiere decir que la prueba no detecta una tendencia con esos años, no que no la haya.
 
 **¿Sigue subiendo o se paró?** Con 20 años o más, la línea clave dice además si la tendencia cambia dentro del periodo: *«... y cambia
-dentro del periodo: subió hasta alrededor de 2000 (+0,0066 por año) y no tiene tendencia significativa desde entonces (+0,000032 por año)»* (ver
+dentro del periodo: subió hasta alrededor de 2000 (+0,0066 por año) y no tiene tendencia significativa desde entonces (+0,000032 por año), pero un escalón brusco en 1999 encaja al menos igual de bien»* (ver
 [Conceptos](Conceptos#cambia-la-tendencia-dentro-del-periodo)). Si preguntas *«¿ha seguido subiendo?»*, el asistente calcula también la tendencia de la segunda mitad del periodo, y con
 ella responde sobre lo que pasa ahora.
 

@@ -3285,17 +3285,20 @@ has a significant trend, and it would be wrong to say that it keeps rising. With
 tests whether the slope changes, and a **warning** says it in words:
 
 > the trend changes within the period (p_change < 0.05): it rose until about 2000 (+0.0066 per year) and has no significant trend since
-> (+0.000032 per year).
+> (+0.000032 per year), but an abrupt step in 1999 fits at least as well.
 
-(It is the summer albedo of Landsat in El Ejido, Spain, 1985 to 2026; the slope of the whole period, +0.0026 per year, describes neither part.)
+(It is the summer albedo of Landsat in El Ejido, Spain, 1985 to 2026. The slope of the whole period, +0.0026 per year, describes neither part. The
+albedo went from 0.31 in 1998 to 0.37 in 1999, the first summer of Landsat 7: with these data alone, a rise that stopped and a jump
+cannot be told apart. Both say the same about today: it has not risen since about 2000.)
 
 | Column | What it is |
 |---|---|
-| `p_change` | the p-value of the change of slope (never given below 0.001). Empty with fewer than 20 years |
+| `p_change` | the p-value of the change of slope (never given below 0.001, so that with an `alpha` of 0.001 or less no change is reported). Empty with fewer than 20 years |
 | `change_year` | the last year before the change, **approximate**. This column and the next ones are empty if `p_change` is not below `alpha` |
 | `slope_until`, `p_until` | Sen's slope up to that year and its p-value |
 | `slope_since`, `p_since` | Sen's slope after it and its p-value: **what happens now** |
 | `value_until`, `value_since` | the value of each of those two lines in `change_year`, to draw them |
+| `step_year` | the first year after an **abrupt step** (a jump from one year to the next) that fits at least as well as the change of slope: it may be that instead |
 
 The chart draws the line of the whole period dashed and those of the two parts solid.
 
@@ -3314,6 +3317,9 @@ far too low ([Davies, 1987](https://doi.org/10.1093/biomet/74.1.33)): `p_change`
 to 100,000 simulated series without a change. `p_until` and `p_since` are those of Mann-Kendall corrected as MK-AR1 with the φ of the
 whole series, because each part has too few years to estimate its own.
 
+A line with one slope and a jump, which has as many parameters, is also fitted (3 years with data or more on each side, the same φ). If its
+sum of squares is not larger than that of the change of slope, `step_year` has its year and the warning says it.
+
 **Why not the Pettitt test**, the usual one for a change point: it asks whether *anything* changes, not whether the *trend* does. In
 simulations it finds a "change" in the middle of 98 to 100 % of the straight trends (4 standard deviations in all), and in 11 to 42 % of
 the series without any change whose years depend on each other (φ 0.3 to 0.6; see also
@@ -3324,15 +3330,17 @@ the series without any change whose years depend on each other (φ 0.3 to 0.6; s
 - **It finds strong and old changes, not recent ones.** A rise of 5 standard deviations that stops after 40 % of 42 years is found in
   86 % of the series with φ 0.3, but in 26 % if it stops after 70 %; with 26 years, 65 % and 13 %. Without a warning, the trend may
   have stopped in the last years.
-- **False changes**: 1 to 5 % with φ up to 0.45, 6 to 7 % with 0.6 and 8 to 10 % with 0.75; 13 % if each year also depends on that of two
-  years before. In a table with many trends (12 months, several regions) some change by chance: the warning says about how many.
-- **The year is approximate**: 80 % of the times within 4 to 6 years of the real one. Do not link it to an event of that very year
+- **False changes**: 1 to 5 % with φ up to 0.45, 6 to 7 % with 0.6 and 8 to 10 % with 0.75 and 17 % with 0.9; 6 to 21 % if each year also depends on that of two
+  years before (coefficients of 0.2 and 0.2 to 0.4 and 0.3). In a table with many trends (12 months, several regions) some change by chance: the warning says about how many.
+- **The year is approximate**: 80 % of the times within 3 to 7 years of the real one, and 11 in the worst case tried (φ 0.6 and a recent stop). Do not link it to an event of that very year
   without other evidence.
 - **`p_since` is a little optimistic**, because the year was chosen with the same data: when nothing changes since, it is below 0.05
-  in 4 to 12 % of the series. To answer "does it still rise?" with a p-value that does not depend on that choice, compute the trend of a
+  in 4 to 13 % of the series with φ up to 0.3, and up to 19 % with 0.6. To answer "does it still rise?" with a p-value that does not depend on that choice, compute the trend of a
   recent period fixed beforehand.
-- **An abrupt step is not a change of slope** (a fire, a felling, a new greenhouse) and is seldom found: look at the yearly values and
-  use [the greatest change of each pixel](#the-greatest-change-of-each-pixel-landtrendr).
+- **An abrupt step can pass for a change of slope** (a fire, a felling, a new greenhouse, another sensor). With a step of 3 standard deviations
+  at 20 or 80 % of 42 years, `p_change` is below 0.05 in 75 to 80 % of the series with φ 0 and in about 50 % with 0.3; in the middle of the series, in
+  1 %. `step_year` names 65 to 95 % of those steps, but it also appears in 12 to 25 % of the real rises that stop at 40 % of the period, and in 30 to
+  50 % of those that stop at 70 %: it means that these data cannot tell both apart, not that it was a step. Look at the yearly values and use [the greatest change of each pixel](#the-greatest-change-of-each-pixel-landtrendr).
 - **It assumes one change at most**, and it does not know its cause: a change of satellite or of the number of images can imitate it.
 - It is not computed on each pixel of the trend maps nor in the [differences between zones](#trends-by-zones-does-the-trend-depend-on-the-elevation).
 

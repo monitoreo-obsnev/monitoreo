@@ -396,7 +396,7 @@ Mann-Kendall test (see [Concepts](Concepts#seasonal-trends-mann-kendall-and-sen)
 those years, not that there is none.
 
 **Does it still rise, or did it stop?** With 20 years or more, the key line also says if the trend changes within the period: *"... and it
-changes within the period: it rose until about 2000 (+0.0066 per year) and has no significant trend since (+0.000032 per year)"* (see
+changes within the period: it rose until about 2000 (+0.0066 per year) and has no significant trend since (+0.000032 per year), but an abrupt step in 1999 fits at least as well"* (see
 [Concepts](Concepts#does-the-trend-change-within-the-period)). Asked *"has it kept rising?"*, the assistant also computes the trend of the second half of the period, and answers about now
 with it.
 

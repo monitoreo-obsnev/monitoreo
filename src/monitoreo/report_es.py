@@ -212,7 +212,7 @@ LABELS = {
 	'Day of the year': 'Día del año', 'Unit': 'Unidad', 'Years': 'Años', "Sen's slope": 'Pendiente de Sen',
 	"Kendall's τ": 'τ de Kendall', 'p-value': 'Valor p', 'p-value (MK-AR1)': 'Valor p (MK-AR1)', 'φ': 'φ', 'Significant': 'Significativa',
 	'Changes about': 'Cambia hacia', "Sen's slope until then": 'Pendiente de Sen hasta entonces', 'p-value until then': 'Valor p hasta entonces',
-	"Sen's slope since then": 'Pendiente de Sen desde entonces', 'p-value since then': 'Valor p desde entonces',
+	"Sen's slope since then": 'Pendiente de Sen desde entonces', 'p-value since then': 'Valor p desde entonces', 'Or a step in': 'O un escalón en',
 	'Other zone': 'Otra zona', "Sen's slope of the difference": 'Pendiente de Sen de la diferencia',
 	'Holm-corrected p-value': 'Valor p corregido de Holm', 'Holm-corrected p-value (MK-AR1)': 'Valor p corregido de Holm (MK-AR1)', 'Significant difference': 'Diferencia significativa',
 	'Reference period': 'Periodo de referencia', 'Other period': 'Otro periodo', 'Difference': 'Diferencia',

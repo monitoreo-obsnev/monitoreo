@@ -138,6 +138,8 @@ COLUMNS = {
 	'slope_since': "Sen's slope of the years after change_year{uy}",
 	'p_since': 'its p-value, as p_until. Above alpha it is not proof that the trend stopped: it may go on more slowly',
 	'value_since': 'value of that line in change_year{u}',
+	'step_year': 'first year after an abrupt step (a jump between two years) that fits the values at least as well as the change of slope: it may be that '
+	             'instead. Empty if the change of slope fits better, or there is none',
 	'feature': 'feature of the region',
 	'other_zone': 'zone subtracted from the zone (its number or code, as zone)',
 	'other_zone_label': 'name of the zone subtracted',

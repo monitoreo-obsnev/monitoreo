@@ -197,7 +197,7 @@ STATS = {'mean': 'mean', 'median': 'median', 'min': 'minimum', 'max': 'maximum',
 # {u} is the unit of the variable and {uy} that unit per year
 # where the trend changes within the period (trends.slope_change): only in the tables with a change
 TREND_CHANGE = [('change_year', 'Changes about'), ('slope_until', "Sen's slope until then{uy}"), ('p_until', 'p-value until then'),
-                ('slope_since', "Sen's slope since then{uy}"), ('p_since', 'p-value since then')]
+                ('slope_since', "Sen's slope since then{uy}"), ('p_since', 'p-value since then'), ('step_year', 'Or a step in')]
 
 TABLES = {
 	'time_series': (('rows',), [('region', 'Region'), ('date', 'Date'), ('value', 'Value{u}'),

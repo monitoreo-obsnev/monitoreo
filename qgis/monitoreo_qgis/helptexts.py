@@ -593,7 +593,8 @@ HELP = {
 		'<p>With 20 years with data or more, and with every test, the table also says whether the <b>slope changes</b> within the '
 		'period, e.g. a rise that stopped years ago: the p of that change, the year when it happened (approximate), and Sen\'s slope and '
 		'its p until then and since then. A warning says it in words, and the chart draws both lines. A stop in the last years '
-		'of the period is often missed, and an abrupt step is not a change of slope: look at the yearly values too.</p>'
+		'of the period is often missed, and an abrupt step near the start or the end can pass for a change of slope: the table gives its year (Or a step in) when it fits '
+		'at least as well. Look at the yearly values too.</p>'
 		+ cite_html(method_references('trends_mk-ar1') + method_references('trends_tfpw') + method_references('trends_change'))
 		+ manual('Concepts#seasonal-trends-mann-kendall-and-sen'),
 	'trend_part':

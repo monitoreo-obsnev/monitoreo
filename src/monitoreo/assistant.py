@@ -546,7 +546,7 @@ years (Mann-Kendall and Sen's slope, 8 years or more): trend_table, step "monthl
 deseasonalize true (annual): each year from its monthly anomalies, every month weighing the same (also trend_map, \
 download_trend); it gives the table and chart of the area and the map of the trend on each pixel (of each month, in \
 the page): no trend_map. Compare a period with a reference one: compare_series and compare_map. \
-Hectares of each class: area_by_class, of a land cover map, of a variable cut at some values \
+Hectares of each class: area_by_class, of a land cover map (landcover, year), of a variable cut at some values \
 (breaks, e.g. elevation bands; of each year or month: step, all in one call) or of its trend (trend true); the changes of a land cover map between two years (year \
 and other_year). Gradients of altitude: region_stats with zones and \
 transect (a profile along a line with the elevation). Whether a trend depends on the elevation or the land cover: one \
@@ -1825,9 +1825,13 @@ def key_figures(item, lang='en'):
 	chosen = rows
 	head = ''
 	if len(rows) > MAX_FIGURES:
+		changed = [r for r in rows if r.get('change_year') is not None]  # significant or not over the whole period
 		chosen = [r for r in rows if significant(r)]
 		head = (f'{len(chosen)} de {len(rows)} tendencias significativas al {number(alpha, "g")}' if es else
 		        f'{len(chosen)} of {len(rows)} trends significant at {number(alpha, "g")}')
+		if changed:
+			head += f'; {len(changed)} cambian dentro del periodo' if es else f'; {len(changed)} change within the period'
+			chosen += [r for r in changed if r not in chosen]
 		if not chosen:
 			return head + '.' + end
 	text = '; '.join(f'{label(r)}: {one(r)}' for r in chosen[:MAX_FIGURES])
