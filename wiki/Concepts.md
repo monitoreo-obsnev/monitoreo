@@ -307,15 +307,26 @@ are B2 (blue), B3 (green), B4 (red), B5 (red edge, 705 nm), B7 (red edge, 783 nm
     perfect: about 2 % of the observations of the land around the Bay of Malaga pass it (dark or shaded surfaces). As the land
     has no data, the coverage of a region with land is low: draw the polygon of the lake, better than a box around it. Up to version
     0.3.170 of the package the land had values: do not mix files of before and after in a series.
-  - **Outside Sierra Nevada every result carries a warning**: its values are not chlorophyll. At sea use the Chl-a of
+  - **Outside Sierra Nevada every result carries a warning**: its values are not chlorophyll. In the open sea use the Chl-a of
     MODIS, and in other lakes, reservoirs and lagoons the [NDCI](#ndci-normalized-difference-chlorophyll-index), an index and
     not a concentration. The limit is the Natural Park of Sierra Nevada with 2 km around it: inside it there are also
     reservoirs and ponds for which the model is not calibrated, and there is no warning for them.
   - Up to version 0.3.57 of the package the Chl-a of Sentinel-2 was the model of B8, B3 and B4 of a draft of the article
     without that standardization: it gave about 1.07 mg/m³ everywhere, and those values are not comparable with those of
     now.
-- **Beware**: the MODIS product is meant for the sea: on turbid coasts, reservoirs and lakes its values are unreliable,
-  and with a 4.6 km pixel it is only valid for very large water bodies.
+- **Beware: the MODIS product is made for the open sea.** In lakes, reservoirs, coastal lagoons and next to the coast its
+  values are not reliable, for three reasons: its algorithm takes the ratio of blue and green for chlorophyll, and the
+  sediments, the dissolved organic matter and the bottom change that ratio too (in the Baltic the standard algorithms often
+  fail: [Soja-Woźniak et al., 2014](https://doi.org/10.1117/1.JRS.8.083605)); a 4.6 km pixel mixes water and
+  land; and the light that the land reflects reaches the sensor from the water around it (in simulations of Aqua, above its
+  noise even 36 km offshore: [Bulgarelli and Zibordi, 2018](https://doi.org/10.1016/j.rse.2017.12.021)). In turbid
+  or productive waters, the [NDCI](#ndci-normalized-difference-chlorophyll-index) is an alternative since 2017: an index, not
+  a concentration, that a shallow bottom also changes.
+  - **Every result has a warning when less than half of the water of the region is open sea**: sea of the water mask of
+    the Copernicus DEM with nothing but sea within 5 km, about a pixel. It is a convention: the effect of the land goes
+    further, so **a result without the warning may still be affected near the coast**. It is not given either in the
+    middle of the widest lagoons, which that mask takes for sea (Patos, Maracaibo), nor in the closed seas far from the coast,
+    such as the Baltic, where the algorithm fails too. The field app always gives it.
 - **Colours**: from light green (little) to a very dark green (much), on a logarithmic scale when the range of the map of
   MODIS is wide: see [Colours of the maps](#colours-of-the-maps).
 - **MODIS: dates, gaps and versions** (the images of the Earth Engine collections, checked on 28 December 2026):
@@ -333,7 +344,10 @@ are B2 (blue), B3 (green), B4 (red), B5 (red edge, 705 nm), B7 (red edge, 783 nm
     neither NASA nor the page of the collection says so: it is an inference of MonitorEO. A step in a long series around
     March 2022 may therefore come from the processing. In the Alboran Sea (February to April), some 55 coastal pixels
     have data only from 2022 on, against about 3750 in all. For a trend, compare the series up to 2021 with the whole one,
-    or use the L3 files of a single reprocessing from the [Ocean Color Web](https://oceancolor.gsfc.nasa.gov/).
+    or use the L3 files of a single reprocessing from the [Ocean Color Web](https://oceancolor.gsfc.nasa.gov/). In the Mar
+    Menor, from July to October, 3 pixels have data until 2021 (5 in 2011 and 2012) and 8 from 2022: its trend of 2003-2025
+    kept only 4 years. With the [common pixels](#per-pixel-filters) and `min_coverage=0` it has 22 (1 January 2027), but
+    those pixels may also have other values since 2022 because of the processing.
   - **Its distribution is skewed**: a few pixels with a lot of chlorophyll raise the mean of a region (in the
     Alboran Sea, February to April 2025, the mean is 0.80 mg/m³ and the median 0.38). Compute the spatial median too
     (`stat='median'`) to check the mean: chlorophyll in the sea is roughly log-normal
@@ -2570,8 +2584,13 @@ quality={'landsat7': 'fill'}                  # only in the steps that the other
   **The 80 % is a convention of MonitorEO, not a statistical test**, and it is demanding with short steps in mountains. In
   a test with the monthly mean NDVI (30 December 2026) it left out 64 % of the months with a value of Landsat in the
   high Sierra Nevada, 88 % in Picos de Europa and 22 % in Doñana (2003-2024), and with Sentinel-2 (2018-2024) 33, 26 and
-  5 %; with one value a year of Landsat, 5, 33 and 0 %. When it takes more than half of the steps, the warning says so:
-  use a longer step (one value a year, with a season), a smaller coverage or the common pixels. The results of these
+  5 %; with one value a year of Landsat, 5, 33 and 0 %. When it takes more than half of the steps, the warning says so,
+  and suggests what the analysis does not use yet: a longer step (one value a year, with a season), a smaller coverage or the
+  common pixels. **If the coverage jumps at a date** (all the steps left out are on the same side of it, with at least 3
+  years on each side), the clouds are seldom the cause, but a change of the images, of their processing or of what the
+  pixel filters remove: the warning gives the date and suggests the common pixels first. They correct which pixels are seen, not
+  a change of their values: look whether the series also jumps there. And if a filter began to remove a part of the ground (the
+  lava of La Palma, taken for water), correct the filter instead: on common pixels that change is not seen. The results of these
   analyses change from those of earlier versions, which `min_coverage=0` repeats (except those of an annual
   recovery with years without a value: see Recovery).
 - **Common pixels** (`common_pixels`, off; `--common-pixels`, **Compare common pixels**): another way to compare steps that

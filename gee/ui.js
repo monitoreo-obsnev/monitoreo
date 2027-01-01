@@ -1636,9 +1636,10 @@
 			render();
 		});
 		// apart from the others: if it fails (a region with a very complex outline), only its warning is given
-		state.validAreas = null;
+		var valid = {};
+		state.validAreas = valid;
 		ee.Dictionary(mo.inValidAreas(fc.geometry(100))).evaluate(function (v) {
-			if (v && state.region === fc) state.validAreas = v;
+			for (var ref in v || {}) valid[ref] = v[ref];
 		});
 		fc.geometry().bounds(1000).evaluate(function (b) {
 			if (!b || state.region !== fc) return;
@@ -2830,13 +2831,20 @@
 	}
 
 	// The warnings of the entry E and of the variable of where when their formula is calibrated only for some waters (the
-	// Chl-a of Sentinel-2) and the place is not inside them: INSIDE, from mo.inValidAreas (none: not known, warned)
+	// Chl-a of Sentinel-2, and that of MODIS) and the place is not inside them: INSIDE, from mo.inValidAreas, with the
+	// open_sea of mo.openSea (none: not known, warned)
 	function noteValidAreas(e, inside) {
 		var where = state.whereOn ? mo.byRef(whereRef()) : null;
 		[[e, ''], [where, 'where, the condition on ']].forEach(function (x) {
-			var text = mo.validAreaWarning(x[0] && !x[0].custom ? x[0] : null, x[0] && (inside || {})[String(x[0].ref)]);
+			var text = mo.validAreaWarning(x[0] && !x[0].custom ? x[0] : null, x[0] && (inside || {})[mo.openSeaOnly(x[0]) ? 'open_sea' : String(x[0].ref)]);
 			if (text) mo.noteWarning((x[1] ? x[1] + x[0].index + ' (' + x[0].sensor + '): ' : '') + text);
 		});
+	}
+
+	// Whether the entry E or the variable of where is made for the open sea (the Chl-a of MODIS), so that the computation needs to
+	// know if the place is there (mo.openSea)
+	function needsOpenSea(e) {
+		return mo.openSeaOnly(e) || Boolean(state.whereOn && mo.openSeaOnly(mo.byRef(whereRef())));
 	}
 
 	// The region checked for the entry E (and that the data of Earth Engine of the panel can be computed): true, or
@@ -2863,7 +2871,10 @@
 		}
 		var sea = mo.seaWarning(state.regionSpec, e);  // a variable of the land over a sea: a warning with the result
 		if (sea) mo.noteWarning(sea);
-		// a formula calibrated only for some waters (the Chl-a of Sentinel-2) outside them
+		// a formula calibrated only for some waters (the Chl-a of Sentinel-2, that of MODIS) outside them
+		if (needsOpenSea(e) && state.validAreas && state.validAreas.open_sea === undefined) {
+			throw {openSea: {region: state.region, valid: state.validAreas}};  // guarded asks for it, and computes again
+		}
 		noteValidAreas(e, state.validAreas);
 		if (e.sensor === 'Sentinel-2' && area > LIMITS.s2AreaKm2) {
 			message(fmt(t('s2TooBig'), bigNum(LIMITS.s2AreaKm2), bigNum(area)), true);
@@ -2932,9 +2943,24 @@
 				f();
 			} catch (e) {
 				if (e.fill) return fillFirst(e, start(), again);
+				if (e.openSea) return openSeaFirst(e.openSea, start(), again);
 				message(e.message || String(e), true);
 			}
 		};
+	}
+
+	// Whether the region of ASKED is in the open sea (mo.openSea), which the variable of the computation ID needs (ready), then
+	// AGAIN, which finds it in ASKED.valid. A whole sea is, as in services.open_sea; an error: not known, warned
+	function openSeaFirst(asked, id, again) {
+		var spec = state.regionSpec || {};
+		if ((spec.sea || spec.sea_at) && !spec.within) {
+			asked.valid.open_sea = true;
+			return again();
+		}
+		mo.openSea(asked.region.geometry(100)).evaluate(function (v) {
+			asked.valid.open_sea = Boolean(v);
+			if (id === run) again();
+		});
 	}
 
 	// quality landsat7 'fill': the steps that the ERROR of the core asks for (mo.filled) in the computation ID, then AGAIN,
@@ -3916,7 +3942,7 @@
 		var dem = mo.image(demSpec, line.buffer(1000), 30);
 		var id = start();
 		ee.Dictionary({length: line.length(1), centroid: line.centroid(1).coordinates(),
-			valid: mo.inValidAreas(line)}).evaluate(guardedAsync(id, function (d) {
+			valid: ee.Dictionary(mo.inValidAreas(line)).combine(needsOpenSea(e) ? {open_sea: mo.openSea(line)} : {})}).evaluate(guardedAsync(id, function (d) {
 			mo.withNotes(runNotes, function () { noteValidAreas(e, d.valid); });
 			var step = Math.max(native, d.length / 100);
 			var cuts = mo.transectCuts(d.length, step);
@@ -4496,7 +4522,8 @@
 	// it, and their warning (mo.seenInPart with the notes of the computation that is running)
 	function seenRows(s, rows, steps, step, leftOut) {
 		var out, least = leastOf(leftOut);
-		mo.withNotes(runNotes, function () { out = mo.seenInPart(s, rows, steps, step, least, state.stat, leftOut); });
+		mo.withNotes(runNotes, function () { out = mo.seenInPart(s, rows, steps, step, least, state.stat, leftOut,
+			null, leftOut && state.commonPixels); });
 		return out.rows;
 	}
 

@@ -119,7 +119,7 @@ def test_the_warning_outside_sierra_nevada(monkeypatch):
 	args = {'region': SEA, 'variable': 'Chl-a', 'sensor': 'Sentinel-2'}
 	text, = services.valid_area_warnings(args)
 	assert text == ('Chl-a of Sentinel-2 is calibrated only for the small high-mountain lakes of Sierra Nevada (Spain): '
-	                'elsewhere its values are not chlorophyll. At sea, use Chl-a (Modis); in other lakes, reservoirs and '
+	                'elsewhere its values are not chlorophyll. In the open sea, use Chl-a (Modis); in other lakes, reservoirs and '
 	                'lagoons, NDCI (Sentinel-2), an index and not a concentration.')
 	assert services.valid_area_warnings(dict(args, region=LAKE)) == []
 	assert services.valid_area_warnings({'region': SEA, 'ref': CHLA['ref']}) == [text]
@@ -136,7 +136,7 @@ def test_the_warning_outside_sierra_nevada(monkeypatch):
 	assert services.valid_area_warnings(dict(ndci, zones=dict(condition, breaks=[1, 2]))) == [text]
 	assert services.valid_area_warnings(dict(ndci, region=LAKE, where=[condition])) == []
 	del asked[:]
-	for index, sensor in (('Chl-a', 'Modis'), ('NDCI', 'Sentinel-2'), ('NDVI', 'Sentinel-2')):
+	for index, sensor in (('NDCI', 'Sentinel-2'), ('NDVI', 'Sentinel-2')):
 		assert services.valid_area_warnings({'region': SEA, 'variable': index, 'sensor': sensor}) == []
 	assert services.valid_area_warnings({'region': SEA}) == [] and asked == []  # Earth Engine is not asked for them
 

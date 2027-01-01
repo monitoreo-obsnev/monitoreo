@@ -311,14 +311,25 @@ que se dan son **orientativos**: dependen del lugar, la época y el sensor. Las 
     alrededor de la bahía de Málaga (superficies oscuras o en sombra). Como la tierra no tiene datos, la cobertura de una
     región con tierra es baja: dibuja el polígono de la laguna, mejor que un rectángulo a su alrededor. Hasta la
     versión 0.3.170 del paquete la tierra tenía valores: no mezcles en una serie archivos de antes y de después.
-  - **Fuera de Sierra Nevada cada resultado lleva un aviso**: sus valores no son clorofila. En el mar usa la Chl-a de MODIS, y
+  - **Fuera de Sierra Nevada cada resultado lleva un aviso**: sus valores no son clorofila. En mar abierto usa la Chl-a de MODIS, y
     en otros lagos, embalses y lagunas el [NDCI](#ndci-índice-de-clorofila-de-diferencia-normalizada), un índice y no una
     concentración. El límite es el Parque Natural de Sierra Nevada con 2 km a su alrededor: dentro también hay embalses y
     balsas para los que el modelo no está calibrado, y en ellos no hay aviso.
   - Hasta la versión 0.3.57 del paquete la Chl-a de Sentinel-2 era el modelo de B8, B3 y B4 de un borrador del artículo
     sin esa estandarización: daba unos 1,07 mg/m³ en todas partes, y esos valores no son comparables con los de ahora.
-- **Cuidado**: el producto de MODIS está pensado para el mar: en costas turbias, embalses y lagos sus valores son poco
-  fiables, y con 4,6 km de píxel solo vale para masas de agua muy grandes.
+- **Cuidado: el producto de MODIS está hecho para el mar abierto.** En lagos, embalses, lagunas costeras y junto a la costa
+  sus valores no son fiables, por tres razones: su algoritmo toma por clorofila el cociente entre el azul y el verde, y los
+  sedimentos, la materia orgánica disuelta y el fondo también lo cambian (en el Báltico los algoritmos estándar fallan a
+  menudo: [Soja-Woźniak et al., 2014](https://doi.org/10.1117/1.JRS.8.083605)); un píxel de 4,6 km mezcla agua y tierra; y
+  la luz que refleja la tierra llega al sensor desde el agua que la rodea (en simulaciones de Aqua, por encima de su ruido
+  incluso a 36 km de la costa: [Bulgarelli y Zibordi, 2018](https://doi.org/10.1016/j.rse.2017.12.021)). En aguas
+  turbias o productivas, el [NDCI](#ndci-índice-de-clorofila-de-diferencia-normalizada) es una alternativa desde 2017: un
+  índice, no una concentración, que un fondo somero también cambia.
+  - **Cada resultado lleva un aviso cuando menos de la mitad del agua de la región es mar abierto**: mar de la máscara de
+    agua del DEM de Copernicus sin nada más que mar a 5 km, más o menos un píxel. Es un convenio: el efecto de la tierra
+    llega más lejos, así que **un resultado sin el aviso también puede estar afectado cerca de la costa**. Tampoco lo hay en el
+    centro de las lagunas más anchas, que esa máscara toma por mar (Patos, Maracaibo), ni en los mares cerrados lejos de la
+    costa, como el Báltico, donde el algoritmo también falla. La app de campo lo da siempre.
 - **Colores**: de verde claro (poca) a verde muy oscuro (mucha), en escala logarítmica cuando el rango del mapa de MODIS
   es amplio: ver [Colores de los mapas](#colores-de-los-mapas).
 - **MODIS: fechas, huecos y versiones** (las imágenes de las colecciones de Earth Engine, comprobadas el 28 de diciembre
@@ -339,7 +350,10 @@ que se dan son **orientativos**: dependen del lugar, la época y el sensor. Las 
     dicen: es una inferencia de MonitorEO. Un salto de una serie larga hacia marzo de 2022 puede venir, por tanto, del
     procesado. En el mar de Alborán (de febrero a abril), unos 55 píxeles costeros solo tienen datos desde 2022, de unos 3750
     en total. Para una tendencia, compara la serie hasta 2021 con la completa, o usa los archivos L3 de un solo reprocesado
-    de la [Ocean Color Web](https://oceancolor.gsfc.nasa.gov/).
+    de la [Ocean Color Web](https://oceancolor.gsfc.nasa.gov/). En el Mar Menor, de julio a octubre, tienen datos 3 píxeles
+    hasta 2021 (5 en 2011 y 2012) y 8 desde 2022: su tendencia de 2003-2025 se quedaba con solo 4 años. Con los
+    [píxeles comunes](#filtros-por-píxel) y `min_coverage=0` tiene 22 (1 de enero de 2027), pero esos píxeles pueden tener
+    además otros valores desde 2022 por el procesado.
   - **Su distribución es asimétrica**: unos pocos píxeles con mucha clorofila suben la media de una región (en el
     mar de Alborán, de febrero a abril de 2025, la media es 0,80 mg/m³ y la mediana 0,38). Calcula también la mediana
     espacial (`stat='median'`) para contrastar la media: la clorofila del mar sigue más o menos una distribución
@@ -2621,7 +2635,12 @@ quality={'landsat7': 'fill'}                  # solo en los pasos que los demás
   una prueba con el NDVI medio mensual (30 de diciembre de 2026) dejaba fuera el 64 % de los meses con valor de Landsat en
   la alta Sierra Nevada, el 88 % en Picos de Europa y el 22 % en Doñana (2003-2024), y con Sentinel-2 (2018-2024), el 33,
   el 26 y el 5 %; con un valor por año de Landsat, el 5, el 33 y el 0 %. Cuando quita más de la mitad de los pasos, el
-  aviso lo dice: usa un paso más largo (un valor por año, con una temporada), una cobertura menor o los píxeles comunes.
+  aviso lo dice y sugiere lo que el análisis aún no usa: un paso más largo (un valor por año, con una temporada), una cobertura
+  menor o los píxeles comunes. **Si la cobertura salta en una fecha** (todos los pasos que quedan fuera están al mismo lado de
+  ella, con al menos 3 años a cada lado), la causa rara vez son las nubes, sino un cambio de las imágenes, de su procesado o
+  de lo que quitan los filtros de píxeles: el aviso da la fecha y sugiere primero los píxeles comunes. Corrigen qué píxeles se ven, no un cambio de sus
+  valores: mira si la serie también salta ahí. Y si un filtro empezó a quitar una parte del terreno (la lava de La Palma,
+  tomada por agua), corrige el filtro: con los píxeles comunes ese cambio no se ve.
   Los resultados de estos análisis cambian respecto a los de versiones anteriores, que se repiten con `min_coverage=0`
   (salvo los de una recuperación anual con años sin valor: ver Recuperación).
 - **Píxeles comunes** (`common_pixels`, desactivado; `--common-pixels`, **Compare common pixels**): otra forma de comparar

@@ -158,10 +158,12 @@ def few_pixels(rows, spec, scale):
 		return None
 	named = '; '.join(f'{name} (about {n})' for name, n in few[:FEW_NAMED])
 	more = f'; and {len(few) - FEW_NAMED} more' if len(few) > FEW_NAMED else ''
-	data = variable.entry_of(spec)['sensor'] if variable.kind(spec) == 'catalog' else 'the data'
+	entry = variable.entry_of(spec) if variable.kind(spec) == 'catalog' else None
+	data = entry['sensor'] if entry else 'the data'
+	smoothed = 'between the shore and the open water' if sensors.of_water(entry) else 'the relief of a mountain area'
 	return (f'Fewer than {FEW_PIXELS} pixels of {data} (of about {max(scale, native) / 1000:.3g} km) in: {named}{more}. The values '
-	        'are those of a few big pixels, which smooth the differences within them (e.g. the relief of a mountain '
-	        'area): compare them with field measurements before using their absolute values')
+	        'are those of a few big pixels, which smooth the differences within them '
+	        f'(e.g. {smoothed}): compare them with field measurements before using their absolute values')
 
 
 # A value on fewer of the pixels of the region than this fraction is that of a part of it: the charts draw its point
