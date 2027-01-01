@@ -396,7 +396,7 @@ mo_plot(w)
 ```
 
 With `breaks` and `step` (`"annual"`, `"monthly"` or `"16-day"`), the hectares of each class through time, a row per region, step
-and class, with the attribute `summary` (the first, lowest, highest and last step of each class and their changes); `mo_plot()`
+and class, with the attribute `summary` (the first, lowest, highest and last step of each class, their changes and, by years, the trend of its hectares: `trend_slope`, `trend_p_value`, `trend_p_ar1`); `mo_plot()`
 draws them. See [Concepts](Concepts#area-by-class-through-time).
 
 A data.frame with the hectares and % of each class (see [Concepts](Concepts#area-by-class)); for a land cover map, the

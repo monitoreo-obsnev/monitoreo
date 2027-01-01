@@ -24,12 +24,12 @@ html, body { height: 100%; }
 body {
   margin: 0; background: var(--bg); color: var(--ink);
   font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  display: grid; grid-template-rows: auto auto 1fr; height: 100dvh;
+  display: grid; grid-template: auto auto 1fr / minmax(0, 1fr); height: 100dvh;
 }
 header { width: 100%; max-width: 1600px; margin: 0 auto; padding-left: 16px; padding-right: 16px; }
 #panes { min-height: 0; width: 100%; max-width: 1600px; margin: 0 auto; padding: 0 16px; display: grid;
          grid-template-columns: minmax(380px, 42%) 1fr; gap: 0 18px; }
-#talk { min-height: 0; display: grid; grid-template-rows: 1fr auto; }
+#talk { min-height: 0; display: grid; grid-template: 1fr auto / minmax(0, 1fr); }
 #work { min-height: 0; overflow-y: auto; padding: 8px 2px 12px; }
 #tabs { display: none; }
 #mapbox { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px;
@@ -74,7 +74,7 @@ header { width: 100%; max-width: 1600px; margin: 0 auto; padding-left: 16px; pad
 @media (max-width: 999px) {
   #tabs { display: flex; gap: 6px; padding: 6px 16px 0; }
   #tabs button.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
-  #panes { grid-template-columns: 1fr; }
+  #panes { grid-template-columns: minmax(0, 1fr); }
   body[data-pane="talk"] #work, body[data-pane="work"] #talk { display: none; }
 }
 header { padding-top: 12px; }
@@ -127,6 +127,9 @@ main { overflow-y: auto; padding-top: 8px; padding-bottom: 8px; }
 .notice { margin: 10px 0; padding: 8px 12px; border-radius: 8px; background: var(--soft); font-size: .92em; }
 .notice.error { background: var(--err-bg); color: var(--err); }
 .notice a { color: var(--accent); }
+.figures table { min-width: 100%; font-size: .95em; }
+.figures th, .figures td { vertical-align: top; white-space: normal; padding: 3px 6px; }
+.figures .scroll + .muted { margin-top: 6px; }
 #glmDialog a, #setup a { color: var(--accent); }
 #glmDialog { max-width: 560px; }
 #glmDialog h3 { margin-top: 0; }
@@ -200,6 +203,34 @@ dialog textarea { width: 100%; margin-top: 4px; resize: vertical; box-sizing: bo
 @media (max-width: 600px) {
   .label { min-width: 0; width: 100%; }
   .msg { max-width: 100%; }
+  .top, .actions { font-size: .88em; gap: 6px; }
+  .top button, .top select, .actions button { padding: 4px 9px; }
+}
+/* a narrow or low window, from the first message on (body.started): the logos, the settings, where it computes and the privacy
+   text fold into the button Menu (body.unfolded: shown), so that the conversation has half of the height or more */
+#menu { display: none; }
+@media (max-width: 999px), (max-height: 640px) {
+  body.started #menu { display: block; margin-left: auto; padding: 3px 10px; }
+  body.started header { padding-top: 8px; }
+  body.started:not(.unfolded) :is(.brand img, #version, .top > :not(#update), #feedback, #setup, #where) { display: none; }
+  body.started:not(.unfolded) .brand { flex-wrap: nowrap; }
+  body.started:not(.unfolded) .brand > div:not(.top) { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  body.started #menu { white-space: nowrap; flex: none; }
+  body.started:not(.unfolded) .brand .top { margin-left: 0; order: 1; }
+  body.started:not(.unfolded) .layers { flex-wrap: nowrap; overflow-x: auto; white-space: nowrap; margin: 4px 2px 0; }
+  body.started #talk { grid-template-rows: minmax(0, 1fr) auto; }
+  body.started footer { padding-bottom: 6px; }
+  body.started .status { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 4px; }
+  body.started .actions { margin-top: 6px; }
+  body.started .disclaimer { margin-top: 5px; }
+  body.started .disclaimer[open] { max-height: 30vh; overflow-y: auto; }
+  body.started .disclaimer:not([open]) summary { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
+@media (max-width: 360px) { .actions { font-size: .8em; } }
+@media (max-height: 580px) {
+  body.started form#ask textarea { min-height: 38px; height: 38px; }
+  body.started #tabs { padding-top: 4px; }
+  body.started :is(#tabs button, .actions button) { padding: 2px 9px; font-size: .88em; }
 }
 </style>
 </head>
@@ -208,6 +239,7 @@ dialog textarea { width: 100%; margin-top: 4px; resize: vertical; box-sizing: bo
   <div class="brand">
     <img src="/logo.png" alt="MonitorEO-OBSNEV">
     <div><b>MonitorEO AI Assistant</b> <span id="version" class="muted"></span></div>
+    <button id="menu" type="button" aria-expanded="false" aria-controls="setup where" title="The language, the settings, the suggestions, where it computes and what the language model gets">☰ Menu</button>
     <div class="top">
       <select id="uiLang" aria-label="Language of the page · Idioma de la página" translate="no">
         <option value="en">English</option><option value="es">Español</option>
@@ -432,6 +464,9 @@ const ES = {
   'Closes the assistant and the engine of the models': 'Cierra el asistente y el motor de los modelos',
   'Close the assistant': 'Cerrar el asistente',
   'Settings': 'Ajustes', 'Panels': 'Paneles', 'Actions of the conversation': 'Acciones de la conversación',
+  'Key figures': 'Cifras clave', '☰ Menu': '☰ Menú',
+  'The language, the settings, the suggestions, where it computes and what the language model gets':
+    'El idioma, los ajustes, las sugerencias, dónde se calcula y qué recibe el modelo de lenguaje',
   'Map controls': 'Controles del mapa', 'Map settings': 'Ajustes del mapa',
   'The layer, the base map, the opacity and the colours of the map': 'La capa, el mapa base, la opacidad y los colores del mapa', 'Compare two maps': 'Comparar dos mapas', 'Opacity of the map': 'Opacidad del mapa',
   'Create report': 'Crear informe', 'Send the logs': 'Enviar los registros', '· all ready': '· todo listo', '· to be completed': '· por completar',
@@ -875,6 +910,10 @@ function learnTitles(o) {  // those of O, an event or an answer of the assistant
     for (const c of (lg && lg.classes) || []) learn(c.label, c.label_es);
     if (lg) learn(lg.no_data, lg.no_data_es);
     if (lg && lg.stretch) learn('Colours ' + lg.stretch, lg.stretch_es && 'Colores: ' + lg.stretch_es);
+  }
+  if (o.table && o.table_es) {  // the key figures of an area by class (figuresTable)
+    learn(o.table.note, o.table_es.note);
+    [o.table.head, ...o.table.rows].forEach((r, i) => r.forEach((c, j) => learn(c, [o.table_es.head, ...o.table_es.rows][i][j])));
   }
   if (o.differences) learn(o.differences.caption, o.differences.caption_es);
   learnTitles(o.main);
@@ -2331,10 +2370,27 @@ async function stop() {
   catch (e) { notice('It could not be stopped: ' + e.message, true); if (busy) setBusy(true); }
 }
 
+function fold(started) {  // the top of a narrow or low window, folded from the first message on (see body.started)
+  document.body.classList.toggle('started', started);
+  document.body.classList.remove('unfolded');
+  $('menu').setAttribute('aria-expanded', 'false');
+}
+$('menu').onclick = () => {
+  const on = document.body.classList.toggle('unfolded');
+  $('menu').setAttribute('aria-expanded', String(on));
+};
+
+function figuresTable(t) {
+  return el('div', {class: 'scroll', tabindex: '0', role: 'region', 'aria-label': 'Key figures'}, el('table', {},
+    el('thead', {}, el('tr', {}, ...t.head.map(h => el('th', {scope: 'col', text: h})))),
+    el('tbody', {}, ...t.rows.map(r => el('tr', {}, ...r.map(c => el('td', {text: c})))))));
+}
+
 function show(e) {
   if (e.type === 'user') {
     setBusy(true);
     $('intro').hidden = true;
+    fold(true);
     userLang = language(e.text) || userLang;
     message('user', e.text);
   } else if (e.type === 'done') {
@@ -2346,6 +2402,7 @@ function show(e) {
     dropPending();
     $('chat').replaceChildren($('intro'));
     $('intro').hidden = false;
+    fold(false);
     running = userLang = reportChoice = null;
     $('reportTitle').value = '';
     $('nres').textContent = $('nres2').textContent = 0;
@@ -2364,8 +2421,10 @@ function show(e) {
   }
   else if (e.type === 'layers') renderLayers(e.layers);  // a study area made by a result: the perimeter of a fire
   else if (e.type === 'quota_warning') notice('⚠ ' + e.text, true);  // Earth Engine in restricted mode: it is slow
-  else if (e.type === 'figures') $('chat').append(el('div', {class: 'notice figures', text: e.text}));  // the key figures
-  // of a trend, under the answer of the model: written by the program (key_figures of assistant.py)
+  else if (e.type === 'figures') {  // the key figures of a result, under the answer of the model: written by the program
+    $('chat').append(el('div', {class: 'notice figures', text: e.text}));  // (key_figures of assistant.py)
+    if (e.table) $('chat').lastChild.append(figuresTable(e.table), el('div', {class: 'muted', text: e.table.note}));  // those of an area by class, a row per class
+  }
   else if (e.type === 'data_warning') notice('⚠ ' + e.text, true);  // days of the period without images of its data
   else if (e.type === 'other_tool') $('chat').append(el('div', {class: 'notice'}, 'For ', e.what, ', MonitorEO has ',
     el('b', {text: e.name}), ': ', el('a', {href: e.url, target: '_blank', rel: 'noopener', text: 'its manual'}), '.'));

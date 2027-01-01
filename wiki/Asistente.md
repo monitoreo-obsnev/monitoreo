@@ -322,7 +322,9 @@ abierto.
 ## Uso
 
 La ventana tiene dos partes: a la izquierda, la **conversación**; a la derecha, los **resultados**, con el mapa
-arriba. En una ventana estrecha, las dos partes van en pestañas (**Conversation** y **Results**).
+arriba. En una ventana estrecha, las dos partes van en pestañas (**Conversación** y **Resultados**). En una ventana estrecha o baja, desde
+tu primer mensaje, los logos, el idioma, los ajustes y el texto sobre lo que recibe el modelo de lenguaje se pliegan en el botón
+**☰ Menú**, arriba a la derecha, para que la conversación ocupe casi todo el alto que queda. **Nueva petición** los vuelve a mostrar.
 
 Arriba a la derecha, **Suggest a change or report an error** (Sugerir un cambio o informar de un error) muestra dos
 enlaces, que ya llevan el asistente y su versión: un issue nuevo en GitHub (público, con una cuenta de GitHub; puedes
@@ -427,6 +429,11 @@ a mayo acaban, en diciembre de 2026, con la temporada de octubre de 2025 a mayo 
 está en curso. Sin temporada, al menos hasta el último año entero. Si quieres otro final, dilo: «de 2000 a 2020», «sin la última temporada». Una
 temporada que cruza el año nuevo cuenta en el año en que empieza, así que los días de nieve de 2025 y el día de deshielo
 de 2026 son del mismo invierno.
+
+Lo mismo con las series, las anomalías y la superficie por clase de cada año, también cuando la pregunta nombra otros años: *"¿Está
+perdiendo humedad el bosque en los veranos desde 1985, y cómo le fue en la sequía de 2022 y 2023?"* llega hasta el último verano
+terminado. Si la pregunta no da un final y un resultado por años aun así acaba antes de ese verano, un aviso
+lo dice. Para parar antes, escribe el último año: *"de 1985 a 2020"*.
 
 Una comparación de dos periodos tiene también su línea clave, con la media de cada periodo, su diferencia y los años de
 cada uno: *"Resultado 2: 0,460 (2018-2020, 3 años) a 0,383 (2021-2025, 5 años), diferencia -0,077 (-16,7 %)"*. El
@@ -832,6 +839,12 @@ hace una sola petición con todos los años, también los intermedios, porque el
 resultado tiene una tabla, un gráfico y los mapas del primer año, del mínimo y del último. Debajo de la respuesta, la página
 escribe la línea clave, que calcula MonitorEO a partir de la tabla y no el modelo: las hectáreas de esos tres años y sus
 diferencias, en hectáreas y en %. Un año con pocos datos, o incompleto, no se usa en esa línea, que dice cuántos hay.
+
+**¿Ha cambiado la superficie con los años?** Pregunta con el primer año: *"¿Ha cambiado la superficie de bosque húmedo de Cabañeros en los
+veranos desde 1985?"*. Con 10 años con datos o más, la página escribe también la **tendencia** de las hectáreas, que usa todos los
+años; la diferencia entre el primero y el último depende de si esos dos fueron secos. Con varias clases es una tabla pequeña, con
+una fila por clase: su tendencia en hectáreas por año, con su valor p, y su primer año, el mínimo, el máximo y el último (ver
+[Conceptos](Conceptos#superficie-por-clase-en-el-tiempo)).
 
 **Un cultivo.** Pregunta por él con el sitio y los años: *"¿Cuántas hectáreas de arroz verde ha habido cada año desde 2021 en Isla
 Mayor?"*. El asistente busca primero la clase del cultivo en los mapas de cobertura del suelo y mide solo dentro de ella. En

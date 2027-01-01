@@ -121,7 +121,9 @@ METHODS = {
 	                       'va a la clase de encima), y la superficie real de cada píxel sumada por clase sobre cada entidad; % de la '
 	                       'superficie con valores en el paso. Los píxeles sin datos no son de ninguna clase, así que las hectáreas de '
 	                       'un paso con muchos son demasiado bajas: los pasos que ven menos de 0,8 de lo que ve el mejor, o pocos de sus días, y los '
-	                       'incompletos, se marcan y se dejan fuera del primero, el más bajo, el más alto y el último.',
+	                       'incompletos, se marcan y se dejan fuera del primero, el más bajo, el más alto y el último. Por años, con 10 o más, la '
+	                       'tendencia de las hectáreas de cada clase: la pendiente de Sen y la prueba de Mann-Kendall, y MK-AR1 por si cada año '
+	                       'depende del anterior.',
 	'area_by_class_trend': 'La tendencia en cada píxel (prueba de Mann-Kendall, véase Prueba de tendencia, y pendiente de Sen '
 	                       'de los valores anuales) en tres clases: descenso significativo (valor p menor que alpha, pendiente '
 	                       'menor que 0), sin tendencia significativa y aumento significativo; la superficie real de cada píxel '

@@ -398,7 +398,7 @@ mo_plot(w)
 ```
 
 Con `breaks` y `step` (`"annual"`, `"monthly"` o `"16-day"`), las hectáreas de cada clase en el tiempo, una fila por región,
-paso y clase, con el atributo `summary` (el primer paso, el menor, el mayor y el último de cada clase y sus cambios);
+paso y clase, con el atributo `summary` (el primer paso, el menor, el mayor y el último de cada clase, sus cambios y, por años, la tendencia de sus hectáreas: `trend_slope`, `trend_p_value`, `trend_p_ar1`);
 `mo_plot()` los dibuja. Ver [Conceptos](Conceptos#superficie-por-clase-en-el-tiempo).
 
 Un data.frame con las hectáreas y el % de cada clase (ver [Conceptos](Conceptos#superficie-por-clase)); con un mapa de

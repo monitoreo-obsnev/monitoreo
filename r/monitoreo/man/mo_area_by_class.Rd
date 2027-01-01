@@ -212,7 +212,10 @@ A data.frame (region, class, label and, for a land cover map, map, year and land
   season and summary (a row per region and class: the date, name and hectares of the first, lowest, highest and last
   step, first_last_percent, first_lowest_percent and lowest_last_percent, the changes in \%, with first_last_unsure,
   ..., \code{TRUE} if the pixels without data could turn the change round, first_last_ha, ..., the changes in hectares,
-  to read together with the percent, which is \code{NA} from 0 ha, and n_steps, without the steps marked);
+  to read together with the percent, which is \code{NA} from 0 ha, and n_steps, without the steps marked; with the step
+  \code{"annual"} and 10 years or more, also the trend of the hectares: trend_slope, Sen's slope in ha per year,
+  trend_p_value and trend_significant of Mann-Kendall at 0.05, trend_p_ar1 of MK-AR1, trend_n, its years, and trend_unsure,
+  \code{TRUE} if the percent of the area with data gives another conclusion);
   \code{mo_plot()} then draws the hectares over time, a panel per class.
 }
 \description{

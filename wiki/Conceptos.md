@@ -3073,6 +3073,18 @@ paso es la métrica temporal de sus propias imágenes (por defecto, la mediana) 
 la tendencia, el paso es el de la tendencia; un mapa de usos del suelo o una capa categórica no tienen pasos, y las
 herramientas lo dicen.
 
+Por años, y con 10 o más con datos suficientes, las cifras clave tienen también la **tendencia** de las hectáreas de cada clase: la
+pendiente de Sen, en hectáreas por año, y el valor p de Mann-Kendall al 0,05. Para saber si la superficie cambia, mira la tendencia y no el
+cambio del primer año al último, que depende de si esos dos años fueron secos o húmedos. Tres cosas que tener en cuenta:
+
+- Dice cuándo no se sostiene **si cada año depende del anterior** (MK-AR1, `p_ar1`; ver [Tendencias](#tendencias-estacionales-mann-kendall-y-sen)).
+- Es ***no segura*** (`unsure`) si el % de la superficie con datos da otra conclusión: entonces las hectáreas pueden seguir a los píxeles
+  sin datos de cada año (`no_data_ha`), no a la clase.
+- Lo que gana una clase lo pierden otras, así que las tendencias de las clases de una región no son pruebas independientes. Y una tendencia
+  no significativa no demuestra que nada cambie.
+- Con **0 ha en la mayoría de los años**, la pendiente de Sen es 0 aunque los últimos suban: la línea dice la dirección. Ahí la prueba es
+  conservadora (su varianza no corrige los valores iguales) y puede no ver un cambio: mira el gráfico.
+
 Qué mirar antes de comparar dos pasos:
 
 - **Hectáreas sin datos** (`no_data_ha`): las nubes, sombras y bandas quitadas en ese paso. Pueden ser de cualquier clase. Un
