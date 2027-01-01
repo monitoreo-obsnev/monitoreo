@@ -618,7 +618,8 @@ HELP = {
 		'<p>A high p-value does not prove that there is no change: with few years or much variability, the test has no '
 		'power to see it.</p>' + manual('Concepts#seasonal-trends-mann-kendall-and-sen'),
 	'trend_fdr':
-		'<p>Instead of p &lt; 0.05: only the pixels significant at the <b>false discovery rate</b> q of the procedure of '
+		'<p>For the trend map and for the <b>Trend of the variable</b> of <b>Area by class</b>. '
+		'Instead of p &lt; 0.05: only the pixels significant at the <b>false discovery rate</b> q of the procedure of '
 		'Benjamini &amp; Hochberg (1995) over all the pixels of the region. With p &lt; 0.05, about 5 % of the pixels '
 		'without a trend come out significant, and a map has thousands of them; with the FDR, at most a share q of the '
 		'significant pixels is expected to be false. Earth Engine first computes the threshold p* from a histogram of the '
@@ -644,7 +645,9 @@ HELP = {
 		'images (without the temporal aggregation of the group Map), with a chart over time; the steps that see less of '
 		'the region than the others (clouds), or that are not whole, are marked: do not compare their hectares.</li>'
 		'<li><b>Trend of the variable</b>: its trend on each pixel (with the options of the group <b>Trends</b>) in '
-		'significant decrease, no significant trend and significant increase (p &lt; 0.05 of its <b>Test</b>).</li>'
+		'significant decrease, no significant trend and significant increase (p &lt; 0.05 of its <b>Test</b> or, with the '
+		'false discovery rate of <b>Trends</b> checked, that rate). The window says how many hectares chance alone would give: '
+		'if no pixel had a trend, some 5 % of them would still have p &lt; 0.05, half in each direction.</li>'
 		'<li><b>Classes of a categorical layer</b>: with <b>ECOREGION</b> or <b>BIOME · RESOLVE</b> as the variable '
 		'(theme Ecosystems), its own classes with area in the region, with their colours: the ecoregions with their '
 		'biome, or the biomes.</li></ul>'

@@ -161,6 +161,11 @@ CASES = {
 	                          'spec': {'ref': NDWI_S2, 'period': ['2021-01-01', '2023-12-31'], 'season': ['09-01', '09-30']}},
 	'areas_water_16day': {'kind': 'area_steps', 'region': RESERVOIR, 'breaks': [-0.1, 0.1], 'step': '16-day', 'metric': 'median',
 	                      'spec': {'ref': NDWI_S2, 'period': ['2018-01-01', '2018-05-08']}},
+	# the areas of the trend of the NDVI of MODIS each year, and those significant at a false discovery rate
+	'areas_trend': {'kind': 'area_trend', 'region': GUAJARES, 'step': 'annual', 'part': 0, 'metric': 'mean', 'test': 'mk',
+	                'spec': {'ref': 25, 'period': ['2005-01-01', '2020-12-31']}},
+	'areas_trend_fdr': {'kind': 'area_trend', 'region': GUAJARES, 'step': 'annual', 'part': 0, 'metric': 'mean',
+	                    'test': 'mk-ar1', 'fdr': 0.1, 'spec': {'ref': 25, 'period': ['2005-01-01', '2020-12-31']}},
 	'map_s2_where_biome': {'kind': 'percentiles', 'region': GUAJARES,
 	                       'spec': {'ref': 27, 'period': ['2021-01-01', '2021-12-31'], 'metric': 'median',
 	                                'where': [MEDITERRANEAN]}},
@@ -468,6 +473,10 @@ def python(c):
 		                             **dict(_spec_args(s), metric=c['metric']))
 		of = {k: out[k] for k in ('rows', 'summary', 'scale')}
 		return dict(of, warnings=[w for w in out['warnings'] if ' steps of ' in w]) if c.get('warned') else of
+	if c['kind'] == 'area_trend':  # the area of each class of a trend, and what chance alone would give
+		out = services.area_by_class(region, start=start, end=end, trend=True, step=c['step'], test=c['test'], fdr=c.get('fdr'),
+		                             **dict(_spec_args(s), metric=c['metric']))
+		return {'rows': out['rows'], 'p_star': (out.get('fdr') or {}).get('p_star'), 'text': out['by_chance']['text']}
 	if c['kind'] == 'burn_rdnbr':
 		out = services.burn_severity(region, c['sensor'], start=start, end=end, other_start=c['after'][0],
 		                             other_end=c['after'][1], index='RdNBR', collection=c.get('collection'))

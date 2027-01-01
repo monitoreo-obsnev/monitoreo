@@ -1640,6 +1640,31 @@ test_that("mo_plot of the area of each class: its classes keep their colours; th
   expect_s3_class(base_plot(x), "mo_result")
 })
 
+test_that("the areas of a trend: the false discovery rate reaches the services, and what chance alone would give", {
+  sent <- NULL
+  row <- function(class, label, ha, chance) list(region = "park", class = class, label = label, ha = ha, percent = 10,
+                                                 coverage = 1, by_chance_ha = chance)
+  answer <- list(mode = "trend", title = "Area of each class of the trend of LSWI (p < 0.05)", unit = "", scale = 30,
+                 rows = list(row(-1L, "significant decrease", 300, 25), row(0L, "no significant trend", 690, NULL),
+                             row(1L, "significant increase", 10, 25)),
+                 by_chance = list(expected_ha = 50, alpha = 0.05, text = "Expected by chance: about 50 ha"),
+                 classes = list(list(class = -1L, label = "significant decrease", colour = "8c510a")),
+                 references = list(), credits = list())
+  local_mocked_bindings(services = function() list(area_by_class = function(...) {
+    sent <<- list(...)
+    answer
+  }), .package = "monitoreo")
+  box <- mo_bbox(-4.21, 36.845, -4.13, 36.915)
+  expect_message(x <- mo_area_by_class(box, "LSWI", "Landsat", "1985-01-01", "2026-12-31", trend = TRUE), "about 50 ha")
+  expect_null(sent$fdr)
+  expect_equal(x$by_chance_ha, c(25, NA, 25))
+  expect_equal(attr(x, "by_chance")$expected_ha, 50)
+  answer$fdr <- list(q = 0.1, p_star = 0.01, m = 1000)
+  x <- suppressMessages(mo_area_by_class(box, "LSWI", "Landsat", "1985-01-01", "2026-12-31", trend = TRUE, fdr = 0.1))
+  expect_equal(sent$fdr, 0.1)
+  expect_equal(attr(x, "fdr")$p_star, 0.01)
+})
+
 test_that("the area of each class through time: the step reaches the services, key figures and chart", {
   sent <- NULL
   row <- function(date, class, label, ha, ...) list(region = "lake", date = date, class = class, label = label, ha = ha,

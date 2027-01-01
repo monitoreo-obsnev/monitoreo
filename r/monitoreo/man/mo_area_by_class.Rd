@@ -37,7 +37,8 @@ mo_area_by_class(
   terrain = NULL,
   categorical = NULL,
   other_year = NULL,
-  min_years = NULL
+  min_years = NULL,
+  fdr = NULL
 )
 }
 \arguments{
@@ -199,6 +200,9 @@ Sankey diagram of the broad land covers (of the first feature of the region, nam
 several).}
 
 \item{min_years}{with \code{trend}: the years with data that each pixel needs (see \code{mo_trend_map()}).}
+
+\item{fdr}{with \code{trend}, instead of \code{alpha}: the trends significant at this false discovery rate (e.g. 0.1) of
+Benjamini and Hochberg (1995) over the pixels of the region, with the same threshold as \code{mo_trend_map()}.}
 }
 \value{
 A data.frame (region, class, label and, for a land cover map, map, year and landcover; for breaks,
@@ -214,7 +218,11 @@ A data.frame (region, class, label and, for a land cover map, map, year and land
   step, first_last_percent, first_lowest_percent and lowest_last_percent, the changes in \%, with first_last_unsure,
   ..., \code{TRUE} if the pixels without data could turn the change round, first_last_ha, ..., the changes in hectares,
   to read together with the percent, which is \code{NA} from 0 ha, and n_steps, without the steps marked);
-  \code{mo_plot()} then draws the hectares over time, a panel per class.
+  \code{mo_plot()} then draws the hectares over time, a panel per class. With \code{trend}, the attribute by_chance (a list;
+  its text is printed): the hectares that would be significant if no pixel had a trend, \code{alpha} of those tested, half
+  of them decreases and half increases (also the column by_chance_ha), which is a mean and not a limit; or, with
+  \code{fdr}, those of the significant ones expected to be false, and the attribute fdr with the threshold
+  (\code{p_star}) and the pixels that it compares (\code{m}).
 }
 \description{
 The area of each class of one of: a land cover map of a year (\code{landcover}, see \code{mo_landcover_maps()}),
@@ -250,6 +258,8 @@ attr(x, "summary")
 mo_plot(x)
 # where the NDVI goes up or down
 mo_area_by_class(mo_wdpa(389011), "NDVI", "Modis", "2001-01-01", "2024-12-31", trend = TRUE)
+# the same with a false discovery rate (Benjamini-Hochberg)
+mo_area_by_class(mo_wdpa(389011), "NDVI", "Modis", "2001-01-01", "2024-12-31", trend = TRUE, fdr = 0.1)
 # the ecoregions of a protected area, and the hectares of each biome
 x <- mo_area_by_class(mo_wdpa(389011), "ECOREGION", "RESOLVE")
 attr(x, "by_group")
@@ -258,6 +268,10 @@ attr(x, "by_group")
 \references{
 Wu, Q. (2020). geemap: A Python package for interactive mapping with Google Earth Engine. Journal of
   Open Source Software, 5(51), 2305. \doi{10.21105/joss.02305}
+
+Wilks, D. S. (2016). "The stippling shows statistically significant grid points": How research results are routinely
+  overstated and overinterpreted, and what to do about it. Bulletin of the American Meteorological Society, 97(12),
+  2263--2273. \doi{10.1175/BAMS-D-15-00267.1}
 
 Gorelick, N., Hancher, M., Dixon, M., Ilyushchenko, S., Thau, D., & Moore, R. (2017). Google Earth Engine:
   Planetary-scale geospatial analysis for everyone. Remote Sensing of Environment, 202, 18--27.

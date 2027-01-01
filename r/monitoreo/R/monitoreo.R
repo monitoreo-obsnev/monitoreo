@@ -3387,6 +3387,8 @@ area_summary <- function(items) {
 #' @param test with \code{trend}: the trend test, \code{"mk"}, \code{"mk-ar1"}, \code{"hamed-rao"} or \code{"tfpw"} (see
 #'   \code{mo_trend_table()}).
 #' @param min_years with \code{trend}: the years with data that each pixel needs (see \code{mo_trend_map()}).
+#' @param fdr with \code{trend}, instead of \code{alpha}: the trends significant at this false discovery rate (e.g. 0.1) of
+#'   Benjamini and Hochberg (1995) over the pixels of the region, with the same threshold as \code{mo_trend_map()}.
 #' @param metric the temporal metric (default: the median; with \code{trend}, that of each year, the mean).
 #' @return A data.frame (region, class, label and, for a land cover map, map, year and landcover; for breaks,
 #'   value_from and value_to; ha, percent; for breaks and trend, coverage: the fraction of the region with data, with a
@@ -3401,13 +3403,21 @@ area_summary <- function(items) {
 #'   step, first_last_percent, first_lowest_percent and lowest_last_percent, the changes in \%, with first_last_unsure,
 #'   ..., \code{TRUE} if the pixels without data could turn the change round, first_last_ha, ..., the changes in hectares,
 #'   to read together with the percent, which is \code{NA} from 0 ha, and n_steps, without the steps marked);
-#'   \code{mo_plot()} then draws the hectares over time, a panel per class.
+#'   \code{mo_plot()} then draws the hectares over time, a panel per class. With \code{trend}, the attribute by_chance (a list;
+#'   its text is printed): the hectares that would be significant if no pixel had a trend, \code{alpha} of those tested, half
+#'   of them decreases and half increases (also the column by_chance_ha), which is a mean and not a limit; or, with
+#'   \code{fdr}, those of the significant ones expected to be false, and the attribute fdr with the threshold
+#'   (\code{p_star}) and the pixels that it compares (\code{m}).
 #' @section References: The result carries its references (with DOI): those of the land cover map and of its table of
 #'   correspondences, or of the formula or algorithm of the variable, of its Earth Engine datasets, of the method
 #'   (Mann-Kendall and Sen for the trend), of the region, of Google Earth Engine and of MonitorEO, and the credits that
 #'   the terms of use of the data ask for. \code{mo_references()} prints them.
 #' @references Wu, Q. (2020). geemap: A Python package for interactive mapping with Google Earth Engine. Journal of
 #'   Open Source Software, 5(51), 2305. \doi{10.21105/joss.02305}
+#'
+#' Wilks, D. S. (2016). "The stippling shows statistically significant grid points": How research results are routinely
+#'   overstated and overinterpreted, and what to do about it. Bulletin of the American Meteorological Society, 97(12),
+#'   2263--2273. \doi{10.1175/BAMS-D-15-00267.1}
 #'
 #' Gorelick, N., Hancher, M., Dixon, M., Ilyushchenko, S., Thau, D., & Moore, R. (2017). Google Earth Engine:
 #'   Planetary-scale geospatial analysis for everyone. Remote Sensing of Environment, 202, 18--27.
@@ -3428,6 +3438,8 @@ area_summary <- function(items) {
 #' mo_plot(x)
 #' # where the NDVI goes up or down
 #' mo_area_by_class(mo_wdpa(389011), "NDVI", "Modis", "2001-01-01", "2024-12-31", trend = TRUE)
+#' # the same with a false discovery rate (Benjamini-Hochberg)
+#' mo_area_by_class(mo_wdpa(389011), "NDVI", "Modis", "2001-01-01", "2024-12-31", trend = TRUE, fdr = 0.1)
 #' # the ecoregions of a protected area, and the hectares of each biome
 #' x <- mo_area_by_class(mo_wdpa(389011), "ECOREGION", "RESOLVE")
 #' attr(x, "by_group")
@@ -3438,7 +3450,8 @@ mo_area_by_class <- function(region, variable = NULL, sensor = NULL, start = NUL
                              interannual = "mean", step = NULL, part = NULL, alpha = 0.05, test = "mk", season = NULL,
                              quality = NULL, scale = NULL, csv = NULL, chart = NULL, collection = NULL, where = NULL,
                              image = NULL, band = NULL, band_reducer = NULL, band_scale = NULL, band_offset = NULL,
-                             unit = NULL, terrain = NULL, categorical = NULL, other_year = NULL, min_years = NULL) {
+                             unit = NULL, terrain = NULL, categorical = NULL, other_year = NULL, min_years = NULL,
+                             fdr = NULL) {
   if (is.null(landcover)) check_data(variable, sensor, collection, image, band, band_scale, band_offset, unit, terrain,
                                      band_reducer = band_reducer, categorical = categorical)
   res <- services()$area_by_class(region, variable, sensor, start, end, metric, temporal, interannual, season, quality,
@@ -3451,9 +3464,14 @@ mo_area_by_class <- function(region, variable = NULL, sensor = NULL, start = NUL
                                   band_scale = band_scale, band_offset = band_offset, unit = unit, terrain = terrain,
                                   categorical = categorical,
                                   other_year = if (is.null(other_year)) NULL else as.integer(other_year),
-                                  min_years = if (is.null(min_years)) NULL else as.integer(min_years))
+                                  min_years = if (is.null(min_years)) NULL else as.integer(min_years), fdr = fdr)
   df <- rows_df(res$rows)
   for (k in c("title", "mode", "unit", "scale", "csv", "chart")) attr(df, k) <- res[[k]]
+  if (!is.null(res$by_chance)) {  # of a trend: the hectares that chance alone would give
+    attr(df, "by_chance") <- res$by_chance
+    message(res$by_chance$text)
+  }
+  if (!is.null(res$fdr)) attr(df, "fdr") <- res$fdr
   if (!is.null(res$by_landcover)) attr(df, "by_landcover") <- rows_df(res$by_landcover)
   if (!is.null(res$by_group)) attr(df, "by_group") <- rows_df(res$by_group)  # the biomes of the ecoregions
   for (k in c("changed_ha", "unchanged_ha")) if (!is.null(res[[k]])) attr(df, k) <- unlist(res[[k]])

@@ -918,7 +918,8 @@ def class_map(region: dict, variable: Optional[str] = None, sensor: Optional[str
               image: Optional[str] = None, band: Optional[Union[str, List[str]]] = None,
               band_reducer: Optional[str] = None, band_scale: Optional[float] = None, band_offset: Optional[float] = None,
               unit: Optional[str] = None, terrain: Optional[str] = None, categorical: bool = False,
-              min_years: Optional[int] = None, where: Optional[list] = None, preview: bool = True):
+              min_years: Optional[int] = None, where: Optional[list] = None, preview: bool = True,
+              fdr: Optional[float] = None):
 	"""Map of the classes whose hectares area_by_class gives, with the same arguments and colours (one period: not by
 	steps): its Earth Engine tiles (XYZ, valid for some hours), the legend of its classes and a PNG preview with the
 	outline of the region. To check that the hectares are those of what they should be (the water of a reservoir, not
@@ -929,9 +930,11 @@ def class_map(region: dict, variable: Optional[str] = None, sensor: Optional[str
 	if trend:
 		_dates(variable, sensor, source, 'trends', start=start, end=end)
 	what = f"landcover_{landcover}_{year or ''}" if landcover else _data(variable, sensor, source)
-	png = _out(_stem('classes', what, 'trend' if trend else 'breaks' if breaks else '', start, end), 'png') if preview else None
+	kind = f'trend_fdr{fdr:g}' if trend and fdr else 'trend' if trend else 'breaks' if breaks else ''
+	png = _out(_stem('classes', what, kind, start, end), 'png') if preview else None
 	res = services.class_map(region, variable, sensor, start, end, metric, temporal, interannual, season, quality, landcover,
-	                         year, breaks, trend, step, part, alpha, test, scale, min_years, thumbnail=png, where=where, **source)
+	                         year, breaks, trend, step, part, alpha, test, scale, min_years, thumbnail=png, where=where, fdr=fdr,
+	                         **source)
 	return [_text(res)] + _preview(res)
 
 
@@ -1029,7 +1032,7 @@ def area_by_class(region: dict, variable: Optional[str] = None, sensor: Optional
                   band_reducer: Optional[str] = None, band_scale: Optional[float] = None,
                   band_offset: Optional[float] = None, unit: Optional[str] = None, terrain: Optional[str] = None,
                   categorical: bool = False, min_years: Optional[int] = None,
-                  where: Optional[list] = None):
+                  where: Optional[list] = None, fdr: Optional[float] = None):
 	"""Hectares and % of each class over each feature of a region, of one of: landcover, a land cover map of a year
 	(landcover_maps; e.g. "CORINE", 2018), with the broad land cover of each class, without variable (with other_year, its
 	changes: each pair of classes and a Sankey diagram); breaks, the map of a variable (as map_layer, also the fixed layers) cut
@@ -1037,7 +1040,8 @@ def area_by_class(region: dict, variable: Optional[str] = None, sensor: Optional
 	the open water of a reservoir each year: NDWI, breaks [0] (flooded crops can stay below 0: LSWI in the weeks of the flooding,
 	quality {"water": false}, with the NDVI); or trend true, the trend on
 	each pixel (as trend_map: step, part, min_years, metric of each year, default mean): significant decrease, increase or none
-	(p < alpha). The % is of the area with a class. Writes a CSV and a chart."""
+	(p < alpha or, as trend_map, fdr), with by_chance, what chance alone would give: tell it. The % is of the area with a class.
+	Writes a CSV and a chart."""
 	_ready()
 	if landcover:
 		source, what = {}, f"landcover_{landcover}_{year or ''}" + (f'_{other_year}' if other_year else '')
@@ -1049,14 +1053,16 @@ def area_by_class(region: dict, variable: Optional[str] = None, sensor: Optional
 		what = _data(variable, sensor, source)
 	if breaks and step and not trend:
 		_dates(variable, sensor, source, 'area by class in steps', start=start, end=end)
-	stem = _stem('areas', what, 'trend' if trend else 'breaks' if breaks else '', step if breaks and not trend else '', start, end)
+	kind = f'trend_fdr{fdr:g}' if trend and fdr else 'trend' if trend else 'breaks' if breaks else ''
+	stem = _stem('areas', what, kind, step if breaks and not trend else '', start, end)
 	res = services.area_by_class(region, variable, sensor, start, end, metric, temporal, interannual, season, quality,
 	                             landcover, year, breaks, trend, step, part, alpha, test=test, scale=scale,
 	                             csv=_out(stem, 'csv'),
 	                             chart=_out(stem, 'png'), where=where, other_year=other_year,
-	                             min_years=min_years, **source)
+	                             min_years=min_years, fdr=fdr, **source)
 	summary = {k: res.get(k) for k in ('title', 'mode', 'step', 'season', 'unit', 'scale', 'by_landcover', 'by_group', 'changed_ha',
-	                                    'unchanged_ha', 'summary', 'empty_steps', 'n_steps', 'rows', 'csv', 'chart', 'readme', 'parameters', 'references', 'credits', 'manual')
+	                                    'unchanged_ha', 'summary', 'empty_steps', 'n_steps', 'by_chance', 'fdr',
+	                                    'rows', 'csv', 'chart', 'readme', 'parameters', 'references', 'credits', 'manual')
 	           if res.get(k) is not None}
 	_notes(summary, res)
 	if len(summary.get('rows') or []) > MAX_ROWS_SHOWN:

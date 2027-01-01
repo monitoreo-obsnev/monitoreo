@@ -762,15 +762,22 @@ def fdr_counts(histogram):
 	return [row[1] for row in rows]
 
 
-def fdr_mask(img, geometry, scale, q, grid=None, sample=None):
-	"""IMG (trend_image) with only its pixels with p <= p* of Benjamini-Hochberg at the rate Q over GEOMETRY (computed
-	in Earth Engine: a histogram of the p-values at SCALE, on the pixels of GRID or on those under SAMPLE random
-	points, see fdr_histogram), and the threshold (bh_threshold)."""
+def fdr_threshold(img, geometry, scale, q, grid=None, sample=None):
+	"""The threshold of Benjamini-Hochberg (bh_threshold) at the rate Q of the p-values of IMG (trend_image) over GEOMETRY
+	(computed in Earth Engine: a histogram of the p-values at SCALE, on the pixels of GRID or on those under SAMPLE random
+	points, see fdr_histogram), with 'scale' and, with SAMPLE, 'sampled'."""
 	counts = fdr_counts(fdr_histogram(img, geometry, scale, grid=grid, sample=sample).getInfo())
 	info = bh_threshold(counts, q) if counts else {'q': q, 'p_star': None, 'm': 0, 'significant': 0}
 	info['scale'] = scale  # the pixels of the p-values (m)
 	if sample:
 		info['sampled'] = True  # m: the pixels under random points of the region
+	return info
+
+
+def fdr_mask(img, geometry, scale, q, grid=None, sample=None):
+	"""IMG (trend_image) with only its pixels with p <= p* of Benjamini-Hochberg at the rate Q over GEOMETRY, and the
+	threshold (fdr_threshold)."""
+	info = fdr_threshold(img, geometry, scale, q, grid, sample)
 	p_star = info['p_star'] or 0
 	return img.updateMask(img.select('p_value').lte(p_star) if p_star else ee.Image.constant(0)), info
 

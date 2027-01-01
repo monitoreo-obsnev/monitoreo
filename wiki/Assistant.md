@@ -817,6 +817,10 @@ CORINE?» gives a Sankey diagram and the hectares of each change. «Hectares of 
 of each ecoregion with its biome and their colours, and those of each biome (see
 [Ecoregions and biomes](#ecoregions-and-biomes)).
 
+For a trend, under the answer there is a line written by MonitorEO with the hectares that chance alone would give, so that they are
+compared with those found. Ask for «a false discovery rate of 10 %» to have only the trends significant at that rate (with the cloud models). See
+[Concepts](Concepts#hectares-expected-by-chance-in-the-trend).
+
 **The map of the classes.** Under its chart, the result has the map of the classes, with the breaks in its legend and the
 colours of the table; it is in the report too. It shows where the hectares are, so you can check that they are the water
 of the reservoir and not the shadows of its hills, and whether the break is good. On the interactive map, **Layer** shows

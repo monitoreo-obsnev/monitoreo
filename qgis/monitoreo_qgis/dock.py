@@ -1211,6 +1211,19 @@ def panel_fields(analysis, params):
 	def field(name, value, given=True, param=None):
 		fields[name] = {'value': value, 'given': given, 'name': param or name}
 
+	def trend_fdr(alpha):
+		"""The false discovery rate of Benjamini-Hochberg of the group Trends, instead of ALPHA."""
+		if p.get('fdr') is None:
+			field('trend_fdr', None, False, 'fdr')
+			return
+		try:
+			q = services.trends.check_fdr(p['fdr'], alpha)
+			if round(q, 4) != q:  # the box of q has 4 decimals: not another rate than that of the parameters
+				raise ValueError('the panel takes q with 4 decimals at most')
+			field('trend_fdr', q, True, 'fdr')
+		except ValueError as e:
+			reports.append(missing('fdr', p['fdr'], str(e)))
+
 	def colours(name):
 		"""The Colour range NAME from the parameters percentiles, vmin and vmax (those of the service: the defaults
 		without them)."""
@@ -1411,16 +1424,7 @@ def panel_fields(analysis, params):
 			                       '(Significant pixels only) or every pixel'))
 		else:
 			field('trend_alpha', p.get('alpha') == ALPHA, 'alpha' in p, 'alpha')
-		if p.get('fdr') is not None:  # the false discovery rate of Benjamini-Hochberg, instead of alpha
-			try:
-				q = services.trends.check_fdr(p['fdr'], p.get('alpha'))
-				if round(q, 4) != q:  # the box of q has 4 decimals: not another rate than that of the parameters
-					raise ValueError('the panel takes q with 4 decimals at most')
-				field('trend_fdr', q, True, 'fdr')
-			except ValueError as e:
-				reports.append(missing('fdr', p['fdr'], str(e)))
-		else:
-			field('trend_fdr', None, False, 'fdr')
+		trend_fdr(p.get('alpha'))
 		colours('trend_colours')
 	elif key in ('map', 'export_map', 'zones', 'transect'):
 		take('map_metric', 'metric', metrics)
@@ -1489,8 +1493,12 @@ def panel_fields(analysis, params):
 			take('trend_part', 'part')
 			take('trend_metric', 'metric', metrics, 'mean' if p.get('metric') is None else _MISSING)
 			take('trend_test', 'test', TREND_TESTS)
-			used.add('min_years')
+			used.update(('min_years', 'alpha', 'fdr'))
 			field('trend_min_years', p.get('min_years'), 'min_years' in p, 'min_years')
+			other = None if p.get('alpha') in (None, ALPHA) else p['alpha']  # 0.05: the one of its classes, without fdr
+			if other is not None:
+				reports.append(missing('alpha', other, f'the panel takes the trends as significant with p < {ALPHA:g}'))
+			trend_fdr(other)
 		else:
 			field('area_kind', 'classes')
 	elif analysis == 'timelapse':
@@ -5804,7 +5812,7 @@ class MonitorEODock(QDockWidget):
 		else:
 			opts = dict(var, trend=True, step=self.trend_step.currentData(), metric=self.trend_metric.currentData(),
 			            test=self.trend_test.currentData(), part=self.trend_part.currentData() if self.trend_step.currentData() != 'annual' else None,
-			            **self.min_years_args())
+			            fdr=self.trend_fdr_q.value() if self.trend_fdr.isChecked() else None, **self.min_years_args())
 		return 'area_by_class', dict(region=region, **opts)
 
 	def run_areas(self):

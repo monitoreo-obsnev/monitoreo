@@ -444,6 +444,10 @@ Con comas decimales, con punto y coma y entre comillas (`--breaks "0;0,05;0,1"`)
 El corte 0 del NDWI es para agua abierta. Para los cultivos inundados, usa el LSWI en las semanas de la inundación (mira
 [la inundación de los arrozales](Conceptos#la-inundación-de-los-arrozales)).
 
+Con `--trend`, una línea debajo de la tabla dice cuántas hectáreas daría solo el azar (el 5 % de las analizadas con `--alpha 0.05`,
+la mitad en cada sentido). `--fdr 0.1`, en vez de `--alpha`, toma las tendencias significativas con esa tasa de falsos descubrimientos,
+y la línea dice cuántas de sus hectáreas se espera que sean falsas (ver [Conceptos](Conceptos#hectáreas-esperadas-por-azar-en-la-tendencia)).
+
 Con una capa categórica (`ECOREGION` o `BIOME`, sensor `RESOLVE`) y sin `--breaks` ni `--trend`, sus propias clases con
 superficie en la región, cada una con su color en el gráfico: las ecorregiones con su bioma (`group_label` en la tabla;
 `group` y `group_label` en el CSV). `--breaks` o `--trend` con ella dan un error: sus clases son las suyas.
