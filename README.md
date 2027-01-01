@@ -104,6 +104,13 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
+### Unreleased
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Results viewer** (fix): In the charts with an annual step, the label of each year is under its point. With a season such as July to October, the points fell between the labels of two years and the first year had none.
+- **Command line**: `--breaks 0 0.05 0.1`, with spaces, does the same as `--breaks 0,0.05,0.1`. It gave «unrecognized arguments».
+- **Assistant** (fix): The titles and the report give the name of a protected area that the user gave by its WDPA ID, with its number: «Mar Menor (...) (WDPA 555524031)». They only had the number. The areas found by their name have their number too.
+- **Results viewer** (fix): Without `region` in its YAML, a report takes the name of the protected area, the administrative unit or the country from its tables. It said «Region».
+- **Python package, Command line, MCP server, R package, QGIS plugin, Earth Engine app**: The search of protected areas also takes a WDPA ID, and says which area it is.
+
 ### [v0.3.166](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.166) · 2027-01-01 · package 0.3.176
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app**: The warning of the steps with data on a part of the region names the pixel filter that removes most of the lowest one, and how to turn it off, in the series, the trends, the comparisons, the anomalies, the recovery and the area by class of each step: over the lava of La Palma, «In 2022, the lowest one: the water filter removes 66% of Lava 2021... --no-water... Or remove only the permanent water... --water permanent». It only said not to compare them.
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app, Results viewer**: The charts draw hollow every step that this warning names (data on less than 80 % of what the best step sees), not only those under half of the region, and the CSV and the table of the command line mark them in their column `low_coverage`. The hollow diamonds are still only the steps with a part of their days or images.

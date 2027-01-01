@@ -5040,11 +5040,15 @@ var MonitorEO = (function () {
 
 	// areas.find_protected_areas: ee.FeatureCollection (without geometries) of the protected areas whose name contains
 	// TEXT, in any case and with or without accents (without the closest names of the package when none does); with
-	// RAMSAR, only the Ramsar sites
+	// RAMSAR, only the Ramsar sites; with a WDPA ID as TEXT, the area of that number
 	function findProtectedAreas(text, limit, ramsar) {
 		var fc = ee.FeatureCollection(WDPA);
 		if (ramsar) fc = fc.filter(ee.Filter.stringContains('DESIG_ENG', RAMSAR));
-		return searchNames(fc, ['NAME', 'NAME_ENG'], text).map(function (x) { return x.set('RANK', wdpaRank(x)); })
+		var number = /^\s*(?:WDPA\s*)?(\d+)\s*$/i.exec(text);
+		var ids = number ? [Number(number[1])] : [];
+		var found = number ? fc.filter(ee.Filter.or(ee.Filter.inList('SITE_ID', ids), ee.Filter.inList('WDPAID', ids))) :
+			searchNames(fc, ['NAME', 'NAME_ENG'], text);
+		return found.map(function (x) { return x.set('RANK', wdpaRank(x)); })
 			.sort('RANK').limit(limit || 20).map(function (x) {
 				return ee.Feature(null, x.toDictionary(WDPA_FIELDS.concat(['GIS_AREA'])));
 			});

@@ -145,8 +145,17 @@ named_season <- function(res) {
   if (identical(as.character(res$step), "annual") && length(s) == 2 && s[2] < s[1]) s else NULL
 }
 
-# The names of the seasons that start on the dates D: "2022-23" (one cut by the period has that of the whole one).
+# What names the steps of the result TS on the axis of its chart: its season ("2022-23"), "year" for the other annual ones,
+# whose label goes under its point and not on the 1 January of the axis of dates; NULL for the others.
+axis_season <- function(ts) {
+  season <- attr(ts, "season")
+  if (is.null(season) && identical(as.character(attr(ts, "step")), "annual")) "year" else season
+}
+
+# The names of the seasons that start on the dates D: "2022-23" (one cut by the period has that of the whole one), or the
+# year alone with the SEASON "year" (axis_season).
 season_names <- function(d, season) {
+  if (identical(season, "year")) return(format(d, "%Y"))
   year <- as.integer(format(d, "%Y")) - as.integer(format(d, "%m-%d") < season[1])
   sprintf("%d-%02d", year, (year + 1L) %% 100L)
 }
@@ -157,7 +166,7 @@ season_breaks <- function(d) {
   d[(seq_along(d) - 1) %% ceiling(length(d) / 12) == 0]
 }
 
-# The axis of the dates D of a chart named by their SEASON: a scale of ggplot2, or the axis of a plot of base graphics made
+# The axis of the dates D of a chart named by their SEASON (axis_season): a scale of ggplot2, or the axis of a plot of base graphics made
 # with xaxt = season_xaxt(season); nothing without a season.
 season_scale <- function(d, season) {
   if (is.null(season) || length(d) == 0) return(NULL)
@@ -183,6 +192,7 @@ cited <- function(df, res) {
   # the steps that see only part of the region (or none of it), left out or only warned of
   attr(df, "partial_steps") <- if (length(res$partial_steps)) rows_df(res$partial_steps) else NULL
   attr(df, "season") <- named_season(res)  # the season that names its steps in mo_plot(), if there is one
+  if (!is.null(res$step)) attr(df, "step") <- as.character(res$step)
   data_warnings(res)
   class(df) <- unique(c("mo_result", class(df)))  # its attributes kept when it is subset (`[.mo_result`)
   df
@@ -952,7 +962,7 @@ not_contained <- function(rows, text, what, hint = NULL) {
 
 #' Protected areas of the World Database on Protected Areas (WDPA)
 #'
-#' @param text text of their name, in any case and with or without accents.
+#' @param text text of their name, in any case and with or without accents, or a WDPA ID (e.g. \code{"389011"}).
 #' @param limit maximum number of areas.
 #' @param designation \code{"ramsar"}: only the Ramsar sites (Wetlands of International Importance; those that the
 #'   WDPA has only as points are not there).
@@ -2075,7 +2085,7 @@ mo_plot <- function(ts) {
     return(invisible(ts))
   }
   if (isTRUE(attr(ts, "bars"))) return(plot_bars(ts, title, unit, gg, src))
-  season <- attr(ts, "season")  # the axis with "2022-23"
+  season <- axis_season(ts)  # the axis with "2022-23"
   if (gg) {
     return(ggplot2::ggplot(ts, ggplot2::aes(x = date, y = value, colour = region)) + season_scale(ts$date, season) +
       ggplot2::geom_line() + ggplot2::geom_point(size = 1) +
@@ -2127,7 +2137,7 @@ plot_bars <- function(ts, title, unit, gg, src) {
   regions <- unique(ts$region)
   days <- sort(unique(as.numeric(ts$date)))
   width <- 0.8 * (if (length(days) > 1) min(diff(days)) else 1)
-  season <- attr(ts, "season")
+  season <- axis_season(ts)
   cut <- is_partial(ts)  # the steps with only a part of their days: hollow bars
   note <- if (any(cut)) partial_label
   if (gg) {
@@ -2222,7 +2232,7 @@ plot_recovery <- function(ts, title, gg, src) {
   }, ""))
   marks <- marks[!is.na(marks$date), ]
   unit <- attr(ts, "unit")
-  season <- attr(ts, "season")
+  season <- axis_season(ts)
   if (gg) {
     p <- ggplot2::ggplot(s, ggplot2::aes(x = date, y = value, colour = region)) + season_scale(s$date, season)
     if (is.finite(lo) && is.finite(hi)) {
@@ -2268,7 +2278,7 @@ plot_anomalies <- function(ts, title, gg, src) {
   th <- attr(ts, "threshold")
   th <- if (length(th) == 1 && is.finite(th)) as.numeric(th) else 1.5
   width <- bar_days(d$date)
-  season <- attr(ts, "season")
+  season <- axis_season(ts)
   regions <- unique(d$region)
   if (gg) {
     d$ink <- cols[ifelse(d$z < 0, 1, 2)]
@@ -2309,7 +2319,7 @@ plot_image_count <- function(ts, title, gg, src) {
   width <- bar_days(d$date)
   regions <- unique(d$region)
   label <- "valid observations per pixel with data"
-  season <- attr(ts, "season")
+  season <- axis_season(ts)
   if (gg) {
     p <- ggplot2::ggplot(d, ggplot2::aes(x = date)) +
       ggplot2::geom_col(ggplot2::aes(y = observations), width = width, fill = "#6baed6") + season_scale(d$date, season) +
@@ -2406,7 +2416,7 @@ plot_area_steps <- function(ts, title, gg, src) {
   d <- as.data.frame(ts)
   d$date <- as.Date(d$date)
   cl <- attr(ts, "classes")
-  season <- attr(ts, "season")
+  season <- axis_season(ts)
   marked <- function(k) if (k %in% names(d)) !is.na(d$ha) & !is.na(d[[k]]) & d[[k]] != 0 else rep(FALSE, nrow(d))
   cut <- marked("partial")
   low <- marked("low_coverage") & !cut

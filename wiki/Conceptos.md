@@ -1946,6 +1946,10 @@ asistente y el visor de resultados. La nieve de 2022-23 es la del invierno de 20
 tendencia de «2000-01 a 2024-25» tiene 25 temporadas. Si el periodo empieza o acaba dentro de una temporada, la parte que
 queda lleva el nombre de la entera (desde el 1 de enero de 2000, la primera es 1999-00).
 
+En las gráficas con paso anual, la etiqueta de cada año o temporada está debajo de su punto, que va en el primer día de su
+temporada: con `['07-01', '10-31']`, el valor de 2020 está en el 1 de julio de 2020, y su etiqueta también. Si no caben todas,
+se escribe una de cada varias.
+
 Los archivos conservan números y fechas, para que cualquier programa los lea: en el CSV, `date` es el día en que empieza la
 temporada (`2022-10-01`), y las columnas de años (`first_year`, `last_year`) tienen el año en que empieza (2022). Los demás
 pasos (meses, 16 días) y las temporadas dentro de un año conservan sus fechas.

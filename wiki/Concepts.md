@@ -1913,6 +1913,10 @@ assistant and the results viewer. The snow of 2022-23 is that of the winter of 2
 trend of 25 years «2000-01 to 2024-25» has 25 seasons. If the period starts or ends inside a season, the part of it that is
 left has the name of the whole one (from 1 January 2000, the first one is 1999-00).
 
+In the charts with an annual step, the label of each year or season is under its point, which is on the first day of its
+season: with `['07-01', '10-31']`, the value of 2020 is on 1 July 2020 and so is its label. When they do not all fit, one in
+every few is written.
+
 The files keep numbers and dates, so that any program can read them: in the CSV, `date` is the day on which the season
 starts (`2022-10-01`), and the columns of years (`first_year`, `last_year`) have the year in which it starts (2022).
 The other steps (months, 16 days) and the seasons inside a year keep their dates.

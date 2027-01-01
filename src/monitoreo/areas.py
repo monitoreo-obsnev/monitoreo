@@ -686,8 +686,7 @@ def _of(k, v, spec, inside):
 		return ee.FeatureCollection(_features_from_file(v, spec.get('layer'), spec.get('name_field'), spec.get('simplify')))
 	if k == 'wdpa_id':
 		ids = [int(x) for x in (v if isinstance(v, (list, tuple)) else [v])]
-		f = ee.Filter.Or(ee.Filter.inList('SITE_ID', ids), ee.Filter.inList('WDPAID', ids))
-		return _fetched(json.dumps({k: ids}), _named(ee.FeatureCollection(WDPA).filter(f), 'NAME'))
+		return _fetched(json.dumps({k: ids}), _named(ee.FeatureCollection(WDPA).filter(_wdpa_filter(ids)), 'NAME'))
 	if k == 'wdpa_name':
 		return _fetched(json.dumps({k: v}), _named(ee.FeatureCollection(WDPA).filter(ee.Filter.eq('NAME', v)), 'NAME'))
 	if k == 'ecoregion_id':
@@ -976,7 +975,8 @@ def find_protected_areas(text, limit=20, designation=None):
 	"""Protected areas of WDPA whose name (or English name) contains TEXT, in any case and with or without accents
 	(monitoreo.placenames): [{SITE_ID (the WDPA ID), NAME, COUNTRY (the name of that of its ISO3 code), ...}]; with
 	DESIGNATION 'ramsar', only the Ramsar sites (Wetlands of International Importance). When no name contains TEXT, the
-	areas with the closest names (a typo), each with closest: True."""
+	areas with the closest names (a typo), each with closest: True. With a WDPA ID as TEXT ('555524031', 'WDPA
+	555524031'), the area of that number."""
 	fc = ee.FeatureCollection(WDPA)
 	if designation:
 		if str(designation).strip().lower() != 'ramsar':
@@ -987,7 +987,25 @@ def find_protected_areas(text, limit=20, designation=None):
 		found = found.map(lambda x: x.set('RANK', wdpa_rank(x))).sort('RANK').limit(int(n))
 		found = found.map(lambda x: ee.Feature(None, x.toDictionary(WDPA_FIELDS + ['GIS_AREA'])))
 		return [wdpa_row(x['properties']) for x in found.getInfo()['features']]
+	number = re.fullmatch(r'\s*(?:WDPA\s*)?(\d+)\s*', str(text), re.I)
+	if number:
+		return rows(fc.filter(_wdpa_filter([int(number[1])])), limit)
 	return _found(fc, ['NAME', 'NAME_ENG'], text, limit, rows)
+
+
+def wdpa_names(ids):
+	"""The names of the protected areas of IDS, their WDPA IDs (a number or a list), each once: with Earth Engine, unless
+	their polygons are already in memory (_fetched)."""
+	ids = [int(i) for i in (ids if isinstance(ids, (list, tuple)) else [ids])]
+	got = _wdpa.get(json.dumps({'wdpa_id': ids}))
+	found = [f['name'] for f in got] if got else \
+		ee.FeatureCollection(WDPA).filter(_wdpa_filter(ids)).aggregate_array('NAME').getInfo()
+	return list(dict.fromkeys(str(n) for n in found if n))
+
+
+def _wdpa_filter(ids):
+	"""The filter of the protected areas of IDS (integers), by the field of their WDPA ID."""
+	return ee.Filter.Or(ee.Filter.inList('SITE_ID', ids), ee.Filter.inList('WDPAID', ids))
 
 
 def _found(fc, fields, text, limit, rows):

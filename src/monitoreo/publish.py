@@ -2165,10 +2165,34 @@ def _region(spec, items, lang='en'):
 				region['wdpa_id'] = w[0] if isinstance(w, list) and len(w) == 1 else w
 				break
 	if not region.get('name'):
-		names = [r for it in items for r in it['result'].get('regions') or []] or \
-			[n for it in items for n in _place_names(it['args'].get('region'), lang)]
+		names = [r for it in items for r in it['result'].get('regions') or _table_names(it)] or \
+			[n for it in items for n in _place_names(it['args'].get('region'), lang)] or \
+			_area_names(region.get('wdpa_id'), lang)
 		region['name'] = ', '.join(dict.fromkeys(names)) or ('Región' if _es(lang) else 'Region')
 	return region
+
+
+def _table_names(item):
+	"""The names of the region of ITEM in the column region of its CSV, for the regions whose features have a name of their
+	own (protected areas, administrative units, countries): [] for the others, whose features may be only numbers."""
+	region, path = item['args'].get('region'), item['result'].get('csv')
+	if not isinstance(region, dict) or not any(region.get(k) for k in ('wdpa_id', 'wdpa_name', 'admin1', 'admin2', 'country')) or \
+			not path or not os.path.exists(path):
+		return []
+	return list(dict.fromkeys(r['region'] for r in _read_csv(path) if r.get('region')))
+
+
+def _area_names(ids, lang='en'):
+	"""The names of the protected areas of IDS (a WDPA ID or a list) for a report with maps alone, which do not say them:
+	from Earth Engine if it is connected, else «Protected area WDPA» and the number."""
+	if not ids:
+		return []
+	from . import areas
+	try:
+		names = areas.wdpa_names(ids)
+	except Exception:  # publishing does not need Earth Engine
+		names = []
+	return names or [f"{'Espacio protegido' if _es(lang) else 'Protected area'} WDPA {i}" for i in _list(ids)]
 
 
 def _variables(items, lang='en'):

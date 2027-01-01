@@ -89,7 +89,7 @@ def test_the_daily_steps():
 
 def test_the_recovery_takes_the_same_axis():
 	source = _function(UI.read_text(encoding='utf-8'), 'recoveryChart')
-	assert 'dateAxis(s.dates, data, season)' in source and 'hAxis: hAxis' in source
+	assert 'dateAxis(s.dates, data, season, annual)' in source and 'hAxis: hAxis' in source
 
 
 @pytest.mark.parametrize('call, days', [(SERIES, False), (SERIES, True), ("countChart(rows, 'x')", False)])

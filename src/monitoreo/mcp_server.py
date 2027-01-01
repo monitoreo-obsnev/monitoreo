@@ -753,7 +753,7 @@ def find_protected_areas(text: str, limit: int = 10, designation: Optional[str] 
 	"""Protected areas of the World Database on Protected Areas (WDPA) whose name contains TEXT, with their WDPA ID
 	(SITE_ID), designation, IUCN category, country and area (km2). Use the SITE_ID as {"wdpa_id": ...}. designation
 	"ramsar": only the Ramsar sites (Wetlands of International Importance; those that WDPA has only as points are
-	not there). With closest: true, no name contains TEXT: ask which one."""
+	not there). With closest: true, no name contains TEXT: ask which one. TEXT may also be a WDPA ID: its area."""
 	_ready()
 	return _text(services.find_protected_areas(text, limit, **({'designation': designation} if designation else {})))
 
