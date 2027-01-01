@@ -738,6 +738,59 @@ test_that("the snow cover days: mo_plot draws a bar per day with images, those o
   expect_equal(nrow(base(ts)), 5)
 })
 
+test_that("the trends: mo_plot draws the years and the line of Sen of each part and region, as Python", {
+  # Sen's line of 2000-2009 of a series without its first year: its slope 0.01, 0.3 + 0.01 in 2001
+  answer <- function(regions = "park", parts = 0L, season = NULL) {
+    each <- expand.grid(year = 2000:2009, region = regions, part = parts, stringsAsFactors = FALSE)
+    yearly <- lapply(seq_len(nrow(each)), function(i) {
+      y <- each$year[i]
+      list(region = each$region[i], part = each$part[i], year = y, value = if (y == 2000) NULL else 0.3 + 0.01 * (y - 2000),
+           coverage = if (y == 2005) 0.3 else 1, n_pixels = 10L, n_images = 3L)
+    })
+    each <- unique(each[c("region", "part")])
+    rows <- lapply(seq_len(nrow(each)), function(i) {
+      list(region = each$region[i], part = each$part[i], key = "k", label = if (each$part[i] == 0) "year" else month.abb[each$part[i]],
+           n = 9L, tau = 1, z = 3.6, p_value = 0.0003, significant = TRUE, slope = 0.01, intercept = 0.3,
+           first_year = 2001L, last_year = 2009L, n_ratio = NULL, r1 = NULL, p_ar1 = 0.09, phi = 0.5)
+    })
+    list(rows = rows, yearly = yearly, title = "Trends of ALBEDO", unit = "1", ylabel = "Albedo", scale = 30, season = season,
+         data_source = "LANDSAT", references = list(), credits = list())
+  }
+  trend <- function(...) {
+    given <- answer(...)
+    local_mocked_bindings(services = function() list(trend_table = function(...) given), .package = "monitoreo")
+    mo_trend_table(mo_bbox(-2.9, 36.7, -2.7, 36.8), "ALBEDO", "Landsat", "2000-01-01", "2009-12-31")
+  }
+  one <- trend()
+  months <- trend(c("greenhouses", "Tabernas"), 6:7)
+  winters <- trend(season = c("12-01", "02-28"))
+  base <- mo_plot
+  environment(base) <- list2env(list(requireNamespace = function(...) FALSE), parent = environment(mo_plot))
+  grDevices::pdf(NULL)
+  on.exit(grDevices::dev.off(), add = TRUE)
+  year <- trend(parts = 1:12)
+  for (x in list(one, months, winters, year)) expect_identical(base(x), x)
+  # without its yearly values, or a table that mo_plot does not draw: a clear error at once, not when it is drawn
+  lost <- one
+  attr(lost, "yearly") <- NULL
+  expect_error(mo_plot(lost), "chart = ")
+  expect_error(mo_plot(data.frame(region = "park", difference = 1)), "chart = ")
+  skip_if_not_installed("ggplot2")
+  built <- function(x) ggplot2::ggplot_build(mo_plot(x))
+  p <- built(one)
+  expect_equal(nrow(p$data[[1]]), 9)
+  expect_equal(unlist(p$data[[2]][c("x", "xend", "y", "yend")], use.names = FALSE), c(2001, 2009, 0.31, 0.39))
+  expect_equal(p$data[[3]]$x, 2005)  # hollow
+  expect_equal(as.character(p$layout$layout$panel), "year  +0.01/year, p=0.0003")
+  expect_equal(nrow(built(months)$layout$layout), 2)  # a panel per month
+  # twelve narrow panels: the slope and the p below the month, where they fit
+  expect_equal(as.character(built(year)$layout$layout$panel)[1], "Jan\n+0.01/year, p=0.0003")
+  expect_equal(nrow(built(months)$data[[2]]), 4)  # and a line per region in each one
+  expect_equal(nrow(built(months[months$region == "Tabernas", ])$data[[2]]), 2)
+  expect_true("2000-01" %in% built(winters)$layout$panel_params[[1]]$x$get_labels() ||
+                "2002-03" %in% built(winters)$layout$panel_params[[1]]$x$get_labels())
+})
+
 test_that("a season that crosses the new year: mo_plot names it by its two years, the table keeps the date", {
   answer <- function(season) list(
     rows = lapply(1999:2003, function(y) list(region = "park", date = paste0(y, "-10-01"), value = 150 + y %% 7,
