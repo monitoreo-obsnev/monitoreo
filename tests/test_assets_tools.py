@@ -607,7 +607,7 @@ def test_the_model_learns_the_data_by_its_id(mcp):
 	              '12 monthly bands in mm sum to mm'):
 		assert words in text, words
 	assert 'band_reducer "sum" or "mean"' in ' '.join(mcp.SOURCE_DOC.split())
-	assert schema('rgb_map')['required'] == ['region', 'variable', 'sensor', 'start', 'end']  # the catalog only
+	assert schema('rgb_map')['required'] == ['region', 'variable', 'start', 'end']  # the catalog only
 	assert schema('describe_asset')['required'] == ['asset']
 	assert not schema('community_datasets').get('required') and not schema('community_themes').get('required')
 	assert schema('community_datasets')['properties']['limit']['default'] is None  # all of them

@@ -3849,7 +3849,7 @@ vez prueban, así que está desactivado por defecto y conviene leerlo junto al m
 serie temporal (`step` diario, mensual, de 16 días o anual): su valor menos la media de la misma parte del año (ese mes, esos
 16 días; el año) en los años del periodo de referencia (`reference`, por defecto todo el periodo; una que
 empieza antes de `start`, como el estudio de 2021 a 2025 frente a 2017 a 2020, hace que la serie empiece con ella, y un aviso
-lo dice; no puede acabar después de `end`), dividido por su desviación típica (muestral). Una parte del año necesita al menos `min_years` (3) valores en
+lo dice si eso añade pasos; no puede acabar después de `end`), dividido por su desviación típica (muestral). Una parte del año necesita al menos `min_years` (3) valores en
 la referencia; con menos, o sin variación entre ellos, no tiene z. Un paso diario (p. ej., una ola de calor) se compara
 con los días de los años de referencia a menos de 7 días de la misma fecha, porque un día al año es poco y a menudo
 está nublado.

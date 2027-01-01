@@ -940,10 +940,11 @@ def item_facts(tool, args, result=None, names=None):
 		facts += _breaks_facts(args, result or {})
 	if tool == 'anomalies':
 		ref = (result or {}).get('reference') or args.get('reference') or [args.get('start'), args.get('end')]
+		began = str((result or {}).get('start') or ref[0])  # the first day of the series: START if the reference adds no step
 		facts.append(('Reference', f"{period_text(ref[0], ref[1])}: mean and standard deviation of each part of the "
 		                           f"year in its years (at least {args.get('min_years') or 3})"
 		                          + (f"; the series starts with it, on {ref[0]}" if args.get('start') and
-		                             str(ref[0]) < str(args['start']) else '')))
+		                             str(ref[0]) < str(args['start']) and began == str(ref[0]) else '')))
 		facts.append(('Episodes', f"consecutive steps with |z| ≥ {float(args.get('threshold') or 1.5):g} of the same "
 		                          'sign'))
 	if tool in ('compare_map', 'download_comparison') and args.get('z') and args.get('detrend'):

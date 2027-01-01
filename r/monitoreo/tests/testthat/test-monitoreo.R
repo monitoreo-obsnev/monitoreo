@@ -1236,6 +1236,26 @@ test_that("a computation without mo_init(), with the services of Python", {
   expect_error(mo_run_parameters(p), "run mo_init() first", fixed = TRUE)
 })
 
+test_that("a Python of micromamba that reticulate cannot start: the message says to set RETICULATE_CONDA", {
+  hint <- getFromNamespace("other_python", "monitoreo")
+  text <- hint("/envs/mo/bin/python", "/usr/bin/python3", "")
+  expect_match(text, "RETICULATE_PYTHON is /envs/mo/bin/python, but reticulate could not start it", fixed = TRUE)
+  expect_match(text, 'RETICULATE_CONDA = "/path/to/micromamba"', fixed = TRUE)
+  expect_match(hint("/envs/mo/bin/python", "/usr/bin/python3", "/opt/micromamba"), 'RETICULATE_CONDA = "/opt/micromamba"',
+               fixed = TRUE)
+  expect_null(hint("/usr/bin/python3", "/usr/bin/python3", ""))
+  expect_null(hint("", "/usr/bin/python3", ""))
+  expect_null(hint("managed", "/usr/bin/python3", ""))
+})
+
+test_that("a variable with a single sensor does not ask for it", {
+  skip_if_no_python()
+  check <- getFromNamespace("check_data", "monitoreo")
+  expect_silent(check("SPEI12", NULL))
+  expect_error(check("NDVI", NULL), "give the sensor of NDVI")
+  expect_error(check("xqzzt", NULL), "it is not in the catalog")
+})
+
 test_that("a unit not found at level 1: the message says that a municipality of Spain has the name", {
   skip_if_no_python()
   real <- reticulate::import("monitoreo.services", convert = TRUE)

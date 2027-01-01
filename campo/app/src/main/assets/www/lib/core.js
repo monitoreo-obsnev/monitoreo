@@ -9358,9 +9358,16 @@ var MonitorEO = (function () {
 		return reference[0] < start ? reference[0] : start;
 	}
 
-	// anomalies.extended: the text of the note of a REFERENCE that begins before START, or null
-	function anomalyExtended(start, reference) {
-		return reference[0] >= start ? null : 'the reference starts before the period (' + start + '), so the series starts ' +
+	// anomalies._first_day: the first day of the series of a period from START with SEASON
+	function firstDay(start, season) {
+		return iso(windows([start, (Number(start.slice(0, 4)) + 2) + '-12-31'], season)[0][1]);
+	}
+
+	// anomalies.extended: the text of the note of a REFERENCE that begins before START, or null, also if no day of SEASON
+	// is between both (the first summer is the same)
+	function anomalyExtended(start, reference, season) {
+		if (reference[0] >= start || firstDay(reference[0], season) === firstDay(start, season)) return null;
+		return 'the reference starts before the period (' + start + '), so the series starts ' +
 			'on ' + reference[0] + ': its steps and episodes before the period are in the result too (in_reference says ' +
 			'which steps are of the reference)';
 	}

@@ -264,8 +264,9 @@ percentiles_arg <- function(percentiles) {
 #'   slope and the aspect, \code{"ELEVATION"}, \code{"SLOPE"} and \code{"ASPECT"}, of the Copernicus DEM GLO-30) or
 #'   \code{"MERIT Hydro"} (the topographic wetness index, \code{"TWI"}), \code{"ETH"} (the canopy height,
 #'   \code{"CANOPY_HEIGHT"}), \code{"Hansen"} (the tree cover, \code{"TREE_COVER"}), or those of the climate (e.g.
-#'   \code{"TerraClimate"}, \code{"SPEIbase"} for the SPEI; see \code{mo_variables()}); \code{NULL} with
-#'   \code{collection} or \code{image} instead of \code{variable}.
+#'   \code{"TerraClimate"}, \code{"SPEIbase"} for the SPEI; see \code{mo_variables()}); \code{NULL} for the only one
+#'   of a variable that has one (the SPEI, the NDCI...), and with \code{collection} or \code{image} instead of
+#'   \code{variable}.
 #' @param collection with \code{variable}, the Earth Engine collection when the variable of the sensor is in several,
 #'   e.g. \code{"MODIS/061/MYD13Q1"} (Aqua) instead of \code{"MODIS/061/MOD13Q1"} (Terra). In the functions that take
 #'   \code{image}, without \code{variable}: the ID of any collection of images of Earth Engine with dates (of the Earth
@@ -419,7 +420,7 @@ check_data <- function(variable, sensor, collection = NULL, image = NULL, band =
       stop(variable, " is not a variable of the catalog (mo_variables()): give an ID of Earth Engine as collection or ",
            "image (mo_asset() says which), with band, instead of variable", call. = FALSE)
     }
-    if (!has(sensor)) {
+    if (!has(sensor) && is.null(only_sensor(variable))) {  # monitoreo.services takes the only one it has
       stop("give the sensor of ", variable, ": ", sensors_text(variable), call. = FALSE)
     }
     if (length(custom) > 0) {
@@ -477,17 +478,40 @@ check_data <- function(variable, sensor, collection = NULL, image = NULL, band =
   invisible(TRUE)
 }
 
+# Why reticulate has not started the Python of RETICULATE_PYTHON (WANTED), but another one (USED), or NULL if it has: it asks
+# conda about a conda environment, and one of micromamba has no conda command (it says «Unable to find conda binary» and
+# goes on with another Python). micromamba writes its own path in MAMBA_EXE.
+other_python <- function(wanted = Sys.getenv("RETICULATE_PYTHON"), used = reticulate::py_config()$python,
+                         micromamba = Sys.getenv("MAMBA_EXE")) {
+  path <- function(x) normalizePath(x, winslash = "/", mustWork = FALSE)
+  if (!nzchar(wanted) || wanted == "managed" || is.null(used) || path(wanted) == path(used)) return(NULL)
+  paste0("RETICULATE_PYTHON is ", wanted, ", but reticulate could not start it and uses ", used, ". ",
+         micromamba_hint(micromamba))
+}
+
+# What a Python of micromamba needs in reticulate. MICROMAMBA: the path of the program, '' if not known.
+micromamba_hint <- function(micromamba = Sys.getenv("MAMBA_EXE")) {
+  paste0("If its environment is of micromamba (or of any program without the command conda), set also RETICULATE_CONDA to ",
+         "the path of that program, in ~/.Renviron or with Sys.setenv(RETICULATE_CONDA = \"",
+         if (nzchar(micromamba)) normalizePath(micromamba, winslash = "/", mustWork = FALSE) else "/path/to/micromamba",
+         "\") before library(monitoreo), and restart R")
+}
+
 # The services of Python (monitoreo.services), after the R warning of quota_check. When the function that called it
 # ends, also with an error, the R warning of quota_check if Earth Engine has put the project in restricted mode
 # meanwhile: a computation that fails then (too many requests) says why, after its error.
 services <- function() {
   if (is.null(.mo$services)) {
+    other <- other_python()
     if (!reticulate::py_module_available("monitoreo")) {
+      if (!is.null(other)) stop(other, call. = FALSE)
       stop("the Python package monitoreo is not in the Python of reticulate (", reticulate::py_config()$python,
            "): install it with mo_install(), or choose a Python that has it with reticulate::use_python() or the ",
            "variable RETICULATE_PYTHON before mo_init()", call. = FALSE)
     }
-    .mo$services <- reticulate::import("monitoreo.services", convert = TRUE)
+    .mo$services <- tryCatch(reticulate::import("monitoreo.services", convert = TRUE), error = function(e) {
+      stop(if (is.null(other)) conditionMessage(e) else paste0(other, " (", conditionMessage(e), ")"), call. = FALSE)
+    })
     # the warnings of the periods come as R warnings (data_warnings), not also as Python warnings on the console
     tryCatch(reticulate::import("warnings")$filterwarnings(
       "ignore", category = reticulate::import("monitoreo.coverage")$DataDatesWarning), error = function(e) NULL)
@@ -578,7 +602,8 @@ mo_install <- function(source = "monitoreo[plot] @ https://github.com/monitoreo-
 #' Earth Engine.
 #' @param project Google Cloud project (default: the variable \code{EE_PROJECT}; \code{""}: the shared account of
 #'   MonitorEO).
-#' @param python optional path of the Python with monitoreo (see \code{reticulate::use_python()}).
+#' @param python optional path of the Python with monitoreo (see \code{reticulate::use_python()}). If it is of an
+#'   environment of micromamba, reticulate also needs the path of that program in the variable \code{RETICULATE_CONDA}.
 #' @return The project whose quota is used, invisibly.
 #' @references Gorelick, N., Hancher, M., Dixon, M., Ilyushchenko, S., Thau, D., & Moore, R. (2017). Google Earth
 #'   Engine: Planetary-scale geospatial analysis for everyone. Remote Sensing of Environment, 202, 18--27.
@@ -590,7 +615,12 @@ mo_install <- function(source = "monitoreo[plot] @ https://github.com/monitoreo-
 #' }
 #' @export
 mo_init <- function(project = Sys.getenv("EE_PROJECT"), python = NULL) {
-  if (!is.null(python)) reticulate::use_python(python, required = TRUE)
+  if (!is.null(python)) {
+    tryCatch(reticulate::use_python(python, required = TRUE), error = function(e) {
+      conda <- grepl("conda binary", conditionMessage(e), fixed = TRUE)  # an environment without the command conda
+      stop(conditionMessage(e), if (conda) paste0(" ", python, ": ", micromamba_hint()), call. = FALSE)
+    })
+  }
   own <- !is.null(project) && nzchar(project)
   s <- python_module(services())
   # a tool of MonitorEO, for the broker of its shared account (the package of Python, if older, has no set_app)
@@ -947,6 +977,11 @@ mo_find_datasets <- function(text = NULL, start = NULL, end = NULL, bbox = NULL,
     r
   })
   rows_df(rows)
+}
+
+# The sensor of VARIABLE when the catalog has only one (catalog.only_sensor: SPEI12 is of SPEIbase), or NULL
+only_sensor <- function(variable) {
+  tryCatch(reticulate::import("monitoreo.catalog", convert = TRUE)$only_sensor(variable), error = function(e) NULL)
 }
 
 # The sensors of VARIABLE (or the closest variables), for the error of a call without its sensor (catalog.sensors_text)
@@ -3003,9 +3038,10 @@ mo_map_figure <- function(region, variable = NULL, sensor = NULL, start = NULL, 
 #' mo_rgb_map(mo_wdpa(389011), "NDVI", "Landsat", "2023-06-01", "2023-08-31", metric = "max")
 #' }
 #' @export
-mo_rgb_map <- function(region, variable, sensor, start = NULL, end = NULL, metric = NULL, temporal = "period",
+mo_rgb_map <- function(region, variable, sensor = NULL, start = NULL, end = NULL, metric = NULL, temporal = "period",
                        interannual = "mean", season = NULL, quality = NULL, vmin = NULL, vmax = NULL,
                        thumbnail = NULL, collection = NULL, where = NULL, percentiles = NULL) {
+  check_data(variable, sensor, collection)
   res <- services()$rgb_map(region = region, variable = variable, sensor = sensor, start = start, end = end,
                             metric = metric, temporal = temporal, interannual = interannual, season = season,
                             quality = quality, vmin = vmin, vmax = vmax, thumbnail = thumbnail, collection = collection,
@@ -3602,10 +3638,11 @@ mo_download_image <- function(region, variable = NULL, sensor = NULL, start = NU
 #' ndvi <- mo_download_image(region, "NDVI", "Sentinel-2", "2023-06-01", "2023-08-31", "ndvi.tif")
 #' }
 #' @export
-mo_download_rgb <- function(region, variable, sensor, start = NULL, end = NULL, path, metric = NULL,
+mo_download_rgb <- function(region, variable, sensor = NULL, start = NULL, end = NULL, path, metric = NULL,
                             temporal = "period", interannual = "mean", season = NULL, quality = NULL,
                             resolution = NULL, crs = "auto", clip = TRUE, collection = NULL, where = NULL,
                             percentiles = NULL, vmin = NULL, vmax = NULL) {
+  check_data(variable, sensor, collection)
   res <- services()$download_rgb(region = region, variable = variable, sensor = sensor, start = start, end = end,
                                  metric = metric, temporal = temporal, interannual = interannual, season = season,
                                  quality = quality, resolution = resolution, crs = crs, path = path.expand(path),

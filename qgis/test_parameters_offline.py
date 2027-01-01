@@ -827,6 +827,22 @@ with open(os.path.join(TMP, 'areas.parameters.json'), encoding='utf-8') as f:
 	assert json.load(f) == res['call']
 print('window of the result:', buttons, '| its parameters next to its CSV')
 
+# the title of a group in colour: only its rule goes away, not the style that QGIS gives the group (the room of its arrow)
+# when it is first shown, after this if the panel was hidden; nor does it stay in colour after two in a row
+box = dock.group_boxes['anomalies']
+box.setObjectName('monitoreo_anomalies')
+box.setStyleSheet('')  # as one never shown
+dock.show_group('anomalies')
+box.setStyleSheet('QGroupBox::title { margin-left: 20px; }' + box.styleSheet())
+dock.show_group('anomalies')
+assert box.styleSheet().count('#monitoreo_anomalies::title') == 1, box.styleSheet()
+t0 = time.time()
+while time.time() - t0 < 4.5:
+	app.processEvents()
+	time.sleep(0.05)
+assert 'margin-left: 20px' in box.styleSheet() and '#monitoreo_anomalies::title' not in box.styleSheet(), box.styleSheet()
+print('the title of a group in colour for some seconds: its own style stays')
+
 plugin.unload()
 QgsProject.instance().removeAllMapLayers()
 settings = QgsSettings()

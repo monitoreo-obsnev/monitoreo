@@ -31,6 +31,13 @@ son reales y usan el Parque Nacional de Sierra Nevada (ID de WDPA 389011).
    # Windows: "C:/Users/ana/miniforge3/envs/monitoreo/python.exe"
    ```
 
+   Si el entorno es de **micromamba**, que no tiene la orden `conda`, dale también a R su programa; sin él, reticulate dice
+   *"Unable to find conda binary"* y usa otro Python:
+
+   ```r
+   Sys.setenv(RETICULATE_CONDA = "/Users/ana/.local/bin/micromamba")   # en una terminal, echo $MAMBA_EXE lo da
+   ```
+
    Si ya usas rgee con su propio Python, puedes instalar en él el paquete de Python con `mo_install()`.
 
 **Actualizar**: el paquete de Python, con `mo_install()` o como dice la [instalación de Python](Python#instalación);

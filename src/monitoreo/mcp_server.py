@@ -341,7 +341,7 @@ LANDCOVER_DOC = """ A condition can instead leave out some land covers of a land
 WHERE_DOC += LANDCOVER_DOC
 
 SOURCE_DOC = """
-	variable and sensor: a variable of the catalog (list_variables); with them, collection is one of the collections of
+	variable and sensor: a variable of the catalog (list_variables; sensor may be left out if it has only one); with them, collection is one of the collections of
 	that variable. Instead of variable and sensor, any data of Earth Engine by its ID (describe_asset first: it says
 	which to give and its arguments): collection (a collection of images with dates, aggregated in time like a
 	variable) or image (a fixed image, or the mosaic of a collection of tiles: without dates, so only maps, their
@@ -379,6 +379,7 @@ def tool(fn):
 
 	@functools.wraps(fn)
 	def wrapped(*args, **kwargs):
+		args, kwargs = services.with_sensor(sig, args, kwargs)  # the only one of the variable, for the names of the files too
 		if chosen:
 			args, kwargs = services.with_defaults(sig, args, kwargs, defaults)
 		stamp = _stamp.set(_new_stamp())
@@ -985,7 +986,7 @@ def _last_frame(gif):
 
 
 @tool
-def rgb_map(region: dict, variable: str, sensor: str, start: str, end: str, metric: str = 'median',
+def rgb_map(region: dict, variable: str, sensor: Optional[str] = None, *, start: str, end: str, metric: str = 'median',
             temporal: str = 'period', interannual: str = 'mean', season: Optional[List[str]] = None,
             quality: Optional[dict] = None, vmin: Optional[float] = None, vmax: Optional[float] = None,
             collection: Optional[str] = None,
@@ -1002,6 +1003,7 @@ def rgb_map(region: dict, variable: str, sensor: str, start: str, end: str, metr
 	(reflectance: the lowest percentile 2 and the highest percentile 98 of the bands over the region, or of
 	percentiles, or vmin and vmax) and a PNG preview with the outline of the region. quick: only the tiles, at once (without the preview, and
 	from 0 to 0.3 instead of the range of the map); preview false: the tiles and their range, without the preview."""
+	_source(variable, sensor, collection)  # the error of a call without its sensor
 	_ready()
 	png = None if quick or not preview else _out(f'rgb_{variable}_{sensor}_{metric}_{start}_{end}', 'png')
 	res = services.rgb_map(region, variable, sensor, start, end, metric, temporal, interannual, season, quality,
@@ -1206,7 +1208,7 @@ def download_image(region: dict, variable: Optional[str] = None, sensor: Optiona
 
 
 @tool
-def download_rgb(region: dict, variable: str, sensor: str, start: str, end: str, metric: str = 'median',
+def download_rgb(region: dict, variable: str, sensor: Optional[str] = None, *, start: str, end: str, metric: str = 'median',
                  temporal: str = 'period', interannual: str = 'mean', season: Optional[List[str]] = None,
                  quality: Optional[dict] = None, resolution: Optional[float] = None, crs: str = 'auto',
                  clip: bool = True, collection: Optional[str] = None,
@@ -1219,6 +1221,7 @@ def download_rgb(region: dict, variable: str, sensor: str, start: str, end: str,
 	ground. For small regions. Returns the path of the file, its grid and min and max, the range of reflectance to
 	show the three bands together (the lowest percentile 2 and the highest percentile 98 of the bands, or of
 	percentiles)."""
+	_source(variable, sensor, collection)
 	_ready()
 	return _text(services.download_rgb(region, variable, sensor, start, end, metric, temporal, interannual,
 	                                   season=season, quality=quality, resolution=resolution, crs=crs, clip=clip,

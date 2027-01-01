@@ -344,7 +344,7 @@ def parts(entry, quality=None):
 	until its last image with quality landsat7, and also in the gap between Landsat 5 and 8 with landsat7 'gap', a
 	second part of Landsat 7: see sensors.landsat_parts); a
 	collection with a gap-filled version (sensors.GAP_FILLED: ET and LE of MODIS) is that version up to the date of
-	catalog.json and the collection after it."""
+	catalog.json and the collection after it; one of END_AFTER ends on the day of its last image (_month_of_the_last)."""
 	if entry.get('col') == LANDSAT:
 		from . import sensors
 		out = []
@@ -369,7 +369,21 @@ def parts(entry, quality=None):
 		rec = _records().get(entry['col']) or {}
 		return [(filled, dates['start'], dates['end']), (entry['col'], max(after, rec.get('start') or after), rec.get('end'))]
 	rec = _records().get(entry['col']) or {}
-	return [(entry['col'], rec.get('start'), rec.get('end'))]
+	end = _month_of_the_last(rec) if entry['col'] in END_AFTER else rec.get('end')
+	return [(entry['col'], rec.get('start'), end)]
+
+
+# the monthly collections whose end in the Earth Engine data catalog is that of the time that their last image covers, and
+# not the day of that image, as in the others (checked in Earth Engine on 2026-12-30 and 2027-01-01: the last SPEI is that
+# of 2024-12-01 and its record ends on 2025-01-01)
+END_AFTER = ('CSIC/SPEI/2_11',)
+
+
+def _month_of_the_last(rec):
+	"""The day of the last image of a monthly collection of END_AFTER with the record REC of the index, the first one of
+	its month: 2024-12-01 for an end of 2025-01-01. None if it goes on."""
+	last = _last_image(rec)
+	return last and f'{last[:7]}-01'
 
 
 def _overlaps(part, first, last):
@@ -401,11 +415,6 @@ def dates(entry):
 	return {'start': start, 'end': end}
 
 
-# the collections whose end in the Earth Engine data catalog is that of the time that their last image covers, and not
-# the day of that image, as in the others (checked in Earth Engine on 2026-12-30: the last SPEI is that of 2024-12-01)
-END_AFTER = ('CSIC/SPEI/2_11',)
-
-
 def record(entry):
 	"""(first day, last day) of the whole record of the variable of the catalog ENTRY, YYYY-MM-DD, the last one None if
 	it goes on, or None without dates: those of dates, with the month or the year of the last image whole (the GPP of
@@ -414,8 +423,6 @@ def record(entry):
 	start, end = found['start'], found['end']
 	if not start:
 		return None
-	if end and entry.get('col') in END_AFTER:
-		end = _last_image(found)
 	if end and entry.get('tr') == 'yearly':
 		end = f'{end[:4]}-12-31'
 	elif end and entry.get('tr') == 'monthly':

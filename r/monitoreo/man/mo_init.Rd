@@ -10,7 +10,8 @@ mo_init(project = Sys.getenv("EE_PROJECT"), python = NULL)
 \item{project}{Google Cloud project (default: the variable \code{EE_PROJECT}; \code{""}: the shared account of
 MonitorEO).}
 
-\item{python}{optional path of the Python with monitoreo (see \code{reticulate::use_python()}).}
+\item{python}{optional path of the Python with monitoreo (see \code{reticulate::use_python()}). If it is of an
+environment of micromamba, reticulate also needs the path of that program in the variable \code{RETICULATE_CONDA}.}
 }
 \value{
 The project whose quota is used, invisibly.
