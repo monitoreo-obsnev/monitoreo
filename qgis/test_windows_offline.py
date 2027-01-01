@@ -27,7 +27,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from qgis.core import QgsApplication  # noqa: E402
 from qgis.PyQt.QtGui import QColor, QImage  # noqa: E402
-from qgis.PyQt.QtWidgets import QLabel, QPushButton, QSplitter, QTableWidget  # noqa: E402
+from qgis.PyQt.QtWidgets import QLabel, QPushButton, QSplitter, QTableWidget, QToolButton  # noqa: E402
 
 from qgis_prefix import set_prefix  # noqa: E402
 
@@ -78,6 +78,18 @@ def series(n, **more):
 for n in (9, 2):
 	check(results.SeriesDialog(series(n)), f'series of {n} years')
 check(results.SeriesDialog(series(9, warnings=WARNINGS)), 'series with warnings')
+dialog = results.SeriesDialog(series(9, warnings=WARNINGS))  # and with their list open
+shown(dialog)
+dialog.findChild(QToolButton, 'warnings_button').click()
+check(dialog, 'series with its warnings open')
+# the warnings closed leave their room to the chart: as wide as without them, but for a line
+widths = []
+for warned in ([], WARNINGS):
+	dialog = results.SeriesDialog(series(9, warnings=warned))
+	dialog.resize(900, 700)
+	shown(dialog)
+	widths.append(dialog.findChild(QLabel, 'chart').pixmap().width())
+assert widths[1] > 0.8 * widths[0], widths
 check(results.SeriesDialog(series(9, chart=None)), 'series without its PNG')
 
 # the chart gives up its height to the table when the user moves the handle, and is never deformed

@@ -190,6 +190,7 @@ import shlex
 import subprocess
 import sys
 import threading
+import warnings
 
 from . import __released__, __version__
 
@@ -712,7 +713,6 @@ def _before_earth_engine(command):
 	again, connected, from the start."""
 	import contextlib
 	import io
-	import warnings
 	import ee
 	from ee import ee_exception
 	if not CHECK_BEFORE_EARTH_ENGINE or ee.data.is_initialized():
@@ -824,10 +824,16 @@ def _check_json(args):
 				sys.exit(f'ERROR: {option} is not valid JSON ({e}){hint}')
 
 
+# the FutureWarning of google.api_core (a library of Earth Engine) with a grpcio older than 1.83, 4 lines in every command:
+# MonitorEO does not use grpcio, and the user of a command can do nothing with it (environment.yml asks for a newer one)
+GRPCIO_WARNING = r'Package [^,]* depends on [^,]*\bgrpcio\b'
+
+
 def main(argv=None):
 	"""The command line: monitoreo COMMAND ... (see the docstring of this module)."""
 	global JSON_TABLES
 	JSON_TABLES = None
+	warnings.filterwarnings('ignore', message=GRPCIO_WARNING, category=FutureWarning)  # only that one, before ee is imported
 	stdout = sys.stdout
 	try:
 		out = _main(argv)

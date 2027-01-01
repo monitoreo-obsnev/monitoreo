@@ -199,7 +199,7 @@ it (Gelman & Stern 2006).}
 \value{
 A data.frame (region, part (the part of the year as a number: the month, the 16-day period or 0 for
   the year; that of \code{part} of the trend maps), key, label, n, tau, z, p_value, significant, slope (per year), intercept, first_year,
-  last_year, n_ratio (n/n* of hamed-rao and mk-ar1), r1 (the lag-1 autocorrelation removed by tfpw), p_ar1, phi) with the attributes yearly (the yearly values), chart and the attributes title, unit, ylabel (title of
+  last_year, n_ratio (n/n* of hamed-rao and mk-ar1), r1 (the lag-1 autocorrelation removed by tfpw), p_ar1, phi) with the attributes yearly (the yearly values, which \code{mo_plot()} draws with the line of each trend), chart and the attributes title, unit, ylabel (title of
   the y axis of the chart), scale, csv, references and credits (see \code{mo_references()}), and seasonal and
   regional: data.frames of the seasonal Kendall test of each region over the parts of a monthly or 16-day step
   (Hirsch et al. 1982; z_corrected and p_corrected with the covariance of the parts, Hirsch & Slack 1984) and of the

@@ -397,7 +397,7 @@ percentiles_arg <- function(percentiles) {
 #' @keywords internal
 NULL
 
-utils::globalVariables(c("date", "value", "region", "doy", "year", "variable", "plotted", "whole"))
+utils::globalVariables(c("date", "value", "region", "doy", "year", "variable", "plotted", "whole", "end", "to"))
 
 # The data that a function computes: a variable of the catalog and its sensor (with them, collection is one of the
 # collections of that variable), or instead the data of Earth Engine given by its ID (collection or image, with band,
@@ -2005,7 +2005,10 @@ axis_numbers <- function(x) if (length(x) == 2) as.numeric(unlist(x)) else NULL
 #' largest changes of each region, from one class to another, in the colour of the class they go to; with \code{breaks} and
 #' \code{step}, the hectares of each class over time, a panel per class);
 #' \code{mo_burn_severity()} the hectares of each class with the colours of its legend, a panel per region, or, for
-#' the RBR, the range of the index in each region (minimum to maximum, thin; p10 to p90, thick; the median, a point).
+#' the RBR, the range of the index in each region (minimum to maximum, thin; p10 to p90, thick; the median, a point);
+#' \code{mo_trend_table()} the value of each year (its attribute yearly) as points and the line of its trend (Sen,
+#' dashed), a panel per part of the year and a colour per region; with one region, each panel has its slope per year and
+#' its p-value. Any other table is an error that names the argument \code{chart} of the function that made it.
 #'
 #' The points of a series and the bars of the anomalies are hollow where less than half of the pixels of the region have
 #' data (coverage below 0.5) and in the steps that the warning of the series names because they have data on less than
@@ -2017,7 +2020,8 @@ axis_numbers <- function(x) if (length(x) == 2) as.numeric(unlist(x)) else NULL
 #' (the Earth Engine collections and their product level, e.g. "Data: COPERNICUS/S2_SR_HARMONIZED (Harmonized
 #' Sentinel-2 MSI, Level-2A (SR))"), as the charts of the other tools of MonitorEO.
 #' @param ts a time series of \code{mo_time_series()}, or a result of \code{mo_recovery_metrics()},
-#'   \code{mo_anomalies()}, \code{mo_image_count()}, \code{mo_area_by_class()} or \code{mo_burn_severity()}.
+#'   \code{mo_anomalies()}, \code{mo_image_count()}, \code{mo_area_by_class()}, \code{mo_burn_severity()} or
+#'   \code{mo_trend_table()}.
 #' @return A ggplot object, or \code{ts} invisibly.
 #' @importFrom graphics abline axis barplot legend lines mtext par points rect segments text
 #' @examples
@@ -2043,8 +2047,14 @@ mo_plot <- function(ts) {
   if (!is.null(kind)) {
     return(switch(kind, recovery_metrics = plot_recovery(ts, title, gg, src), anomalies = plot_anomalies(ts, title, gg, src),
                   image_count = plot_image_count(ts, title, gg, src), area_by_class = plot_areas(ts, title, gg, src),
-                  burn_severity = plot_burn(ts, title, gg, src)))
+                  burn_severity = plot_burn(ts, title, gg, src), trend_table = plot_trends(ts, title, gg, src)))
   }
+  # not a series: said here, not by ggplot2 when it draws ("object 'value' not found")
+  if (!"value" %in% names(ts) || !any(c("date", "doy") %in% names(ts))) {
+    stop("mo_plot: this table is not a time series nor a result that mo_plot() draws (see ?mo_plot). If the function ",
+         "that made it has the argument chart, chart = \"file.png\" saves its chart", call. = FALSE)
+  }
+  if (!"region" %in% names(ts)) ts$region <- ""  # some columns of a series, without that of its region
   if (all(c("variable", "doy", "n_years") %in% names(ts))) return(plot_profile(ts, title, unit, starts, gg, src))
   by_doy <- all(c("year", "doy") %in% names(ts))  # a line per year over the days of the year (doy = TRUE)
   ylim <- attr(ts, "ylim")  # with doy, the range of the y axis if it was given (NULL: from the data)
@@ -2172,10 +2182,10 @@ plot_bars <- function(ts, title, unit, gg, src) {
 
 # The analysis of the result TS whose chart is not that of a time series (its attribute analysis, or, for a result
 # without it, e.g. a data.frame saved by an earlier version, its columns): "recovery_metrics", "anomalies",
-# "image_count", "area_by_class", "burn_severity" or NULL.
+# "image_count", "area_by_class", "burn_severity", "trend_table" or NULL.
 result_kind <- function(ts) {
   kind <- attr(ts, "analysis")
-  kinds <- c("recovery_metrics", "anomalies", "image_count", "area_by_class", "burn_severity")
+  kinds <- c("recovery_metrics", "anomalies", "image_count", "area_by_class", "burn_severity", "trend_table")
   if (length(kind) == 1 && kind %in% kinds) return(kind)
   cols <- names(ts)
   if (all(c("series", "S95", "RRT_years") %in% cols)) return("recovery_metrics")
@@ -2183,6 +2193,7 @@ result_kind <- function(ts) {
   if (all(c("observations", "coverage", "n_images") %in% cols)) return("image_count")
   if (any(c("dnbr_min", "rdnbr_min") %in% cols)) return("burn_severity")
   if (all(c("ha", "percent") %in% cols)) return("area_by_class")
+  if (all(c("slope", "tau", "first_year") %in% cols)) return("trend_table")
   NULL
 }
 
@@ -2311,6 +2322,84 @@ plot_anomalies <- function(ts, title, gg, src) {
     abline(h = 0, col = "#333333")
   }
   base_title(title, regions)
+  base_source(src, note)
+  invisible(ts)
+}
+
+# The chart of the trends TS (mo_trend_table): the value of each year (its attribute yearly) and Sen's line, a panel per
+# part of the year and a colour per region (charts.trends_png of Python); only those of the rows of TS. The axis has whole
+# years, or the names of the seasons that cross the new year.
+plot_trends <- function(ts, title, gg, src) {
+  y <- attr(ts, "yearly")
+  rows <- as.data.frame(ts)
+  if (is.null(y) || !nrow(y) || !all(c("region", "part") %in% names(rows))) {
+    stop("mo_plot: this trend table has not its yearly values (the attribute yearly of mo_trend_table()). ",
+         "mo_trend_table(..., chart = \"trend.png\") saves its chart", call. = FALSE)
+  }
+  y$low <- is_low(y) & !is_partial(y)
+  y$cut <- is_partial(y)
+  y <- y[!is.na(y$value) & paste(y$part, y$region) %in% paste(rows$part, rows$region), ]
+  if (!nrow(y)) stop("mo_plot: none of these trends has a year with a value", call. = FALSE)
+  note <- c(if (any(is_low(y))) hollow_label, if (any(y$cut)) partial_label)
+  regions <- unique(rows$region)
+  parts <- sort(unique(y$part))
+  one <- length(regions) == 1
+  small <- length(parts) > 3  # narrow panels: the title in two lines and fewer years in the axis
+  names_of <- vapply(parts, function(k) {  # the name of each panel
+    r <- rows[rows$part == k, ][1, ]
+    if (one && !is.na(r$slope)) {
+      paste0(r$label, if (small) "\n" else "  ", sprintf("%+.3g/year", r$slope), if (!is.na(r$p_value)) sprintf(", p=%.2g", r$p_value))
+    } else as.character(r$label)
+  }, "")
+  lines <- do.call(rbind, lapply(seq_len(nrow(rows)), function(i) {  # the ends of Sen's line, over its years with a value
+    r <- rows[i, ]
+    v <- y[y$region == r$region & y$part == r$part, ]
+    if (is.na(r$slope) || !nrow(v)) return(NULL)
+    x <- range(v$year)
+    from <- stats::median(v$value - r$slope * (v$year - x[1]))  # Sen's intercept, at the first year with a value
+    data.frame(region = r$region, part = r$part, year = x[1], end = x[2], value = from, to = from + r$slope * diff(x))
+  }))
+  season <- attr(ts, "season")
+  years <- function(x) {  # the labels of the axis: whole years, 5 at most
+    at <- unique(round(pretty(x, if (small) 2 else 4)))
+    at[at >= min(x) & at <= max(x)]
+  }
+  named <- function(x) if (is.null(season)) as.character(x) else sprintf("%d-%02d", as.integer(x), (as.integer(x) + 1L) %% 100L)
+  ylab <- if (is.null(attr(ts, "ylabel"))) attr(ts, "unit") else attr(ts, "ylabel")
+  if (gg) {
+    panel <- function(d) factor(names_of[match(d$part, parts)], levels = unique(names_of))
+    y$panel <- panel(y)
+    y$region <- factor(y$region, levels = regions)
+    p <- ggplot2::ggplot(y, ggplot2::aes(x = year, y = value, colour = region)) + ggplot2::geom_point(size = 1.2)
+    if (!is.null(lines)) {
+      lines$panel <- panel(lines)
+      p <- p + ggplot2::geom_segment(data = lines, ggplot2::aes(xend = end, yend = to), linetype = "dashed",
+                                     show.legend = FALSE)
+    }
+    p <- p + ggplot2::geom_point(data = y[y$low, ], shape = 21, fill = "white", size = 1.8, show.legend = FALSE) +
+      ggplot2::geom_point(data = y[y$cut, ], shape = 23, fill = "white", size = 2.2, show.legend = FALSE) +
+      ggplot2::facet_wrap(~panel, scales = "free_y", ncol = min(length(parts), 4)) +
+      ggplot2::scale_x_continuous(breaks = years, labels = named) +
+      ggplot2::labs(title = title, x = NULL, y = wrapped(ylab, 32), colour = NULL, caption = wrapped(c(note, src))) +
+      chart_theme()
+    return(if (one) p + ggplot2::theme(legend.position = "none") else p)
+  }
+  if (length(parts) == 1) title <- paste(c(title, names_of), collapse = "\n")  # above its only panel
+  old <- base_panels(names_of, title, length(base_lines(src, note)))
+  on.exit(par(old), add = TRUE)
+  if (small) par(mfrow = c(ceiling(length(parts) / 4), 4), mar = c(2, 2, if (one) 3 else 2, 0.5))  # as in Python
+  for (k in seq_along(parts)) {
+    v <- y[y$part == parts[k], ]
+    l <- lines[lines$part == parts[k], ]
+    plot(v$year, v$value, type = "n", main = if (length(parts) > 1) names_of[k] else title,
+         xlab = "", ylab = if (is.null(ylab)) "" else ylab, xaxt = "n", ylim = range(c(v$value, l$value, l$to)))
+    axis(1, at = years(v$year), labels = named(years(v$year)))
+    i <- match(v$region, regions)
+    points(v$year, v$value, col = i, pch = ifelse(v$cut, 23, ifelse(v$low, 21, 20)), bg = "white")
+    if (!is.null(l)) segments(l$year, l$value, l$end, l$to, col = match(l$region, regions), lty = 2)
+    if (k == 1 && !one) legend("topleft", legend = regions, col = seq_along(regions), pch = 20, bty = "n")
+  }
+  base_title(title, names_of)
   base_source(src, note)
   invisible(ts)
 }
@@ -3579,7 +3668,7 @@ mo_download_variables <- function(recipe, area, folder, layer = NULL, only = NUL
 #'   it (Gelman & Stern 2006).
 #' @return A data.frame (region, part (the part of the year as a number: the month, the 16-day period or 0 for
 #'   the year; that of \code{part} of the trend maps), key, label, n, tau, z, p_value, significant, slope (per year), intercept, first_year,
-#'   last_year, n_ratio (n/n* of hamed-rao and mk-ar1), r1 (the lag-1 autocorrelation removed by tfpw), p_ar1, phi) with the attributes yearly (the yearly values), chart and the attributes title, unit, ylabel (title of
+#'   last_year, n_ratio (n/n* of hamed-rao and mk-ar1), r1 (the lag-1 autocorrelation removed by tfpw), p_ar1, phi) with the attributes yearly (the yearly values, which \code{mo_plot()} draws with the line of each trend), chart and the attributes title, unit, ylabel (title of
 #'   the y axis of the chart), scale, csv, references and credits (see \code{mo_references()}), and seasonal and
 #'   regional: data.frames of the seasonal Kendall test of each region over the parts of a monthly or 16-day step
 #'   (Hirsch et al. 1982; z_corrected and p_corrected with the covariance of the parts, Hirsch & Slack 1984) and of the
@@ -3661,7 +3750,10 @@ mo_trend_table <- function(region, variable = NULL, sensor = NULL, start, end, s
   for (k in c("zones_note", "differences_csv")) attr(df, k) <- res[[k]]
   for (k in c("seasonal", "regional", "zone_differences")) if (length(res[[k]])) attr(df, k) <- rows_df(res[[k]])
   for (k in c("title", "unit", "ylabel", "scale", "csv", "chart")) attr(df, k) <- res[[k]]
-  cited(df, res)
+  attr(df, "analysis") <- "trend_table"  # for mo_plot()
+  df <- cited(df, res)
+  attr(df, "season") <- named_season(list(step = "annual", season = res$season))  # names the years of its chart, whatever the step
+  df
 }
 
 #' Map of the trend of a part of the year on each pixel (Mann-Kendall and Sen)

@@ -2669,7 +2669,8 @@ quality={'landsat7': 'fill'}                  # solo en los pasos que los demás
   - El paso **conserva su valor** en todos los análisis, también en las tendencias: decide tú si lo quitas. No cuenta para el
     paso más alto y el más bajo de una serie (Asistente y servidor MCP) ni para las cifras clave de la superficie por clase. También con `min_coverage` 0.
   - Con Landsat después de 2003, prueba `{'landsat7': 'fill'}`: en El Ejido, el verano de 2011 pasa de 10 a 66 de sus 92 días, y su
-    albedo de 0,298 a 0,308: sigue por debajo del de 2010 (0,335), así que el aviso no dice que la bajada sea falsa, sino que con esas
+    albedo de 0,298 a 0,308: sigue por debajo del de 2010 (0,335, o 0,320 si Landsat 7 también
+    completa 2010), así que el aviso no dice que la bajada sea falsa, sino que con esas
     dos fechas no se podía saber.
   - Si ni el mejor paso llega a la mitad de sus días (la nieve tapa el suelo medio año), no se nombra ninguno: un aviso dice que
     todos los valores son de una parte del año, y `fill` no rellena ninguno por sus días.

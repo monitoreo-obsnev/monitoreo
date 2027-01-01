@@ -2619,7 +2619,8 @@ quality={'landsat7': 'fill'}                  # only in the steps that the other
   - The step **keeps its value** in every analysis, also in the trends: whether to leave it out is your decision. It does not count for the
     highest and lowest steps of a series (Assistant and MCP server) nor for the key figures of the area by class. Also with `min_coverage` 0.
   - With Landsat after 2003, try `{'landsat7': 'fill'}`: in El Ejido, the summer of 2011 goes from 10 to 66 of its 92 days, and its
-    albedo from 0.298 to 0.308: still below that of 2010 (0.335), so the warning does not say that the fall is false, but that those
+    albedo from 0.298 to 0.308: still below that of 2010 (0.335, or 0.320 if Landsat 7 also
+    completes 2010), so the warning does not say that the fall is false, but that those
     two dates could not tell.
   - If not even the best step reaches half of its days (the snow hides the ground half of the year), none is named: a warning says
     that all the values are of a part of the year, and `fill` fills none for its days.

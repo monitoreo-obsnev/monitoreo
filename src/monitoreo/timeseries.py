@@ -474,13 +474,14 @@ def days_seen(spec, regions, steps, scale=None):
 					half = len(some) // 2
 					return {**ask(some[:half]), **ask(some[half:])}
 				return _days_of(got['features'], some)
-			return ask(steps)
+			found = ask(steps)
 	except Exception:  # only a warning needs them: the result goes on without it
-		pass
+		found = None
 	finally:
 		_coverage._notes.reset(apart)
-	_coverage.days_not_seen_warning(spec)
-	return {}
+	if found is None:
+		_coverage.days_not_seen_warning(spec)
+	return found or {}
 
 
 def _days_of(features, steps):
