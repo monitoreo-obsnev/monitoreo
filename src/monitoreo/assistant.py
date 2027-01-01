@@ -542,6 +542,7 @@ stat is the mean of the pixels unless given: say so, and give "median" when aske
 for positive variables with a true zero (not °C): say so. Trend over the \
 years (Mann-Kendall and Sen's slope, 8 years or more): trend_table, step "monthly" for that of each month; test \
 "mk-ar1" if asked to correct for autocorrelation (p_ar1 of every table: say it if it is not significant); \
+«has it kept rising?», «is it still?»: also the trend_table of its second half (10 years or more): answer now with it; \
 deseasonalize true (annual): each year from its monthly anomalies, every month weighing the same (also trend_map, \
 download_trend); it gives the table and chart of the area and the map of the trend on each pixel (of each month, in \
 the page): no trend_map. Compare a period with a reference one: compare_series and compare_map. \
@@ -572,7 +573,7 @@ Other tools of MonitorEO (the same functions and the same results):
 - Earth Engine app: in the browser, without installing anything nor an Earth Engine account; maps, series, trends, \
 comparisons and fires, also over a drawn polygon. {wiki}Earth-Engine-app
 - QGIS plugin: the same without programming, next to the user's layers, in print layouts too. {wiki}QGIS-plugin
-- Python package and command line: scripts, notebooks, many regions or dates. \
+- Python package and command line: scripts, notebooks. \
 {wiki}Python-package and {wiki}Command-line
 - R package: analysis in R with sf, terra or ggplot2. {wiki}R-package
 - MCP server: the same computations with Claude or another AI assistant. {wiki}MCP-server
@@ -1895,6 +1896,9 @@ def key_figures(item, lang='en'):
 				if r.get('first_year') and r.get('last_year') else None
 			years = f"{((' a ' if es else ' to ') if crosses else '-').join(years)}, " if years else ''
 			text += f" ({years}{r['n']} {('temporadas' if es else 'seasons') if crosses else 'años' if es else 'years'})"
+		changed = trends.change_text(r, unit, season, table_alpha, lang)  # a trend that stopped, or that changed its direction
+		if changed:
+			text += (', y cambia dentro del periodo: ' if es else ', and it changes within the period: ') + changed
 		return text
 
 	def label(r):
@@ -1919,9 +1923,13 @@ def key_figures(item, lang='en'):
 	chosen = rows
 	head = ''
 	if len(rows) > MAX_FIGURES:
+		changed = [r for r in rows if r.get('change_year') is not None]  # significant or not over the whole period
 		chosen = [r for r in rows if significant(r)]
 		head = (f'{len(chosen)} de {len(rows)} tendencias significativas al {number(alpha, "g")}' if es else
 		        f'{len(chosen)} of {len(rows)} trends significant at {number(alpha, "g")}')
+		if changed:
+			head += f'; {len(changed)} cambian dentro del periodo' if es else f'; {len(changed)} change within the period'
+			chosen += [r for r in changed if r not in chosen]
 		if not chosen:
 			return head + '.' + end
 	text = '; '.join(f'{label(r)}: {one(r)}' for r in chosen[:MAX_FIGURES])

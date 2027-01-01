@@ -496,6 +496,10 @@
    "marriott1954",
    "vangiersbergen2005"
   ],
+  "trends_change": [
+   "beaulieu2024",
+   "davies1987"
+  ],
   "trends_hamed-rao": [
    "hamed1998"
   ],
@@ -907,6 +911,14 @@
   "sen1968": {
    "citation": "Sen, P. K. (1968). Estimates of the regression coefficient based on Kendall's tau. Journal of the American Statistical Association, 63(324), 1379–1389.",
    "doi": "10.1080/01621459.1968.10480934"
+  },
+  "beaulieu2024": {
+   "citation": "Beaulieu, C., Gallagher, C., Killick, R., Lund, R., & Shi, X. (2024). A recent surge in global warming is not detectable yet. Communications Earth & Environment, 5, 576.",
+   "doi": "10.1038/s43247-024-01711-1"
+  },
+  "davies1987": {
+   "citation": "Davies, R. B. (1987). Hypothesis testing when a nuisance parameter is present only under the alternative. Biometrika, 74(1), 33–43.",
+   "doi": "10.1093/biomet/74.1.33"
   },
   "hamed1998": {
    "citation": "Hamed, K. H., & Rao, A. R. (1998). A modified Mann-Kendall trend test for autocorrelated data. Journal of Hydrology, 204(1–4), 182–196.",

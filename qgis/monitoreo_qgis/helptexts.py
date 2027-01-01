@@ -592,7 +592,12 @@ HELP = {
 		'series of 26 years with φ 0.3, 16 and 14 % instead of 5 % (Mann-Kendall 13 %, MK-AR1 6 %).</p>'
 		'<p>Sen\'s slope is the same with every test. A correction needs 3 years or more with data (MK-AR1, 8), and with few '
 		'years the autocorrelation is poorly estimated: better 10 years or more.</p>'
-		+ cite_html(method_references('trends_mk-ar1') + method_references('trends_tfpw'))
+		'<p>With 20 years with data or more, and with every test, the table also says whether the <b>slope changes</b> within the '
+		'period, e.g. a rise that stopped years ago: the p of that change, the year when it happened (approximate), and Sen\'s slope and '
+		'its p until then and since then. A warning says it in words, and the chart draws both lines. A stop in the last years '
+		'of the period is often missed, and an abrupt step near the start or the end can pass for a change of slope: the table gives its year (Or a step in) when it fits '
+		'at least as well. Look at the yearly values too.</p>'
+		+ cite_html(method_references('trends_mk-ar1') + method_references('trends_tfpw') + method_references('trends_change'))
 		+ manual('Concepts#seasonal-trends-mann-kendall-and-sen'),
 	'trend_part':
 		'<p>The part of the year that the <b>Trend map</b> paints: a month or a block of 16 days (with <b>Year</b>, '

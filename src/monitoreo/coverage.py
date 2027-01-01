@@ -159,6 +159,11 @@ class AutocorrelationWarning(DataDatesWarning):
 	that the tools show it with the warnings of the periods."""
 
 
+class TrendChangeWarning(DataDatesWarning):
+	"""The slope of a trend changes within the period, e.g. a rise that stopped years ago (see trends.change_warning): a
+	DataDatesWarning, so that the tools show it with the warnings of the periods."""
+
+
 class FewPixelsWarning(DataDatesWarning):
 	"""A region covers few pixels of coarse data, as those of the climate (see timeseries.few_pixels): a
 	DataDatesWarning, so that the tools show it with the warnings of the periods."""

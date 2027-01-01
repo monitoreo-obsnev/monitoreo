@@ -1370,7 +1370,8 @@
             });
             var yearly = marked.value;
             var t = mo.trendRows(yearly, 'annual', first, i18n.lang, undefined, undefined, params.test)[0];
-            var depend = [mo.testWarning(params.test, i18n.lang), t ? mo.ar1Warning([t], null, params.test, i18n.lang) : null].filter(Boolean);
+            var depend = [mo.testWarning(params.test, i18n.lang), t ? mo.ar1Warning([t], null, params.test, i18n.lang) : null,
+              t ? mo.changeWarning([t], null, unitText(e, c.params.metric), c.spec.season, i18n.lang) : null].filter(Boolean);
             resolve({id: resultId('trend', p.id, params), kind: 'trend', params: params, scale: scale, crs: crs,
               project: project, source: c.source, warnings: c.warnings.concat(partial.warnings, marked.warnings, dust ? [dust] : [], depend, placeWarnings(e, [p]), meanWarnings(e, r, c.params.metric)), first: first, trend: t,
               years: yearly.map(function (x) { return Object.assign({year: x.year, value: x.value, n_images: x.n_images, coverage: x.coverage}, x.low_coverage ? {low_coverage: 1} : {}); })});
@@ -1715,7 +1716,11 @@
         '<tr><td>p (' + esc(TEST_NAMES[r.params.test || 'mk']) + ')</td><td class="num">' + num(t.p_value, 3) + '</td></tr>' +
         '<tr><td>' + esc(i18n.t('Significativa (p < {0})', dec('0.05'))) + '</td><td class="num">' + (t.significant ? i18n.t('sí') : i18n.t('no')) + '</td></tr>' +
         (typeof t.p_ar1 === 'number' ? '<tr><td>p (MK-AR1)</td><td class="num">' + num(t.p_ar1, 3) + '</td></tr>' +
-          '<tr><td>' + i18n.t('φ (cuánto depende un año del anterior)') + '</td><td class="num">' + num(t.phi, 2) + '</td></tr>' : '') + '</table>';
+          '<tr><td>' + i18n.t('φ (cuánto depende un año del anterior)') + '</td><td class="num">' + num(t.phi, 2) + '</td></tr>' : '') +
+        (mo.changeLine(t, t.change_year) === null ? '' : '<tr><td>' + i18n.t('Cambia hacia') + '</td><td class="num">' + yearText(t.change_year, r) + '</td></tr>' +
+          [['until', 'Pendiente de Sen hasta entonces (p)'], ['since', 'Pendiente de Sen desde entonces (p)']].map(function (x) {
+            return '<tr><td>' + i18n.t(x[1]) + '</td><td class="num"><b>' + num(t['slope_' + x[0]]) + '</b> ' + esc((ut || '') + i18n.t('/año')) + ' (' + num(t['p_' + x[0]], 3) + ')</td></tr>';
+          }).join('')) + '</table>';
     } else if (r.kind === 'layer') {
       var ul = unitText(e, r.params.metric || 'mean');
       body = '<img class="layer-img" data-img="' + i + '" alt="">' +
@@ -1776,6 +1781,9 @@
       if (t.slope !== null && t.slope !== undefined) {
         ds.push({data: r.years.map(function (x) { return t.intercept + t.slope * (x.year - r.first); }),
           borderColor: '#e8a33d', borderDash: [6, 4], pointRadius: 0, borderWidth: 2, label: 'Sen'});
+      }
+      if (mo.changeLine(t, t.change_year) !== null) {  // the line of each part of the period, where the trend changes within it
+        ds.push({data: r.years.map(function (x) { return mo.changeLine(t, x.year); }), borderColor: '#c0562b', pointRadius: 0, borderWidth: 2, label: 'Sen'});
       }
     }
     return new Chart(cv, {type: 'line', data: {labels: labels, datasets: ds},

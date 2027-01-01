@@ -27079,6 +27079,16 @@ var MonitorEO = (function () {
 	var MIN_YEARS_MAP = 8;  // trends.MIN_YEARS_MAP: those of each pixel of a map (defaultMinYears)
 	var TREND_TESTS = ['mk', 'mk-ar1', 'hamed-rao', 'tfpw'];  // trends.TESTS
 	var AR1_YEARS = 8, AR1_MAX = 0.99, AR1_HIGH = 0.6;  // trends.AR1_YEARS, AR1_MAX, AR1_HIGH (mk-ar1)
+	var CHANGE_YEARS = 20, CHANGE_SIDE = 8, CHANGE_MAX = 0.95, STEP_SIDE = 3;  // trends.slope_change: trends.CHANGE_YEARS, CHANGE_SIDE...
+	var CHANGE_P = [0.5, 0.2, 0.1, 0.05, 0.02, 0.01, 0.005, 0.002, 0.001];  // trends.CHANGE_P and CHANGE_T
+	var CHANGE_T = {20: [0.97, 1.7, 2.34, 3.03, 3.91, 4.57, 5.22, 6.05, 6.58],
+		22: [1.04, 1.78, 2.41, 3.07, 3.93, 4.58, 5.31, 6.11, 6.89],
+		25: [1.12, 1.86, 2.48, 3.1, 3.95, 4.61, 5.24, 6.05, 6.7],
+		30: [1.19, 1.93, 2.5, 3.08, 3.84, 4.44, 5.03, 5.77, 6.35],
+		40: [1.28, 1.98, 2.5, 3.02, 3.68, 4.2, 4.71, 5.4, 5.96],
+		55: [1.35, 2.01, 2.47, 2.91, 3.52, 3.97, 4.39, 4.93, 5.4],
+		80: [1.43, 2.06, 2.46, 2.85, 3.34, 3.69, 4.03, 4.5, 4.81],
+		110: [1.48, 2.08, 2.46, 2.81, 3.26, 3.58, 3.88, 4.32, 4.63]};
 	var TEST_SHORT = {mk: 'Mann-Kendall', 'mk-ar1': 'MK-AR1', 'hamed-rao': 'Hamed-Rao', tfpw: 'TFPW'};  // trends.TEST_SHORT
 	var LIBERAL = {mk: 13, 'mk-ar1': 6, 'hamed-rao': 16, tfpw: 14};  // trends.LIBERAL
 	var Z_LAG = 1.96, TIE = 1e-6;
@@ -28074,6 +28084,158 @@ var MonitorEO = (function () {
 		return {z: z, p_value: erfc(Math.abs(z) / Math.SQRT2), n_ratio: ratio, phi: phi};
 	}
 
+	// trends._hinges: [[T, rss, i, residuals]] of the line in two parts of YS against TS that meet in ts[i], or with a STEP after it
+	function hinges(ts, ys, phi, step) {
+		var n = ts.length;
+		function white(v) {
+			return v.map(function (x, j) {
+				if (!j) return x;
+				var r = Math.pow(phi, ts[j] - ts[j - 1]);
+				return (x - r * v[j - 1]) / Math.sqrt(1 - r * r);
+			});
+		}
+		function dot(a, b) { return a.reduce(function (s, x, j) { return s + x * b[j]; }, 0); }
+		function minus(v, base) {
+			base.forEach(function (b) {
+				var k = dot(v, b) / dot(b, b);
+				v = v.map(function (x, j) { return x - k * b[j]; });
+			});
+			return v;
+		}
+		var one = white(ts.map(function () { return 1; })), base = [one, minus(white(ts), [one])];
+		var y = minus(white(ys), base), total = dot(y, y), out = [];
+		var side = step ? STEP_SIDE : CHANGE_SIDE;
+		for (var i = side - 1; i < n - side; i++) {
+			var h = minus(white(ts.map(function (t) { return step ? (t > ts[i] ? 1 : 0) : Math.max(t - ts[i], 0); })), base);
+			var hh = dot(h, h), hy = dot(h, y), rss = Math.max(total - hy * hy / hh, 0);
+			out.push([rss === 0 ? (hy < 0 ? -Infinity : Infinity) : hy / Math.sqrt(hh * rss / (n - 3)), rss, i,
+				y.map(function (a, j) { return a - hy / hh * h[j]; })]);
+		}
+		return out;
+	}
+
+	// trends.change_p
+	function changeP(t, n) {
+		t = Math.abs(t);
+		var sizes = Object.keys(CHANGE_T).map(Number).sort(function (a, b) { return a - b; }), last = CHANGE_P.length - 1;
+		n = Math.min(Math.max(n, sizes[0]), sizes[sizes.length - 1]);
+		var b = sizes.filter(function (k) { return k >= n; })[0], a = sizes.filter(function (k) { return k <= n; }).pop();
+		var w = a === b ? 0 : (1 / a - 1 / n) / (1 / a - 1 / b);
+		var cuts = CHANGE_T[a].map(function (x, j) { return x + w * (CHANGE_T[b][j] - x); });
+		if (t >= cuts[last]) return CHANGE_P[last];
+		if (t <= cuts[0]) return 1 - (1 - CHANGE_P[0]) * t / cuts[0];
+		var i = 1;
+		while (t >= cuts[i]) i++;
+		var low = Math.log(CHANGE_P[i - 1]), high = Math.log(CHANGE_P[i]);
+		return Math.exp(low + (high - low) * (t - cuts[i - 1]) / (cuts[i] - cuts[i - 1]));
+	}
+
+	// trends.slope_change: {year, p_value, phi, step}, or null
+	function slopeChange(years, values) {
+		var pts = sortedPoints(years, values), n = pts.length;
+		if (n < CHANGE_YEARS) return null;
+		function total(xs) { return xs.reduce(function (s, x) { return s + x; }, 0); }
+		var ts = pts.map(function (p) { return p[0] - pts[0][0]; }), mean = total(pts.map(function (p) { return p[1]; })) / n;
+		var ys = pts.map(function (p) { return p[1] - mean; }), mt = total(ts) / n;
+		var tiny = n * Math.pow(TIE * Math.max.apply(null, pts.map(function (p) { return Math.abs(p[1]); })), 2);
+		var slope = total(ts.map(function (t, j) { return (t - mt) * ys[j]; })) / total(ts.map(function (t) { return (t - mt) * (t - mt); }));
+		if (total(ts.map(function (t, j) { return Math.pow(ys[j] - slope * (t - mt), 2); })) <= tiny) return {year: null, p_value: 1, phi: 0};
+		var best = hinges(ts, ys, 0).reduce(function (a, h) { return h[1] < a[1] ? h : a; });
+		if (best[1] <= tiny) return {year: pts[best[2]][0], p_value: CHANGE_P[CHANGE_P.length - 1], phi: 0};
+		var at = {}, pairs = [];
+		ts.forEach(function (t, j) { at[t] = best[3][j]; });
+		ts.forEach(function (t) { if (at[t + 1] !== undefined) pairs.push(at[t] * at[t + 1]); });
+		var r = pairs.length ? total(pairs) / pairs.length * (n - 1) / best[1] : 0;
+		var phi = Math.min(Math.max((n * r + 4) / (n - 8), 0), CHANGE_MAX);
+		var top = hinges(ts, ys, phi).reduce(function (a, h) { return Math.abs(h[0]) > Math.abs(a[0]) ? h : a; });
+		var other = hinges(ts, ys, phi, true).reduce(function (a, h) { return h[1] < a[1] ? h : a; });
+		return {year: pts[top[2]][0], p_value: changeP(top[0], n), phi: phi, step: other[1] <= top[1] ? pts[other[2] + 1][0] : null};
+	}
+
+	// trends.change_columns
+	function changeColumns(years, values, alpha) {
+		var out = {p_change: null, change_year: null, slope_until: null, p_until: null, value_until: null, slope_since: null,
+			p_since: null, value_since: null, step_year: null};
+		var found = slopeChange(years, values);
+		if (!found) return out;
+		out.p_change = found.p_value;
+		if (found.p_value >= alpha || found.year === null) return out;
+		out.change_year = found.year;
+		out.step_year = found.step === undefined ? null : found.step;
+		var pts = sortedPoints(years, values);
+		['until', 'since'].forEach(function (name) {
+			var part = pts.filter(function (p) { return (p[0] <= found.year) === (name === 'until'); });
+			var x = part.map(function (p) { return p[0]; }), y = part.map(function (p) { return p[1]; });
+			var mk = mannKendall(x, y), line = sen(x, y, found.year);
+			out['slope_' + name] = line[0];
+			out['value_' + name] = line[1];
+			out['p_' + name] = erfc(Math.abs(mk[2]) / Math.sqrt(ar1Ratio(mk[0], found.phi)) / Math.SQRT2);
+		});
+		return out;
+	}
+
+	// The value in the YEAR of the Sen line of the part of the trend ROW that it is in (trends.change_lines), or null without a change
+	function changeLine(row, year) {
+		if (!row || row.change_year === null || row.change_year === undefined) return null;
+		var part = year <= row.change_year ? 'until' : 'since';
+		return row['value_' + part] + row['slope_' + part] * (year - row.change_year);
+	}
+
+	// trends._signed
+	function signedText(v, es) {
+		if (!v) return '0';
+		var rounded = Number(v.toExponential(1)), digits = Math.max(0, 1 - Math.floor(Math.log(Math.abs(rounded)) / Math.LN10 + 1e-9));
+		var text = (rounded > 0 ? '+' : '') + rounded.toFixed(digits);
+		return es ? text.replace('.', ',') : text;
+	}
+
+	// trends.change_text
+	function changeText(row, unit, season, alpha, lang) {
+		if (!row || row.change_year === null || row.change_year === undefined) return null;
+		alpha = alpha || 0.05;
+		var es = lang === 'es', year = yearName(row.change_year, season), a = row.slope_until, b = row.slope_since;
+		var first = row.p_until < alpha && a !== 0, then = row.p_since < alpha && b !== 0, how = '';
+		unit = (unit || '').replace(/^\[|\]$/g, '').replace('unitless', '');
+		var per = (unit ? ' ' + unit : '') + (es ? ' por a\u00f1o' : ' per year');
+		if (first && then && a * b > 0 && Math.abs(a) !== Math.abs(b)) {
+			how = Math.abs(b) > Math.abs(a) ? (es ? ' m\u00e1s deprisa' : ' faster') : (es ? ' m\u00e1s despacio' : ' more slowly');
+		}
+		var step = row.step_year === null || row.step_year === undefined ? '' : (es ? ', pero un escal\u00f3n brusco en ' + yearName(row.step_year, season) +
+			' encaja al menos igual de bien' : ', but an abrupt step in ' + yearName(row.step_year, season) + ' fits at least as well');
+		if (!first && !then) {
+			return (es ? 'su pendiente cambia hacia ' + year + ', aunque ninguna de las dos partes tiene una tendencia significativa (' + signedText(a, es) + per +
+				' hasta entonces, ' + signedText(b, es) + per + ' desde entonces)' : 'its slope changes about ' + year +
+				', though neither part has a significant trend (' + signedText(a) + per + ' until then, ' + signedText(b) + per + ' since)') + step;
+		}
+		var at = '(' + signedText(a, es) + per + ')', bt = '(' + signedText(b, es) + per + ')';
+		return es ? (first ? (a > 0 ? 'subi\u00f3' : 'baj\u00f3') : 'no tiene tendencia significativa') + ' hasta alrededor de ' + year + ' ' + at + ' y ' +
+			(then ? (b > 0 ? 'sube' : 'baja') + how : 'no tiene tendencia significativa') + ' desde entonces ' + bt + step :
+			'it ' + (first ? (a > 0 ? 'rose' : 'fell') : 'has no significant trend') + ' until about ' + year + ' ' + at + ' and ' +
+			(then ? (b > 0 ? 'rises' : 'falls') + how : 'has no significant trend') + ' since ' + bt + step;
+	}
+
+	// trends.change_warning (in Spanish, as monitoreo.warnings_es), or null
+	function changeWarning(rows, alpha, unit, season, lang) {
+		alpha = alpha || 0.05;
+		var es = lang === 'es', found = rows.filter(function (r) { return r.change_year !== null && r.change_year !== undefined; });
+		if (!found.length) return null;
+		function dec(x) { return es ? String(x).replace('.', ',') : String(x); }
+		var several = rows.some(function (r) { return r.region !== rows[0].region; });
+		var said = found.slice(0, 3).map(function (r) {
+			var name = (several ? [r.region] : []).concat(r.part ? [r.label] : []).join(' ');
+			return (name ? name + ': ' : '') + changeText(r, unit, season, alpha, lang);
+		});
+		var tested = rows.filter(function (r) { return r.p_change !== null && r.p_change !== undefined; }).length;
+		var chance = tested * alpha >= 0.5 ? Math.max(1, pyRound(tested * alpha)) : 0, more = found.length - 3;
+		return (es ? 'la tendencia cambia dentro del periodo (p_change < ' : 'the trend changes within the period (p_change < ') + dec(alpha) +
+			'): ' + said.join('; ') + (more > 0 ? (es ? '; y ' + more + ' m\u00e1s' : '; and ' + more + ' more') : '') +
+			(es ? '. La pendiente de todo el periodo no dice qu\u00e9 pasa ahora. El a\u00f1o es aproximado, y que no haya una tendencia ' +
+				'significativa no demuestra que nada cambie' : '. The slope of the whole period does not say what happens now. The year is ' +
+				'approximate, and no significant trend is not proof that nothing changes') +
+			(tested * alpha >= 0.5 ? (es ? '. Unas ' + chance + ' de las ' + tested + ' tendencias probadas pueden parecer que cambian por azar' :
+				'. About ' + chance + ' of the ' + tested + ' trends tested may seem to change by chance') : '');
+	}
+
 	// trends.test_warning (in Spanish, as monitoreo.warnings_es): that of Hamed-Rao and TFPW, or null
 	function testWarning(test, lang) {
 		test = checkTest(test);
@@ -28198,7 +28360,7 @@ var MonitorEO = (function () {
 	}
 
 	// trends.trend_rows
-	function trendRows(yearly, step, first, lang, minYears, alpha, test) {
+	function trendRows(yearly, step, first, lang, minYears, alpha, test, noChange) {
 		test = checkTest(test);
 		minYears = minYears || MIN_YEARS;
 		alpha = alpha || 0.05;
@@ -28213,12 +28375,15 @@ var MonitorEO = (function () {
 			var valid = years.filter(function (x, i) { return values[i] !== null && values[i] !== undefined; });
 			var ar1 = sl[0] === null ? {p_value: null, phi: null} : ar1Test(years, values, sl[0]);
 			var r0 = rows[0];
-			return {region: r0.region, part: r0.part, key: partKey(step, r0.part), label: partLabel(step, r0.part, lang),
+			var row = {region: r0.region, part: r0.part, key: partKey(step, r0.part), label: partLabel(step, r0.part, lang),
 				n: mk[0], tau: ok ? mk[1] : null, z: ok ? mk[2] : null, p_value: ok ? mk[3] : null,
 				significant: Boolean(ok && mk[3] < alpha), slope: sl[0], intercept: sl[1],
 				first_year: valid.length ? Math.min.apply(null, valid) : null,
 				last_year: valid.length ? Math.max.apply(null, valid) : null,
 				n_ratio: ok ? tt.n_ratio : null, r1: ok ? tt.r1 : null, p_ar1: ar1.p_value, phi: ar1.phi};
+			var change = noChange ? {} : changeColumns(years, values, alpha);
+			Object.keys(change).forEach(function (k) { row[k] = change[k]; });
+			return row;
 		});
 		return out.sort(compareRegionPart);
 	}
@@ -28264,7 +28429,7 @@ var MonitorEO = (function () {
 								value: tied(zones[a][y], zones[b][y]) ? 0 : zones[a][y] - zones[b][y]};
 						});
 					if (deseasonalize) pair = deseasonalizedYears(pair);
-					trendRows(pair, step, first, lang, minYears, alpha, test).forEach(function (t) {
+					trendRows(pair, step, first, lang, minYears, alpha, test, true).forEach(function (t) {
 						t.zone = a;
 						t.zone_label = labels[a];
 						t.other_zone = b;
@@ -31126,7 +31291,7 @@ var MonitorEO = (function () {
 		FDR_BINS: FDR_BINS, FDR_LOG_MIN: FDR_LOG_MIN, FDR_PIXELS: FDR_PIXELS, FDR_POINTS: FDR_POINTS, checkFdr: checkFdr, fdrEdges: fdrEdges, bhThreshold: bhThreshold,
 		fdrHistogram: fdrHistogram, fdrCounts: fdrCounts, fdrApply: fdrApply, fdrNote: fdrNote, roundUp: roundUp,
 		nothingHistogram: nothingHistogram, nothingSignificant: nothingSignificant, nothingText: nothingText,
-		sen: sen, trendRows: trendRows, ar1Warning: ar1Warning, zonesAr1Warning: zonesAr1Warning, testWarning: testWarning, TEST_SHORT: TEST_SHORT, holm: holm, zoneDifferences: zoneDifferences, zonesNote: zonesNote,
+		sen: sen, trendRows: trendRows, ar1Warning: ar1Warning, changeWarning: changeWarning, changeText: changeText, changeLine: changeLine, zonesAr1Warning: zonesAr1Warning, testWarning: testWarning, TEST_SHORT: TEST_SHORT, holm: holm, zoneDifferences: zoneDifferences, zonesNote: zonesNote,
 		trendZones: trendZones, zonesIn: zonesIn, zonesFound: zonesFound, renamed: renamed, isZone: isZone, withParts: withParts, numbered: numbered, profile: profile,
 		comparisonImage: comparisonImage,
 		zComparisonImage: zComparisonImage, checkZ: checkZ, Z_BANDS: Z_BANDS, studentP: studentP, studentT: studentT, zThreshold: zThreshold, zStar: zStar,
@@ -31603,7 +31768,8 @@ var MonitorEO = (function () {
 				'temporal en este p\u00edxel\u2026',
 			chartHelp: 'El bot\u00f3n \u2922 de la gr\u00e1fica la abre en otra pesta\u00f1a, desde donde se descarga como imagen.',
 			scaleNote: 'Calculado con p\u00edxeles de %s m.', dataSource: 'Datos:', manualOf: 'Qu\u00e9 es (manual):', date: 'Fecha', season_: 'Temporada', to_: ' a ', value: 'Valor', reference: 'Referencia',
-			yearAxis: 'A\u00f1o', periodMean: 'media', senLine: 'recta de Sen', part: 'Parte del a\u00f1o', significantShort: 'signif.',
+			yearAxis: 'A\u00f1o', periodMean: 'media', senLine: 'recta de Sen', changeLine: 'recta de cada parte del periodo', changesAbout: 'cambia hacia',
+			senUntil: 'Sen hasta entonces', pUntil: 'p hasta entonces', senSince: 'Sen desde entonces', pSince: 'p desde entonces', orStep: 'o un escal\u00f3n en', part: 'Parte del a\u00f1o', significantShort: 'signif.',
 			yes: 's\u00ed', no: 'no', klass: 'Clase', hectares: 'ha', dnbr: 'dNBR',
 			tooBig: 'La regi\u00f3n es demasiado grande para esta app (%s km\u00b2; m\u00e1ximo %s km\u00b2).',
 			largeOnly: 'La regi\u00f3n tiene %s km\u00b2: por encima de %s km\u00b2, esta app solo calcula datos de p\u00edxeles de %s m o ' +
@@ -32130,7 +32296,8 @@ var MonitorEO = (function () {
 				'series at this pixel\u2026',
 			chartHelp: 'The \u2922 button of the chart opens it in another tab, where it can be downloaded as an image.',
 			scaleNote: 'Computed on pixels of %s m.', dataSource: 'Data:', manualOf: 'What it is (manual):', date: 'Date', season_: 'Season', to_: ' to ', value: 'Value', reference: 'Reference',
-			yearAxis: 'Year', periodMean: 'mean', senLine: 'Sen line', part: 'Part of the year', significantShort: 'signif.',
+			yearAxis: 'Year', periodMean: 'mean', senLine: 'Sen line', changeLine: 'line of each part of the period', changesAbout: 'changes about',
+			senUntil: 'Sen until then', pUntil: 'p until then', senSince: 'Sen since then', pSince: 'p since then', orStep: 'or a step in', part: 'Part of the year', significantShort: 'signif.',
 			yes: 'yes', no: 'no', klass: 'Class', hectares: 'ha', dnbr: 'dNBR',
 			tooBig: 'The region is too big for this app (%s km\u00b2; at most %s km\u00b2).',
 			largeOnly: 'The region has %s km\u00b2: above %s km\u00b2, this app only computes data of pixels of %s m or more ' +
@@ -36374,6 +36541,15 @@ var MonitorEO = (function () {
 			series[2 * i] = {pointSize: 5, lineWidth: 0};
 			series[2 * i + 1] = {pointSize: 0, lineWidth: 2, visibleInLegend: false};
 		});
+		// where the trend changes within the period, the line of each part of it, in the colour of the region
+		var changed = regions.filter(function (g) {
+			return rows.some(function (r) { return r.part === part && r.region === g && mo.changeLine(r, r.change_year) !== null; });
+		});
+		changed.forEach(function (g, k) {
+			series[2 * regions.indexOf(g) + 1].lineDashStyle = [6, 4];
+			cols.push({id: 'c' + k, label: g + ' (' + t('changeLine') + ')', type: 'number'});
+			series[2 * regions.length + k] = {pointSize: 0, lineWidth: 3, color: seriesColour(2 * regions.indexOf(g)), visibleInLegend: false};
+		});
 		var value = {}, trend = {};
 		yearly.forEach(function (r) { if (r.part === part) value[r.region + '|' + r.year] = r; });
 		rows.forEach(function (r) { if (r.part === part) trend[r.region] = r; });
@@ -36386,6 +36562,7 @@ var MonitorEO = (function () {
 				if (low) c.push({v: hollowStyle(r, seriesColour(2 * i))});
 				c.push({v: tr && tr.slope !== null ? tr.intercept + tr.slope * (y - first) : null});
 			});
+			changed.forEach(function (g) { c.push({v: mo.changeLine(trend[g], y)}); });
 			return {c: c};
 		});
 		return ui.Chart({cols: cols, rows: data}, 'LineChart', coloured({title: t('seeChart') + ' ' +
@@ -36447,19 +36624,24 @@ var MonitorEO = (function () {
 					return features.indexOf(a.feature) - features.indexOf(b.feature) || a.zone - b.zone || a.part - b.part;
 				});
 			}
+			var unit = unitText(e, state.trendMetric, null, state.stat);
 			mo.withNotes(runNotes, function () {
 				[mo.testWarning(test, state.lang), mo.ar1Warning(rows, null, test, state.lang),
-					mo.zonesAr1Warning(differences, null, state.lang)].forEach(function (w) { if (w) mo.noteWarning(w); });
+					mo.changeWarning(rows, null, unit, s.season, state.lang), mo.zonesAr1Warning(differences, null, state.lang)].forEach(function (w) { if (w) mo.noteWarning(w); });
 			});
-			var unit = unitText(e, state.trendMetric, null, state.stat);
+			var changes = rows.some(function (r) { return mo.changeLine(r, r.change_year) !== null; });
 			var cols = [t('part'), 'n', '\u03c4', 'Z', 'p', t('significantShort'), 'p (MK-AR1)', '\u03c6', unit ? 'Sen (' + unit + '/' +
-				(state.lang === 'es' ? 'a\u00f1o' : 'year') + ')' : 'Sen'].concat(extra ? [extra[0]] : []);
+				(state.lang === 'es' ? 'a\u00f1o' : 'year') + ')' : 'Sen'].concat(extra ? [extra[0]] : [])
+				.concat(changes ? [t('changesAbout'), t('senUntil'), t('pUntil'), t('senSince'), t('pSince'), t('orStep')] : []);
 			var regions = regionsOf(rows);
 			var named = zoned || regions.length > 1;
 			if (named) cols.unshift(t(zoned && features.length < 2 ? 'zoneBand' : 'region'));
 			var table = [cols].concat(rows.map(function (r) {
 				var c = [r.label, r.n, num(r.tau, 3), num(r.z, 3), num(r.p_value, 3), r.significant ? t('yes') : t('no'),
-					num(r.p_ar1, 3), num(r.phi, 2), num(r.slope, 3)].concat(extra ? [num(r[extra[1]], 3)] : []);
+					num(r.p_ar1, 3), num(r.phi, 2), num(r.slope, 3)].concat(extra ? [num(r[extra[1]], 3)] : [])
+					.concat(!changes ? [] : mo.changeLine(r, r.change_year) === null ? ['', '', '', '', '', ''] :
+						[mo.yearName(r.change_year, s.season), num(r.slope_until, 3), num(r.p_until, 3), num(r.slope_since, 3), num(r.p_since, 3),
+							r.step_year === null ? '' : mo.yearName(r.step_year, s.season)]);
 				if (named) c.unshift(zoned && features.length < 2 ? r.zone_label : r.region);
 				return c;
 			}));
@@ -36495,7 +36677,8 @@ var MonitorEO = (function () {
 			widgets.push(ui.Label(fmt(t('scaleNote'), num(scale)), SMALL));
 			widgets.push(csvWidget(rows, (zoned ? ['region', 'feature', 'zone', 'zone_label', 'zone_from', 'zone_to'] : ['region'])
 				.concat(['key', 'label', 'n', 'tau', 'z', 'p_value', 'significant', 'slope', 'intercept', 'first_year', 'last_year',
-					'n_ratio', 'r1', 'p_ar1', 'phi']), name, e));
+					'n_ratio', 'r1', 'p_ar1', 'phi', 'p_change', 'change_year', 'slope_until', 'p_until', 'value_until', 'slope_since',
+					'p_since', 'value_since', 'step_year']), name, e));
 			show(widgets);
 			showPart(parts[0]);
 		}

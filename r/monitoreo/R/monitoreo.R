@@ -2359,6 +2359,15 @@ plot_trends <- function(ts, title, gg, src) {
     from <- stats::median(v$value - r$slope * (v$year - x[1]))  # Sen's intercept, at the first year with a value
     data.frame(region = r$region, part = r$part, year = x[1], end = x[2], value = from, to = from + r$slope * diff(x))
   }))
+  # where the trend changes within the period (change_year), the line of each part of it, solid (trends.change_lines in Python)
+  halves <- do.call(rbind, lapply(which(vapply(seq_len(nrow(rows)), function(i) {
+    is.numeric(rows$change_year) && !is.na(rows$change_year[i])
+  }, TRUE)), function(i) {
+    r <- rows[i, ]
+    data.frame(region = r$region, part = r$part, year = c(r$first_year, r$change_year), end = c(r$change_year, r$last_year),
+               value = c(r$value_until - r$slope_until * (r$change_year - r$first_year), r$value_since),
+               to = c(r$value_until, r$value_since + r$slope_since * (r$last_year - r$change_year)))
+  }))
   season <- attr(ts, "season")
   years <- function(x) {  # the labels of the axis: whole years, 5 at most
     at <- unique(round(pretty(x, if (small) 2 else 4)))
@@ -2378,6 +2387,10 @@ plot_trends <- function(ts, title, gg, src) {
     }
     p <- p + ggplot2::geom_point(data = y[y$low, ], shape = 21, fill = "white", size = 1.8, show.legend = FALSE) +
       ggplot2::geom_point(data = y[y$cut, ], shape = 23, fill = "white", size = 2.2, show.legend = FALSE) +
+      (if (!is.null(halves)) {
+        halves$panel <- panel(halves)
+        ggplot2::geom_segment(data = halves, ggplot2::aes(xend = end, yend = to), linewidth = 0.8, show.legend = FALSE)
+      }) +
       ggplot2::facet_wrap(~panel, scales = "free_y", ncol = min(length(parts), 4)) +
       ggplot2::scale_x_continuous(breaks = years, labels = named) +
       ggplot2::labs(title = title, x = NULL, y = wrapped(ylab, 32), colour = NULL, caption = wrapped(c(note, src))) +
@@ -2391,12 +2404,14 @@ plot_trends <- function(ts, title, gg, src) {
   for (k in seq_along(parts)) {
     v <- y[y$part == parts[k], ]
     l <- lines[lines$part == parts[k], ]
+    h <- halves[halves$part == parts[k], ]
     plot(v$year, v$value, type = "n", main = if (length(parts) > 1) names_of[k] else title,
-         xlab = "", ylab = if (is.null(ylab)) "" else ylab, xaxt = "n", ylim = range(c(v$value, l$value, l$to)))
+         xlab = "", ylab = if (is.null(ylab)) "" else ylab, xaxt = "n", ylim = range(c(v$value, l$value, l$to, h$value, h$to)))
     axis(1, at = years(v$year), labels = named(years(v$year)))
     i <- match(v$region, regions)
     points(v$year, v$value, col = i, pch = ifelse(v$cut, 23, ifelse(v$low, 21, 20)), bg = "white")
     if (!is.null(l)) segments(l$year, l$value, l$end, l$to, col = match(l$region, regions), lty = 2)
+    if (!is.null(h) && nrow(h)) segments(h$year, h$value, h$end, h$to, col = match(h$region, regions), lwd = 2)
     if (k == 1 && !one) legend("topleft", legend = regions, col = seq_along(regions), pch = 20, bty = "n")
   }
   base_title(title, names_of)
@@ -3668,7 +3683,11 @@ mo_download_variables <- function(recipe, area, folder, layer = NULL, only = NUL
 #'   it (Gelman & Stern 2006).
 #' @return A data.frame (region, part (the part of the year as a number: the month, the 16-day period or 0 for
 #'   the year; that of \code{part} of the trend maps), key, label, n, tau, z, p_value, significant, slope (per year), intercept, first_year,
-#'   last_year, n_ratio (n/n* of hamed-rao and mk-ar1), r1 (the lag-1 autocorrelation removed by tfpw), p_ar1, phi) with the attributes yearly (the yearly values, which \code{mo_plot()} draws with the line of each trend), chart and the attributes title, unit, ylabel (title of
+#'   last_year, n_ratio (n/n* of hamed-rao and mk-ar1), r1 (the lag-1 autocorrelation removed by tfpw), p_ar1, phi, and, with
+#'   20 years with data or more, whether the slope changes within the period, e.g. a rise that stopped years ago: p_change (the p-value of that change,
+#'   Beaulieu et al. 2024) and, below \code{alpha}, change_year (about when, the last year before it), slope_until, p_until, slope_since and p_since (Sen's slope
+#'   and its p-value up to that year and after it) and value_until and value_since (those lines in change_year), and step_year (the first year after an abrupt step that fits at least as well), with a
+#'   warning that says it in words) with the attributes yearly (the yearly values, which \code{mo_plot()} draws with the line of each trend), chart and the attributes title, unit, ylabel (title of
 #'   the y axis of the chart), scale, csv, references and credits (see \code{mo_references()}), and seasonal and
 #'   regional: data.frames of the seasonal Kendall test of each region over the parts of a monthly or 16-day step
 #'   (Hirsch et al. 1982; z_corrected and p_corrected with the covariance of the parts, Hirsch & Slack 1984) and of the
@@ -3684,7 +3703,10 @@ mo_download_variables <- function(recipe, area, folder, layer = NULL, only = NUL
 #'   the method, of the region, of Google Earth Engine and of MonitorEO, and the credits that the terms of use of the
 #'   data ask for. \code{mo_references()} prints them. The files that it writes have a README next to them (attribute or
 #'   element \code{readme}): what each column or band is, with its unit, how it was computed and how to cite it.
-#' @references Gelman, A., & Stern, H. (2006). The difference between "significant" and "not significant" is not itself
+#' @references Beaulieu, C., Gallagher, C., Killick, R., Lund, R., & Shi, X. (2024). A recent surge in global warming is
+#'   not detectable yet. Communications Earth & Environment, 5, 576. \doi{10.1038/s43247-024-01711-1}
+#'
+#' Gelman, A., & Stern, H. (2006). The difference between "significant" and "not significant" is not itself
 #'   statistically significant. The American Statistician, 60(4), 328--331. \doi{10.1198/000313006X152649}
 #'
 #' Holm, S. (1979). A simple sequentially rejective multiple test procedure. Scandinavian Journal of Statistics, 6(2),

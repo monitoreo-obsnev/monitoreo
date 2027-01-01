@@ -447,6 +447,9 @@ def cite(tool, args=None, date=None, datasets=()):
 		ids, credits = of_spec(args, period, formula=tool not in RGB or _picks(args))
 	if tool in TRENDS:
 		ids += _test_methods(args.get('test'))
+	years = [str(args.get(k) or '')[:4] for k in ('start', 'end')]
+	if tool == 'trend_table' and all(y.isdigit() for y in years) and int(years[1]) - int(years[0]) >= 19:
+		ids += _methods('trends_change')  # the change of the trend within the period (trends.CHANGE_YEARS, 20 years or more)
 	if tool in ('trend_map', 'download_trend', 'compare_map', 'download_comparison') and args.get('fdr'):  # Benjamini-Hochberg, and Wilks 2016 on maps
 		ids += _methods('trends_fdr')
 	if tool in ('compare_map', 'download_comparison') and args.get('z') and args.get('detrend'):  # the prediction of a line

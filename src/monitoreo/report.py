@@ -195,6 +195,10 @@ STATS = {'mean': 'mean', 'median': 'median', 'min': 'minimum', 'max': 'maximum',
 
 # the table of each tool: its key in the answer (the first one found), and its columns (key, label); in the labels,
 # {u} is the unit of the variable and {uy} that unit per year
+# where the trend changes within the period (trends.slope_change): only in the tables with a change
+TREND_CHANGE = [('change_year', 'Changes about'), ('slope_until', "Sen's slope until then{uy}"), ('p_until', 'p-value until then'),
+                ('slope_since', "Sen's slope since then{uy}"), ('p_since', 'p-value since then'), ('step_year', 'Or a step in')]
+
 TABLES = {
 	'time_series': (('rows',), [('region', 'Region'), ('date', 'Date'), ('value', 'Value{u}'),
 	                            ('n_images', 'Images'), ('n_pixels', 'Valid pixels')]),
@@ -221,12 +225,12 @@ TABLES = {
 	'trend_table': (('trends', 'rows'), [('region', 'Region'), ('label', 'Part of the year'), ('n', 'Years'),
 	                                     ('slope', "Sen's slope{uy}"), ('tau', "Kendall's τ"),
 	                                     ('p_value', 'p-value'), ('significant', 'Significant'),
-	                                     ('p_ar1', 'p-value (MK-AR1)'), ('phi', 'φ')]),
+	                                     ('p_ar1', 'p-value (MK-AR1)'), ('phi', 'φ'), *TREND_CHANGE]),
 	# trend_table with zones: the trend of each zone, and of the difference between each pair of them
 	'trend_table_zones': (('trends', 'rows'), [('region', 'Region'), ('zone_label', 'Zone'), ('label', 'Part of the year'),
 	                                           ('n', 'Years'), ('slope', "Sen's slope{uy}"), ('tau', "Kendall's τ"),
 	                                           ('p_value', 'p-value'), ('significant', 'Significant'),
-	                                           ('p_ar1', 'p-value (MK-AR1)'), ('phi', 'φ')]),
+	                                           ('p_ar1', 'p-value (MK-AR1)'), ('phi', 'φ'), *TREND_CHANGE]),
 	'zone_differences': (('zone_differences',), [('region', 'Region'), ('label', 'Part of the year'), ('zone_label', 'Zone'),
 	                                             ('other_zone_label', 'Other zone'), ('n', 'Years'),
 	                                             ('slope', "Sen's slope of the difference{uy}"), ('p_value', 'p-value'),
@@ -1269,13 +1273,18 @@ def item_table(tool, result, args=None):
 	if len({str(r.get('region')) for r in rows}) <= 1:
 		cols = [c for c in cols if c[0] != 'region']
 	cols = [c for c in cols if any(c[0] in r for r in rows)]
+	if all(r.get('change_year') is None for r in rows):
+		cols = [c for c in cols if c not in TREND_CHANGE]
+	elif composite.crosses_year(result.get('season') or (args or {}).get('season')):  # «2000-01»
+		rows = [{**r, 'change_year': composite.year_name(r['change_year'], result.get('season') or (args or {}).get('season'))}
+		        if r.get('change_year') is not None else r for r in rows]
 	season = named_season(result, args) if tool in (
 		'time_series', 'image_count', 'anomalies', 'anomalies_episodes', 'area_by_class') else None
 	if season:  # «2022-23», not the day it starts
 		cols = [(k, 'Season' if k == 'date' else label) for k, label in cols]
 		rows = [{**r, **{k: composite.step_name(r[k], 'annual', season) for k in ('date', 'start', 'end') if r.get(k)}} for r in rows]
 	labels = [label.format(u=u, uy=uy) for _, label in cols]
-	body = [[r.get(k) if k in ('region', 'years', 'label', 'date', 'start', 'end', 'file', 'group_label', 'mode_label', 'zone_label',
+	body = [[r.get(k) if k in ('region', 'years', 'label', 'change_year', 'date', 'start', 'end', 'file', 'group_label', 'mode_label', 'zone_label',
 	                           'other_zone_label') else
 	         ', '.join(FILTERS.get(x, x) for x in r[k]) if isinstance(r.get(k), list) else _num(r.get(k))
 	         for k, _ in cols] for r in rows]

@@ -128,6 +128,18 @@ COLUMNS = {
 	         'independent, or is an abrupt change; empty with fewer than 8 years',
 	'phi': 'how much each year depends on the one before (0: nothing; 0.99: the most it can be): the lag-1 autocorrelation of the yearly '
 	       'values without their trend, corrected for its bias, of p_ar1. With few years it is a rough estimate; if the real one is 0.6 or more, p_ar1 is too low too',
+	'p_change': 'p-value of the test of a change of the slope within the period, in a year that is not known beforehand (Beaulieu et al. 2024; '
+	            'with years that depend on the one before; 0.001: that or less). Below alpha, the slope of the whole period does not say what '
+	            'happens now. Above it, the trend may still have stopped in the last years; empty with fewer than 20 years',
+	'change_year': 'if p_change is below alpha, the last year before the slope changes, approximate (often within 4 to 6 years of the real one)',
+	'slope_until': "Sen's slope of the years up to change_year{uy}",
+	'p_until': 'its p-value (Mann-Kendall corrected for years that depend on the one before)',
+	'value_until': 'value of that line in change_year{u}',
+	'slope_since': "Sen's slope of the years after change_year{uy}",
+	'p_since': 'its p-value, as p_until. Above alpha it is not proof that the trend stopped: it may go on more slowly',
+	'value_since': 'value of that line in change_year{u}',
+	'step_year': 'first year after an abrupt step (a jump between two years) that fits the values at least as well as the change of slope: it may be that '
+	             'instead. Empty if the change of slope fits better, or there is none',
 	'feature': 'feature of the region',
 	'other_zone': 'zone subtracted from the zone (its number or code, as zone)',
 	'other_zone_label': 'name of the zone subtracted',
