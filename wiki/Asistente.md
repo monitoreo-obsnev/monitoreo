@@ -409,12 +409,14 @@ una franja sea significativa y otra no, no lo demuestra, y la página lo dice ta
 
 **¿Ha subido más en un sitio que en otro, o que en su control?** Pregúntalo también con esas palabras (*"¿Ha subido el albedo en
 El Ejido, comparado con Tabernas?"*): con un modelo en la nube, el asistente calcula los dos sitios juntos y con los mismos
-píxeles, y la página escribe debajo si sus tendencias difieren, con la **prueba de homogeneidad** de van Belle y Hughes
+píxeles, y la página escribe debajo si sus tendencias difieren, con la **tendencia de su diferencia de cada año**, de dos a cuatro
+sitios ([Conceptos](Conceptos#un-lugar-y-su-control)): «podría ser distinta» es un indicio, que no se sostiene si cada año depende
+del anterior. Con más sitios usa la **prueba de homogeneidad** de van Belle y Hughes
 ([Conceptos](Conceptos#tendencia-común-de-varias-series-kendall-estacional-y-regional)). Una clase de cubierta (regadío,
 invernaderos) solo sirve para los dos si los dos la tienen; si no, calcula los dos enteros y, si ayuda, la clase aparte. Cuando no se pueden
 calcular juntos, lo explica, y la página avisa de que ninguna prueba los compara. Lee el resultado con cuidado:
 
-- La prueba compara lo **constante** que es cada tendencia, no su **pendiente**. Dos sitios que suben de forma constante pueden salir
+- La prueba de homogeneidad compara lo **constante** que es cada tendencia, no su **pendiente**. Dos sitios que suben de forma constante pueden salir
   iguales aunque uno suba mucho más deprisa, y con la misma pendiente un sitio con años más variables puede salir distinto. Mira
   siempre también las dos pendientes de Sen.
 - Si los años dependen del anterior, encuentra diferencias de más; la página lo dice cuando lo parece.

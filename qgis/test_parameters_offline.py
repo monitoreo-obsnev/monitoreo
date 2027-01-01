@@ -780,9 +780,33 @@ assert any(b.text().startswith('Save differences') for b in dlg.findChildren(QPu
 said = [w.text() for w in dlg.findChildren(QLabel) if 'The trend differs in 1 of 1 pair' in w.text()]
 assert said and dlg.findChild(QTableWidget, 'zone_differences').rowCount() == 1
 dlg.grab().save(os.path.join(tempfile.gettempdir(), 'trend_zones.png'))
-services.trend_table = kept
 dock.trend_zones.setChecked(False)
 print('trends by zones: a table of their differences, and what it says')
+
+
+# of a place and its control, without zones: the same, between the regions
+def trends_of_two(region, csv=None, **opts):
+	res = trend_table(region, csv=csv, **opts)
+	for found in (res['rows'], res['yearly']):
+		for r in found:
+			r['region'] = 'affected' if r.pop('zone') == 0 else 'control'
+			for k in ('feature', 'zone_label', 'zone_from', 'zone_to'):
+				r.pop(k)
+	del res['zone_differences'], res['zones_note']
+	res['region_differences'] = trends.region_differences(res['yearly'], 'annual', 2000)
+	return dict(res, regions_note=trends.regions_note(res))
+
+
+services.trend_table = trends_of_two
+dock.run_trend_table()
+wait()
+dlg = dock.series_dialogs[len(dock.series) - 1]
+pairs = dlg.findChild(QTableWidget, 'region_differences')
+assert pairs.rowCount() == 1 and [pairs.item(0, i).text() for i in (0, 1)] == ['affected', 'control']
+assert 'The trend differs in 1 of 1 pair of regions' in dlg.findChild(QLabel, 'regions_note').text()
+dlg.grab().save(os.path.join(tempfile.gettempdir(), 'trend_regions.png'))
+services.trend_table = kept
+print('trends of a place and its control: a table of their difference, and what it says')
 
 services.area_by_class = area_by_class
 call = dock.call_of('areas')

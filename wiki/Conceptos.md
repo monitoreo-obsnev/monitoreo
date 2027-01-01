@@ -3508,6 +3508,14 @@ Cómo se calcula:
    más o menos, y la nota de debajo de la tabla lo dice.
 5. Con `deseasonalize`, la diferencia de un año es la de los meses con valor en las dos zonas: un mes que solo tiene una de
    ellas no parece una diferencia.
+6. **Zonas pequeñas.** La tabla trae la superficie de cada zona (`zone_ha`, y `zone_percent` de las zonas de su región). Una zona
+   con menos del 1 % de esa superficie, o con menos de 30 píxeles del mapa de las zonas (30 ha con CORINE, 2,7 ha con la
+   altitud de Copernicus), está en la tabla pero no en los pares, y un **aviso** la nombra (también en `small_zones`): cada par
+   más hace más estricta la corrección de los demás. En simulaciones de cuatro zonas y dos diminutas durante 42 años, una zona
+   cuya tendencia se aparta 0,03 desviaciones típicas al año se detecta en el 26 % de los casos con las diminutas en los pares y
+   en el 41 % sin ellas, con las mismas diferencias falsas (3,5 %). El límite depende solo del tamaño y está fijado de antemano.
+   Es una convención, no una prueba. Si quedaran menos de dos zonas, se comparan todas. Para compararlas todas en el paquete, la
+   línea de comandos, el servidor MCP y R, añade `'all_pairs': True` a `zones`, y decídelo antes de mirar los p-valores.
 
 **Un ejemplo.** La temporada de nieve del Parque Nacional de Aigüestortes (WDPA 196014) con MODIS, de octubre a mayo, de
 2000-2001 a 2025-2026 (`SCD`, los días con nieve, en las franjas por debajo de 2000 m, de 2000 a 2400 m y por encima):
@@ -3596,6 +3604,26 @@ con pocos años (menos de unos 10) son ruidosas, y `p_corrected` también, que p
 tendencia común si las dos son bajas. En el NDVI mensual de MODIS de dos cuadros de
 Sierra Nevada (2005–2020), el oeste daba p = 0,0003 suponiendo meses independientes y p = 0,063 con sus covarianzas.
 
+<a id="un-lugar-y-su-control"></a>**Un lugar y su control: ¿son distintas sus tendencias?** Con una región de dos a cuatro polígonos (un lugar y su [anillo
+de control](#el-anillo-de-control), dos parques), la tabla de tendencias da también la tendencia de la diferencia de cada año
+entre cada par de ellos: `region_differences`, de `region` menos `other_region`, calculada como la de las
+[zonas](#tendencias-por-zonas-depende-la-tendencia-de-la-altitud) (años pareados, pendiente de Sen, Holm sobre los pares, MK-AR1),
+y `regions_note`, que dice lo que permiten afirmar:
+
+| La nota dice | Cuándo | Cómo leerlo |
+|---|---|---|
+| La tendencia es distinta | `p_adjusted` y `p_ar1_adjusted` menores que `alpha` | hay indicios de que las pendientes son distintas |
+| La tendencia podría ser distinta | solo `p_adjusted` | un indicio débil: no se sostiene si cada año depende del anterior |
+| No se demuestra que la tendencia cambie | ninguna | no se demuestra, que no es lo mismo que ser iguales |
+
+Compara las pendientes, y la prueba de homogeneidad que sigue compara lo constantes que son las tendencias. En simulaciones
+de dos regiones con la misma pendiente, una de ellas con el triple de ruido que la otra, la prueba de homogeneidad encontró una
+diferencia en el 23 % de los casos con 26 años y en el 68 % con 42 (el 10 % si comparten casi toda su variación), y la tendencia
+de la diferencia en el 4 %. Por eso, con dos a cuatro regiones, el aviso de la prueba de homogeneidad dice lo que la diferencia
+respalda. Con más regiones hay demasiados pares y queda solo la prueba de homogeneidad. Con una autocorrelación de 0,6, la
+diferencia da entre el 28 y el 52 % de diferencias falsas con Mann-Kendall y entre el 5 y el 12 % con MK-AR1. Que la tendencia de un lugar y la de su control
+sean distintas no dice por sí solo la causa: antes tenían que parecerse.
+
 **¿Comparten las series la tendencia?** Una tendencia común puede ser significativa por una sola serie. El albedo de verano
 de Landsat, 1985–2025, sube en El Ejido (invernaderos; p < 0,001) y no en Tabernas (p = 0,82), y la prueba regional de los
 dos dice p = 0,0009: una tendencia que Tabernas no tiene. Por eso cada prueba lleva la **prueba de homogeneidad** de
@@ -3625,7 +3653,7 @@ fila, no la tendencia común ni su pendiente.
   0,3 encuentra diferencias falsas en un 10–20 % de los casos, aproximadamente, y con 0,6 en un 25–50 % con 2 a 4 series y
   en torno al 80 % con 12 (de 25 a 40 años).
 - **Compara lo constantes que son las tendencias (Z), no sus pendientes.** Con la misma pendiente, una región con menos años
-  o más ruido tiene una Z menor. `True` tampoco demuestra que sean iguales: con pocos años puede no ver la diferencia.
+  o más ruido tiene una Z menor: con pocas regiones, lee su [diferencia de cada año](#un-lugar-y-su-control). `True` tampoco demuestra que sean iguales: con pocos años puede no ver la diferencia.
 - Que una región sea significativa y otra no, no demuestra por sí solo que sean distintas
   ([Gelman y Stern, 2006](https://doi.org/10.1198/000313006X152649)): para eso está esta prueba.
 

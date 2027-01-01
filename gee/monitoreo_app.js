@@ -28447,11 +28447,95 @@ var MonitorEO = (function () {
 		});
 	}
 
-	// trends.zones_note: what the trends of the zones let say of their DIFFERENCES (zoneDifferences), in LANG
+	// trends.region_differences: zoneDifferences between 2 to REGIONS_COMPARED regions of YEARLY ([{region, part, year, value}]),
+	// of region minus other_region; [] with fewer or more
+	var REGIONS_COMPARED = 4;
+	function regionDifferences(yearly, step, first, lang, minYears, alpha, test, deseasonalize) {
+		var names = [];
+		yearly.forEach(function (r) { if (names.indexOf(r.region) < 0) names.push(r.region); });
+		names.sort();
+		if (names.length < 2 || names.length > REGIONS_COMPARED) return [];
+		return zoneDifferences(yearly.map(function (r) {
+			return {feature: '', region: r.region, zone: names.indexOf(r.region), zone_label: r.region, part: r.part, year: r.year, value: r.value};
+		}), step, first, lang, minYears, alpha, test, deseasonalize).map(function (r) {
+			var out = {region: r.zone_label, other_region: r.other_zone_label};
+			Object.keys(r).forEach(function (k) {
+				if (['region', 'zone', 'zone_label', 'other_zone', 'other_zone_label'].indexOf(k) < 0) out[k] = r[k];
+			});
+			return out;
+		});
+	}
+
+	// trends.zone_sizes: of the hectares AREAS ({feature: {zone: ha}}) on a map of pixels of PIXEL m, {feature: {zone:
+	// {zone_ha, zone_percent, small, compared}}}
+	var ZONE_MIN_PERCENT = 1, ZONE_MIN_PIXELS = 30;
+	function zoneSizes(areas, pixel) {
+		var least = ZONE_MIN_PIXELS * (pixel * pixel / 1e4), out = {};
+		Object.keys(areas).forEach(function (feature) {
+			var zones = areas[feature], codes = Object.keys(zones), total = 0;
+			codes.forEach(function (z) { total += zones[z]; });
+			function small(z) { return zones[z] < least * (1 - 1e-6) || 100 * zones[z] < ZONE_MIN_PERCENT * total; }
+			var keep = codes.filter(function (z) { return !small(z); }).length < 2;
+			out[feature] = {};
+			codes.forEach(function (z) {
+				out[feature][z] = {zone_ha: zones[z], zone_percent: total ? 100 * zones[z] / total : null, small: small(z), compared: keep || !small(z)};
+			});
+		});
+		return out;
+	}
+
+	// trends.small_zones_warning (in Spanish, as monitoreo.warnings_es) of the SMALL zones ([{region, zone_label, zone_ha,
+	// zone_percent, compared}]), or null
+	function smallZonesWarning(small, lang) {
+		if (!small.length) return null;
+		var es = lang === 'es', several = small.some(function (r) { return r.region !== small[0].region; });
+		function size(v) {
+			var text = v >= 100 ? String(Math.round(v)).replace(/\B(?=(\d{3})+$)/g, ',') : String(Number(v.toPrecision(v < 10 ? 2 : 3)));
+			return es ? text.replace(/,/g, '\u00a0').replace('.', ',') : text;
+		}
+		var names = small.slice(0, MAX_PAIRS).map(function (r) {
+			return (several ? r.region + ': ' : '') + r.zone_label + ' (' + size(r.zone_ha) + ' ha, ' + size(r.zone_percent) + ' %)';
+		}).join('; ') + (small.length > MAX_PAIRS ? '; ' + (es ? 'y ' : 'and ') + (small.length - MAX_PAIRS) + (es ? ' m\u00e1s' : ' more') : '');
+		var rule = es ? 'menos del ' + ZONE_MIN_PERCENT + ' % de la superficie de las zonas o de ' + ZONE_MIN_PIXELS + ' p\u00edxeles de su mapa' :
+			'under ' + ZONE_MIN_PERCENT + ' % of the area of the zones or under ' + ZONE_MIN_PIXELS + ' pixels of their map';
+		if (small.every(function (r) { return r.compared; })) {
+			return es ? 'zonas peque\u00f1as (' + rule + '): ' + names + '. Se comparan con las dem\u00e1s de todos modos: lee sus tendencias con cautela' :
+				'small zones (' + rule + '): ' + names + '. They are compared with the others all the same: read their trends with care';
+		}
+		return es ? 'zonas peque\u00f1as (' + rule + '), fuera de la comparaci\u00f3n de las tendencias pero no de la tabla: ' + names + '. Cada zona m\u00e1s hace m\u00e1s ' +
+			'estricta la correcci\u00f3n de los dem\u00e1s pares' : 'small zones (' + rule + '), left out of the comparison of the trends but not of the table: ' +
+			names + '. Each zone more makes the correction of the other pairs stricter';
+	}
+
+	// trends._p_text: P with the digits that tell it from ALPHA
+	function pText(p, alpha, es) {
+		function number(v) { return es ? String(v).replace('.', ',') : String(v); }
+		if (p < 0.001) return 'p < ' + number(0.001);
+		for (var d = 2; d < 8; d++) {
+			var r = Number(p.toPrecision(d));
+			if (p === alpha || r !== alpha && (r < alpha) === (p < alpha)) break;
+		}
+		return 'p = ' + number(Number(Number(p.toPrecision(d)).toPrecision(6)));
+	}
+
+	// trends.zones_note and differences_note: what the trends of the zones, or of the regions (WHAT 'regions': the rows of
+	// regionDifferences), let say of their DIFFERENCES, in LANG
 	var MAX_PAIRS = 4;  // pairs of zones that the note names
-	function zonesNote(differences, alpha, lang) {
-		var es = lang === 'es';
+	function zonesNote(differences, alpha, lang, what) {
+		var es = lang === 'es', regions = what === 'regions';
+		var one = es ? (regions ? 'regi\u00f3n' : 'zona') : regions ? 'region' : 'zone';
+		var many = es ? (regions ? 'regiones' : 'zonas') : regions ? 'regions' : 'zones';
 		alpha = alpha || 0.05;
+		if (regions) {  // as the pairs of zones of a single feature
+			differences = differences.map(function (r) {
+				var out = {};
+				Object.keys(r).forEach(function (k) { out[k] = r[k]; });
+				out.zone_label = r.region;
+				out.other_zone_label = r.other_region;
+				out.region = '';
+				return out;
+			});
+		}
 		var tested = differences.filter(function (r) { return r.p_adjusted !== null; });
 		var level = es ? String(alpha).replace('.', ',') : String(alpha);
 		if (!differences.length) {
@@ -28459,48 +28543,67 @@ var MonitorEO = (function () {
 				'No region has two zones with values: there is nothing to compare.';
 		}
 		if (!tested.length) {
-			return es ? 'Las tendencias de las zonas no se pueden comparar: no hay dos zonas con bastantes a\u00f1os en com\u00fan.' :
-				'The trends of the zones cannot be compared: no two zones have enough years in common.';
+			return es ? 'Las tendencias de las ' + many + ' no se pueden comparar: no hay dos ' + many + ' con bastantes a\u00f1os en com\u00fan.' :
+				'The trends of the ' + many + ' cannot be compared: no two ' + many + ' have enough years in common.';
 		}
-		var found = tested.filter(function (r) { return r.significant; }), one = tested.length === 1;
+		var found = tested.filter(function (r) { return r.significant; });
+		var lost = found.filter(function (r) { return regions && r.p_ar1_adjusted !== null && r.p_ar1_adjusted >= alpha; });
+		var groups = groupBy(tested, function (r) { return JSON.stringify([r.region, r.part]); }).order.length;
 		var how = es ? 'prueba de la tendencia de su diferencia cada a\u00f1o, p corregida de Holm < ' + level :
 			'test of the trend of their yearly difference, Holm-corrected p < ' + level;
-		var of = es ? found.length + ' de ' + tested.length + (one ? ' par' : ' pares') + ' de zonas' :
-			found.length + ' of ' + tested.length + ' pair' + (one ? '' : 's') + ' of zones';
-		var groups = groupBy(tested, function (r) { return JSON.stringify([r.region, r.part]); }).order.length;
-		if (groups > 1) {  // each feature and part of the year, tested apart: the correction is of the pairs of each one
-			of = es ? found.length + ' de ' + tested.length + ' comparaciones' : found.length + ' of ' + tested.length + ' comparisons';
+		if (regions && tested.length === 1) {  // a place and its control: the p-value itself
+			how = (es ? 'prueba de la tendencia de su diferencia cada a\u00f1o: ' : 'test of the trend of their yearly difference: ') +
+				pText(tested[0].p_adjusted, alpha, es) + (es ? ', al nivel ' : ', at the level ') + level;
+		}
+		var of = es ? found.length + ' de ' + tested.length + (tested.length === 1 ? ' par' : ' pares') + ' de ' + many :
+			found.length + ' of ' + tested.length + ' pair' + (tested.length === 1 ? '' : 's') + ' of ' + many;
+		if (groups > 1) {  // the correction is of the pairs of each one
+			of = found.length + (es ? ' de ' : ' of ') + tested.length + (es ? ' comparaciones' : ' comparisons');
 		}
 		if (!found.length && tooFewYears(tested, alpha)) {
-			return es ? 'Hay pocos a\u00f1os para saber si la tendencia cambia entre zonas (' + of + '): ni la diferencia m\u00e1s clara ' +
-				'saldr\u00eda significativa. Que una zona tenga una tendencia significativa y otra no, no es prueba de una diferencia.' :
-				'There are too few years to know whether the trend differs between zones (' + of + '): not even the clearest ' +
-				'difference would be significant. A significant trend in one zone and not in another is not evidence of a ' +
-				'difference.';
+			return es ? 'Hay pocos a\u00f1os para saber si la tendencia cambia entre ' + many + ' (' + of + '): ni la diferencia m\u00e1s clara saldr\u00eda ' +
+				'significativa. Que una ' + one + ' tenga una tendencia significativa y otra no, no es prueba de una diferencia.' :
+				'There are too few years to know whether the trend differs between ' + many + ' (' + of + '): not even the clearest ' +
+				'difference would be significant. A significant trend in one ' + one + ' and not in another is not evidence of a difference.';
 		}
 		if (!found.length) {
-			return es ? 'No se demuestra que la tendencia cambie entre zonas (' + of + '; ' + how + '). Que una zona tenga una ' +
+			return es ? 'No se demuestra que la tendencia cambie entre ' + many + ' (' + of + '; ' + how + '). Que una ' + one + ' tenga una ' +
 				'tendencia significativa y otra no, no es prueba de una diferencia; tampoco esto prueba que sean iguales.' :
-				'The trend is not shown to differ between zones (' + of + '; ' + how + '). A significant trend in one zone and ' +
-				'not in another is not evidence of a difference; nor does this prove that they are equal.';
+				'The trend is not shown to differ between ' + many + ' (' + of + '; ' + how + '). A significant trend in one ' + one +
+				' and not in another is not evidence of a difference; nor does this prove that they are equal.';
 		}
-		function several(k) { return tested.some(function (r) { return r[k] !== tested[0][k]; }); }
+		function several(key) { return tested.some(function (r) { return r[key] !== tested[0][key]; }); }
 		function name(r) {  // of a pair: its feature and part of the year, if there are several
 			var where = (several('region') ? [r.region] : []).concat(several('part') ? [r.label] : []);
-			return (where.length ? where.join(', ') + ': ' : '') + r.zone_label + (es ? ' y ' : ' and ') + r.other_zone_label;
+			var pair = r.zone_label + (es ? ' y ' : ' and ') + r.other_zone_label;
+			return where.length ? where.join(', ') + ': ' + pair : pair;
 		}
-		var pairs = found.slice(0, MAX_PAIRS).map(name).join('; ') + (found.length <= MAX_PAIRS ? '' :
-			(es ? '; y ' : '; and ') + (found.length - MAX_PAIRS) + (es ? ' m\u00e1s' : ' more'));
-		var rest = found.length === tested.length ? '' : es ? ' De los dem\u00e1s pares no se demuestra, aunque una zona tenga una ' +
-			'tendencia significativa y la otra no.' : ' In the other pairs it is not shown, even if the trend of one zone is ' +
-			'significant and that of the other is not.';
+		function listed(rows) {
+			return rows.slice(0, MAX_PAIRS).map(name).join('; ') + (rows.length <= MAX_PAIRS ? '' : '; ' +
+				(es ? 'y ' : 'and ') + (rows.length - MAX_PAIRS) + (es ? ' m\u00e1s' : ' more'));
+		}
+		var rest = found.length === tested.length ? '' : es ? ' De los dem\u00e1s pares no se demuestra, aunque una ' + one + ' tenga ' +
+			'una tendencia significativa y la otra no.' : ' In the other pairs it is not shown, even if the trend of one ' + one + ' ' +
+			'is significant and that of the other is not.';
+		if (lost.length) {
+			var p = found.length === 1 ? ', ' + pText(lost[0].p_ar1_adjusted, alpha, es) : '';
+			p = p ? ' (' + p.slice(2) + ')' : '';
+			var which = lost.length === found.length ? '' : ' (' + listed(lost) + ')';
+			var some = !which ? '' : es ? ' en ' + lost.length + ' de ellos' : ' in ' + lost.length + ' of them';
+			rest = (es ? ' Pero la diferencia no se sostiene' + some + ' si cada a\u00f1o depende del anterior (MK-AR1' + p + ')' + which +
+				': t\u00f3mala como un indicio, no como una diferencia demostrada.' : ' But the difference does not hold' + some +
+				' when each year depends on the one before (MK-AR1' + p + ')' + which + ': take it as a hint, not as a difference shown.') + rest;
+		}
 		if (groups > 1) {
 			var chance = String(Number((alpha * groups).toPrecision(2)));
-			rest += es ? ' Cada pol\u00edgono y parte del a\u00f1o se prueba aparte: de ' + groups + ', en hasta unos ' + chance.replace('.', ',') +
-				' saldr\u00eda alguna diferencia solo por azar.' : ' Each feature and part of the year is tested apart: of ' + groups +
+			rest += es ? (regions ? ' Cada parte del a\u00f1o' : ' Cada pol\u00edgono y parte del a\u00f1o') + ' se prueba aparte: de ' + groups +
+				', en hasta unos ' + chance.replace('.', ',') + ' saldr\u00eda alguna diferencia solo por azar.' :
+				(regions ? ' Each part of the year' : ' Each feature and part of the year') + ' is tested apart: of ' + groups +
 				', up to about ' + chance + ' would show some difference by chance alone.';
 		}
-		return (es ? 'La tendencia es distinta en ' : 'The trend differs in ') + of + ' (' + how + '): ' + pairs + '.' + rest;
+		var head = lost.length && lost.length === found.length ? (es ? 'La tendencia podr\u00eda ser distinta en ' : 'The trend may differ in ') :
+			es ? 'La tendencia es distinta en ' : 'The trend differs in ';
+		return head + of + ' (' + how + '): ' + listed(found) + '.' + rest;
 	}
 
 	// services._trend_zones: the zones of the trend table. OF: {cover: [the land cover map, the year]}, {spec: that of a
@@ -28528,30 +28631,36 @@ var MonitorEO = (function () {
 	}
 
 	// The zones of ZONES (trendZones) with pixels in each feature of REGIONS, of those that the conditions of S keep: an
-	// ee.FeatureCollection with their pixels in zones (zonesFound reads it)
+	// ee.FeatureCollection with their hectares in zones ([{zone, sum}]; zonesFound reads it)
 	// (AREA: that of its biggest feature: on the grid of the values, gridArgs, as those of coarse data on finer pixels)
 	function zonesIn(zones, s, regions, scale, crs, area) {
 		var geom = regions.geometry(), kept = whereMask(s, geom, scale), zone = zones.image(geom, scale);
-		return (kept ? zone.updateMask(kept) : zone).reduceRegions(withGrid({collection: regions,
-			reducer: ee.Reducer.frequencyHistogram().setOutputs(['zones']), tileScale: zones.tiles ? zones.tiles(scale) : 4},
+		if (kept) zone = zone.updateMask(kept);
+		return ee.Image.pixelArea().divide(1e4).updateMask(zone.mask()).addBands(zone).reduceRegions(withGrid({collection: regions,
+			reducer: ee.Reducer.sum().group(1, 'zone'), tileScale: zones.tiles ? zones.tiles(scale) : 4},
 			gridArgs(entryOf(s), scale, crs, area)))
-			.map(function (f) { return ee.Feature(null, {name: ee.Algorithms.String(f.get('name')), zones: f.get('zones')}); });
+			.map(function (f) { return ee.Feature(null, {name: ee.Algorithms.String(f.get('name')), zones: f.get('groups')}); });
 	}
 
-	// {feature: [its zones]} of the evaluated FEATURES of zonesIn (those of the same name numbered from the second one, as
+	// found, {feature: [its zones]}, and areas, {feature: {zone: ha}}, of the evaluated FEATURES of zonesIn (those of the same name numbered from the second one, as
 	// numbered), codes, those of any feature, and names, those of the features in their order if some was numbered, or null
 	function zonesFound(features) {
-		var found = {}, codes = [], names = [], again = false;
+		var found = {}, areas = {}, codes = [], names = [], again = false;
 		features.forEach(function (f) {
-			var mine = Object.keys(f.properties.zones || {}).map(function (z) { return Math.round(Number(z)); });
+			var ha = {}, mine = (f.properties.zones || []).map(function (g) {
+				var z = Math.round(Number(g.zone));
+				ha[z] = g.sum;
+				return z;
+			});
 			var name = String(f.properties.name), k = 1;
 			while (found[name]) name = String(f.properties.name) + ' (' + (++k) + ')';
 			again = again || k > 1;
 			names.push(name);
 			found[name] = mine;
+			areas[name] = ha;
 			codes = codes.concat(mine);
 		});
-		return {found: found, codes: uniqueSorted(codes), names: again ? names : null};
+		return {found: found, areas: areas, codes: uniqueSorted(codes), names: again ? names : null};
 	}
 
 	// services._named: REGIONS with the NAMES, in their order
@@ -31317,7 +31426,7 @@ var MonitorEO = (function () {
 		FDR_BINS: FDR_BINS, FDR_LOG_MIN: FDR_LOG_MIN, FDR_PIXELS: FDR_PIXELS, FDR_POINTS: FDR_POINTS, checkFdr: checkFdr, fdrEdges: fdrEdges, bhThreshold: bhThreshold,
 		fdrHistogram: fdrHistogram, fdrCounts: fdrCounts, fdrApply: fdrApply, fdrNote: fdrNote, roundUp: roundUp,
 		nothingHistogram: nothingHistogram, nothingSignificant: nothingSignificant, nothingText: nothingText,
-		sen: sen, trendRows: trendRows, ar1Warning: ar1Warning, changeWarning: changeWarning, changeText: changeText, changeLine: changeLine, zonesAr1Warning: zonesAr1Warning, testWarning: testWarning, TEST_SHORT: TEST_SHORT, holm: holm, zoneDifferences: zoneDifferences, zonesNote: zonesNote,
+		sen: sen, trendRows: trendRows, ar1Warning: ar1Warning, changeWarning: changeWarning, changeText: changeText, changeLine: changeLine, zonesAr1Warning: zonesAr1Warning, testWarning: testWarning, TEST_SHORT: TEST_SHORT, holm: holm, zoneDifferences: zoneDifferences, zonesNote: zonesNote, regionDifferences: regionDifferences, zoneSizes: zoneSizes, smallZonesWarning: smallZonesWarning,
 		trendZones: trendZones, zonesIn: zonesIn, zonesFound: zonesFound, renamed: renamed, isZone: isZone, withParts: withParts, numbered: numbered, profile: profile,
 		comparisonImage: comparisonImage,
 		zComparisonImage: zComparisonImage, checkZ: checkZ, Z_BANDS: Z_BANDS, studentP: studentP, studentT: studentT, zThreshold: zThreshold, zStar: zStar,
@@ -31685,6 +31794,7 @@ var MonitorEO = (function () {
 			trendZonesNote: 'Una tendencia por cada franja o uso del suelo de \u00abFranjas de\u00bb, en Gradientes, y si son distintas entre ' +
 				's\u00ed. Que una sea significativa y otra no, no prueba que sean distintas.',
 			trendZonesNone: 'Ning\u00fan p\u00edxel de la regi\u00f3n est\u00e1 en esas franjas: elige otras en Gradientes.',
+			regionDifferences: 'Diferencia entre las regiones (tendencia de la diferencia de cada a\u00f1o)', regionPair: 'Regiones (la primera menos la segunda)',
 			zoneDifferences: 'Diferencia entre las zonas (tendencia de la diferencia de cada a\u00f1o)', zonePair: 'Zonas (la primera menos la segunda)',
 			pAdjusted: 'p corregida (Holm)', zonesProgress: 'Zona %s de %s: ',
 			deseasonalizeNote: 'El valor de cada a\u00f1o es la media de los meses de la climatolog\u00eda m\u00e1s la anomal\u00eda media de ' +
@@ -32213,6 +32323,7 @@ var MonitorEO = (function () {
 			trendZonesNote: 'A trend for each band or land cover of \u00abBands of\u00bb, in Gradients, and whether they differ. That one is ' +
 				'significant and another is not does not prove that they differ.',
 			trendZonesNone: 'No pixel of the region is in those bands: choose others in Gradients.',
+			regionDifferences: 'Difference between the regions (trend of the yearly difference)', regionPair: 'Regions (the first minus the second)',
 			zoneDifferences: 'Difference between the zones (trend of the yearly difference)', zonePair: 'Zones (the first minus the second)',
 			pAdjusted: 'corrected p (Holm)', zonesProgress: 'Zone %s of %s: ',
 			deseasonalizeNote: 'The value of each year is the mean of the months of the climatology plus the mean ' +
@@ -36341,7 +36452,8 @@ var MonitorEO = (function () {
 				breaks: fixed ? null : mo.checkBreaks(state.zoneBreaks)};
 			mo.used(of.spec);  // the data of the zones, under the result (services._zone_spec)
 		}
-		var zones = mo.trendZones(of, state.lang), out = [];
+		var zones = mo.trendZones(of, state.lang), out = [], small = [];
+		var pixel = cover ? cover[0].m : mo.entryOf(of.spec).m;  // of the map of the zones (services._zone_pixel)
 		var steps = mo.seasonalBins(s, step).map(function (b) { return [b[2], b[3]]; });
 		// quality landsat7 'fill': the same steps in every zone, those of the whole region
 		mo.filled(s, state.region, state.info.n, steps, {scale: scale, crs: state.info.crs, area: state.info.area},
@@ -36353,12 +36465,18 @@ var MonitorEO = (function () {
 					var found = mo.zonesFound(value.features), legend = zones.legend(found.codes);
 					var features = found.names ? mo.renamed(state.region, found.names) : state.region;
 					if (!legend.length) return message(t('trendZonesNone'), true);
+					var sizes = mo.zoneSizes(found.areas, Number(pixel));
 					next(0);
 					function next(i) {
-						if (i === legend.length) return done(out, scale);
+						if (i === legend.length) return done(out, scale, small);
 						var l = legend[i], mine = {}, spec = {};
 						Object.keys(found.found).forEach(function (f) {
-							if (found.found[f].indexOf(l[0]) >= 0) mine[f + ': ' + l[1]] = f;
+							if (found.found[f].indexOf(l[0]) < 0) return;
+							mine[f + ': ' + l[1]] = f;
+							var size = sizes[f][l[0]];
+							if (size.small) {
+								small.push({region: f, zone: l[0], zone_label: l[1], zone_ha: size.zone_ha, zone_percent: size.zone_percent, compared: size.compared});
+							}
 						});
 						for (var k in s) spec[k] = s[k];
 						spec.where = (s.where || []).concat([zones.condition(l[0])]);
@@ -36373,6 +36491,9 @@ var MonitorEO = (function () {
 								r.zone_label = l[1];
 								r.zone_from = l[2];
 								r.zone_to = l[3];
+								r.zone_ha = sizes[r.feature][l[0]].zone_ha;
+								r.zone_percent = sizes[r.feature][l[0]].zone_percent;
+								r.compared = sizes[r.feature][l[0]].compared;
 							});
 							out = out.concat(rows);
 							next(i + 1);
@@ -36636,15 +36757,16 @@ var MonitorEO = (function () {
 				shown(values(s, yearly, steps), scale);
 			});
 		}
-		function shown(yearly, scale) {
-			var differences = zoned ? mo.zoneDifferences(yearly, step, first, state.lang, null, null, test, des) : [], of = {};
+		function shown(yearly, scale, small) {
+			var of = {}, differences = zoned ? mo.zoneDifferences(yearly.filter(function (r) { return r.compared; }), step, first, state.lang, null, null, test, des) :
+				mo.regionDifferences(yearly, step, first, state.lang, null, null, test, des);  // a place and its control
 			yearly.forEach(function (r) { of[r.region] = r; });
 			if (des) {
 				yearly = mo.deseasonalizedYears(yearly);
 				if (zoned) yearly.forEach(function (r) { setZone(r); });
 			}
 			function setZone(r) {
-				['feature', 'zone', 'zone_label', 'zone_from', 'zone_to'].forEach(function (k) { r[k] = of[r.region][k]; });
+				['feature', 'zone', 'zone_label', 'zone_from', 'zone_to', 'zone_ha', 'zone_percent'].forEach(function (k) { r[k] = of[r.region][k]; });
 			}
 			var rows = mo.trendRows(yearly, step, first, state.lang, null, null, test);
 			var features = zoned ? yearly.map(function (r) { return r.feature; }).filter(function (f, i, all) {
@@ -36659,7 +36781,8 @@ var MonitorEO = (function () {
 			var unit = unitText(e, state.trendMetric, null, state.stat);
 			mo.withNotes(runNotes, function () {
 				[mo.testWarning(test, state.lang), mo.ar1Warning(rows, null, test, state.lang),
-					mo.changeWarning(rows, null, unit, s.season, state.lang), mo.zonesAr1Warning(differences, null, state.lang)].forEach(function (w) { if (w) mo.noteWarning(w); });
+					mo.changeWarning(rows, null, unit, s.season, state.lang), zoned ? mo.zonesAr1Warning(differences, null, state.lang) : null,
+					zoned ? mo.smallZonesWarning(small, state.lang) : null].forEach(function (w) { if (w) mo.noteWarning(w); });
 			});
 			var changes = rows.some(function (r) { return mo.changeLine(r, r.change_year) !== null; });
 			var cols = [t('part'), 'n', '\u03c4', 'Z', 'p', t('significantShort'), 'p (MK-AR1)', '\u03c6', unit ? 'Sen (' + unit + '/' +
@@ -36667,6 +36790,7 @@ var MonitorEO = (function () {
 				.concat(changes ? [t('changesAbout'), t('senUntil'), t('pUntil'), t('senSince'), t('pSince'), t('orStep')] : []);
 			var regions = regionsOf(rows);
 			var named = zoned || regions.length > 1;
+			if (zoned) cols.unshift('ha');
 			if (named) cols.unshift(t(zoned && features.length < 2 ? 'zoneBand' : 'region'));
 			var table = [cols].concat(rows.map(function (r) {
 				var c = [r.label, r.n, num(r.tau, 3), num(r.z, 3), num(r.p_value, 3), r.significant ? t('yes') : t('no'),
@@ -36674,6 +36798,7 @@ var MonitorEO = (function () {
 					.concat(!changes ? [] : mo.changeLine(r, r.change_year) === null ? ['', '', '', '', '', ''] :
 						[mo.yearName(r.change_year, s.season), num(r.slope_until, 3), num(r.p_until, 3), num(r.slope_since, 3), num(r.p_since, 3),
 							r.step_year === null ? '' : mo.yearName(r.step_year, s.season)]);
+				if (zoned) c.unshift(num(r.zone_ha, 3));
 				if (named) c.unshift(zoned && features.length < 2 ? r.zone_label : r.region);
 				return c;
 			}));
@@ -36685,19 +36810,19 @@ var MonitorEO = (function () {
 				hollowNote(yearly.filter(function (r) { return r.part === p; })).forEach(function (w) { chartPanel.add(w); });
 			}
 			var widgets = [ui.Label(name, {fontWeight: 'bold'}), ui.Chart(table, 'Table', {allowHtml: false})];
-			if (zoned) {  // whether the zones differ: not read from the trend of each one
-				widgets.push(ui.Label(mo.zonesNote(differences, null, state.lang), {fontSize: '13px'}));
+			if (zoned || differences.length) {  // whether the zones, or the regions, differ: not read from the trend of each one
+				widgets.push(ui.Label(mo.zonesNote(differences, null, state.lang, zoned ? 'zones' : 'regions'), {fontSize: '13px'}));
 				if (differences.length) {
-					widgets.push(ui.Label(t('zoneDifferences'), {fontWeight: 'bold'}));
-					widgets.push(ui.Chart([(features.length > 1 ? [t('region')] : []).concat([t('zonePair'), t('part'), 'n', '\u03c4', 'p',
-						t('pAdjusted'), t('significantShort'), 'p (MK-AR1, Holm)', cols[named ? 9 : 8]])].concat(differences.map(function (r) {
-						return (features.length > 1 ? [r.region] : []).concat([r.zone_label + ' \u2212 ' + r.other_zone_label, r.label, r.n,
+					widgets.push(ui.Label(t(zoned ? 'zoneDifferences' : 'regionDifferences'), {fontWeight: 'bold'}));
+					widgets.push(ui.Chart([(features.length > 1 ? [t('region')] : []).concat([t(zoned ? 'zonePair' : 'regionPair'), t('part'), 'n', '\u03c4', 'p',
+						t('pAdjusted'), t('significantShort'), 'p (MK-AR1, Holm)', cols[(named ? 9 : 8) + (zoned ? 1 : 0)]])].concat(differences.map(function (r) {
+						return (features.length > 1 ? [r.region] : []).concat([zoned ? r.zone_label + ' \u2212 ' + r.other_zone_label : r.region + ' \u2212 ' + r.other_region, r.label, r.n,
 							num(r.tau, 3), num(r.p_value, 3), num(r.p_adjusted, 3), r.significant ? t('yes') : t('no'), num(r.p_ar1_adjusted, 3),
 							num(r.slope, 3)]);
 					})), 'Table', {allowHtml: false}));
-					widgets.push(csvWidget(differences, ['region', 'part', 'key', 'label', 'zone', 'zone_label', 'other_zone',
-						'other_zone_label', 'n', 'tau', 'z', 'p_value', 'p_adjusted', 'significant', 'slope', 'intercept', 'first_year',
-						'last_year', 'n_ratio', 'r1', 'p_ar1', 'phi', 'p_ar1_adjusted'], name + ' ' + t('zoneDifferences'), e));
+					widgets.push(csvWidget(differences, (zoned ? ['region', 'part', 'key', 'label', 'zone', 'zone_label', 'other_zone',
+						'other_zone_label'] : ['region', 'other_region', 'part', 'key', 'label']).concat(['n', 'tau', 'z', 'p_value', 'p_adjusted', 'significant', 'slope', 'intercept', 'first_year',
+						'last_year', 'n_ratio', 'r1', 'p_ar1', 'phi', 'p_ar1_adjusted']), name + ' ' + t(zoned ? 'zoneDifferences' : 'regionDifferences'), e));
 				}
 			}
 			if (parts.length > 1) {
@@ -36707,7 +36832,7 @@ var MonitorEO = (function () {
 			}
 			widgets.push(chartPanel);
 			widgets.push(ui.Label(fmt(t('scaleNote'), num(scale)), SMALL));
-			widgets.push(csvWidget(rows, (zoned ? ['region', 'feature', 'zone', 'zone_label', 'zone_from', 'zone_to'] : ['region'])
+			widgets.push(csvWidget(rows, (zoned ? ['region', 'feature', 'zone', 'zone_label', 'zone_from', 'zone_to', 'zone_ha', 'zone_percent'] : ['region'])
 				.concat(['key', 'label', 'n', 'tau', 'z', 'p_value', 'significant', 'slope', 'intercept', 'first_year', 'last_year',
 					'n_ratio', 'r1', 'p_ar1', 'phi', 'p_change', 'change_year', 'slope_until', 'p_until', 'value_until', 'slope_since',
 					'p_since', 'value_since', 'step_year']), name, e));

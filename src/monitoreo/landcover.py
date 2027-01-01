@@ -257,7 +257,7 @@ def check_zones(zones):
 	"""(map, year, [broad land covers kept]) of the ZONES of region_stats by a land cover map, {'landcover': map, 'year':
 	its year (default: its last one), 'classes': the broad land covers to keep (default: all those of the map)}, or
 	ValueError (without Earth Engine)."""
-	unknown = {k for k, v in zones.items() if v not in (None, '', [])} - {'landcover', 'year', 'classes'}
+	unknown = {k for k, v in zones.items() if v not in (None, '', [])} - {'landcover', 'year', 'classes', 'all_pairs'}
 	if unknown:
 		raise ValueError(f"the zones of a land cover map have unknown keys {', '.join(sorted(unknown))}: give landcover "
 		                 'and year (and classes, the broad land covers to keep), e.g. {"landcover": "CORINE", "year": 2018}')

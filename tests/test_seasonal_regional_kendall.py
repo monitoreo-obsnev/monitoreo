@@ -183,12 +183,12 @@ def test_the_trend_table_warns_that_the_regions_differ(monkeypatch):
 	monkeypatch.setattr(services, '_seasonal_rows', lambda *a, **k: (rows, 250))
 	monkeypatch.setattr(services.areas, 'region', lambda r: r)
 	call = lambda: services.trend_table({'bbox': [0, 0, 1, 1]}, 'NDVI', 'Landsat', '1985-01-01', '2024-12-31')  # noqa: E731
-	with pytest.warns(coverage.CombinedKendallWarning, match='do not share the trend'):
+	with pytest.warns(coverage.CombinedKendallWarning, match='the trends of the regions differ: that of their yearly difference is significant'):
 		res = call()
-	assert any('do not share the trend' in w for w in res['warnings'])
+	assert any('the trends of the regions differ: that of their yearly difference is significant' in w for w in res['warnings'])
 	assert '10.1029/WR020i001p00127' in {r.get('doi') for r in res['references']}
 	monkeypatch.setattr(services, '_app', 'assistant')  # it does not show these tests
-	assert not any('do not share the trend' in w for w in call().get('warnings') or [])
+	assert not any('the trends of the regions differ: that of their yearly difference is significant' in w for w in call().get('warnings') or [])
 
 
 def test_the_trend_table_gives_the_warning(monkeypatch):

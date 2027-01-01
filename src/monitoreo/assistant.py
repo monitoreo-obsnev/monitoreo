@@ -755,7 +755,7 @@ give every call the same scale (metres). In recovery_metrics, an affected area a
 two boxes, and affected and control are their names; never give a ring instead of a control that the user names.
 - A place compared with another or with its control («has it risen in El Ejido, compared with Tabernas?»): one trend_table with both in \
 region ({"admin3": ["04902", "04088"]}), the same where (or none) for both, never one masked and the other whole: then the page writes \
-whether their trends differ (a homogeneity test): refer to it. A land cover goes in where only if both places have it \
+whether their trends differ (their yearly difference): refer to it. A land cover goes in where only if both places have it \
 (if you do not know, area_by_class of that map over both): if only one has it (greenhouses, rice), compute both whole in one call and, if it helps, \
 the cover apart. When they cannot share a call or the pixels, say why and that nothing tests whether those trends differ.
 - Name a rectangle or a point as the user calls it: {"bbox": [west, south, east, north], "name": "Casa de Campo"}.
@@ -1747,7 +1747,11 @@ TOLD_SUMMARY = 20  # rows of the summary of an area by class by steps (regions, 
 # and of a trend by zones: whether the zones differ is not read from the trend of each one
 ZONE_FIGURES = (' Under it, the page also writes whether the trends of the zones differ (the test of their yearly difference): '
                 'refer the user to that for «does it depend on the zone?», never to a zone being significant and another not.')
-# and of a trend of several areas (trends.regions_note: the homogeneity test)
+# and of a trend of a few areas, as a place and its control (trends.region_differences)
+PAIR_FIGURES = (' Under it, the page also writes whether the trends of these areas differ (the test of their yearly difference, which '
+                'compares their slopes), and whether that holds when each year depends on the one before: refer the user to that, with the same '
+                'caution («may differ» is a hint, not a difference shown), never to one area being significant and another not.')
+# and of a trend of more areas (trends.regions_note: the homogeneity test)
 REGION_FIGURES = (' Under it, the page also writes whether the trends of these areas differ (the homogeneity test of van Belle and Hughes) '
                   'and what that test cannot tell: refer the user to that, never to one area being significant and another not. That test compares '
                   'how steady the trends are, not how fast: for «which one rises more?», refer also to the slope of each area, and never say '
@@ -1834,7 +1838,7 @@ def apart(items):
 def table_figures(args, result):
 	"""What the model gets of a trend table, after its receipt: that the page writes its figures and, by zones or of several
 	areas, whether they differ."""
-	more = ZONE_FIGURES if args.get('zones') else REGION_FIGURES if trends.regions_note(result) else ''
+	more = ZONE_FIGURES if args.get('zones') else PAIR_FIGURES if result.get('region_differences') else REGION_FIGURES if trends.regions_note(result) else ''
 	return FIGURES + more
 
 
@@ -4366,16 +4370,18 @@ class Assistant:
 			if not episode_steps(result, args):
 				card['no_map'] = no_episode_map(result)
 		differences = report.differences_table(result) if tool == 'trend_table' else None
-		if differences:  # by zones: under the trend of each one, whether they differ
+		alpha = float(args.get('alpha') or ALPHA)
+		if differences:  # by zones, or of a few areas: under the trend of each one, whether they differ
 			caption, labels, rows = differences
 			card['differences'] = {'caption': caption, 'labels': labels, 'rows': rows[:MAX_ROWS_SHOWN],
 			                       'more': max(0, len(rows) - MAX_ROWS_SHOWN),
 			                       'words_es': report_es.words((labels, rows[:MAX_ROWS_SHOWN])) if rows else {},
-			                       'caption_es': trends.zones_note(result['zone_differences'], float(args.get('alpha') or ALPHA), 'es')}
-		note = trends.regions_note(result, float(args.get('alpha') or ALPHA)) if tool == 'trend_table' and isinstance(result, dict) else None
+			                       'caption_es': trends.regions_note(result, alpha, 'es') if result.get('region_differences') else
+			                       trends.zones_note(result['zone_differences'], alpha, 'es')}
+		note = trends.regions_note(result, alpha) if tool == 'trend_table' and isinstance(result, dict) and not differences else None
 		if note:  # of several areas: whether they differ
 			card['regions_note'] = note
-			card['regions_note_es'] = trends.regions_note(result, float(args.get('alpha') or ALPHA), 'es')
+			card['regions_note_es'] = trends.regions_note(result, alpha, 'es')
 		if table:
 			labels, rows = table
 			card['table'] = {'labels': labels, 'rows': rows[:MAX_ROWS_SHOWN], 'more': max(0, len(rows) - MAX_ROWS_SHOWN),

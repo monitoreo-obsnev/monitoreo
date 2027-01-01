@@ -205,6 +205,8 @@ COLUMNS = {
 	'zone_label': 'name of the zone (its values of the variable of the zones)',
 	'zone_from': 'lowest value of the variable of the zones in the zone{zu} (empty: no limit)',
 	'zone_to': 'value of the variable of the zones where the zone ends, not in it{zu} (empty: no limit)',
+	'zone_ha': 'hectares of the zone in the feature (true area of its pixels on the map of the zones)',
+	'zone_percent': '% of the area of the zones of the feature that the zone has',
 	'distance_m': 'distance along the line to the middle of the segment (m)',
 	'lon': 'longitude of the middle of the segment (degrees, WGS 84)', 'lat': 'latitude of the middle of the segment '
 	                                                                       '(degrees, WGS 84)',
@@ -236,6 +238,16 @@ COLUMNS_DIFFERENCES = {
 	'slope': "Sen's slope of the yearly difference, zone minus other_zone{uy}",
 	'intercept': 'value of the Sen line of the difference in the first year{u}',
 	'first_year': 'first year with data in both zones', 'last_year': 'last year with data in both zones',
+}
+# and with a few regions (a place and its control)
+COLUMNS_REGION_DIFFERENCES = {
+	**COLUMNS_DIFFERENCES, 'region': 'region whose trend is compared', 'other_region': 'region that it is compared with',
+	'n': 'years with data in both regions',
+	'tau': "Kendall's tau of the yearly differences (region minus other_region) against the years (-1 to 1)",
+	'p_adjusted': 'p_value corrected with Holm (1979) for the number of pairs of regions of its part of the year',
+	'significant': 'p_adjusted below alpha (True or False): only then the trends of the two regions are shown to differ',
+	'slope': "Sen's slope of the yearly difference, region minus other_region{uy}",
+	'first_year': 'first year with data in both regions', 'last_year': 'last year with data in both regions',
 }
 # the columns of region_stats with the zones of a categorical layer (its classes) that differ
 COLUMNS_CLASS_ZONES = {
@@ -571,6 +583,8 @@ def text(tool, args, result, computed=None):
 				if tool == 'transect' else dict(COLUMNS, **COLUMNS_ANOMALIES) if tool == 'anomalies' else COLUMNS
 			if 'other_zone' in header:  # the differences between the zones of a trend
 				columns = {**columns, **COLUMNS_DIFFERENCES}
+			elif 'other_region' in header:
+				columns = {**columns, **COLUMNS_REGION_DIFFERENCES}
 			elif 'feature' in header:  # the trend of each zone
 				columns = dict(columns, region='the feature and its zone')
 			out += [_wrap(f'{c}: {columns.get(c, "")}'.rstrip(': ').format(u=u, uy=uy, zu=zu, i=_between_text(between)))

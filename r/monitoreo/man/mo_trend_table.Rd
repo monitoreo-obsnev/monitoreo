@@ -194,7 +194,10 @@ feature, zone, zone_label, zone_from and zone_to; region: the feature and its zo
 zone_differences: the trend of the yearly difference between each pair of zones (zone minus other_zone), with its
 p-value corrected for the number of pairs (p_adjusted, Holm 1979; p_ar1_adjusted, the same of p_ar1). Only there can be read whether the trends differ
 (significant: p_adjusted < \code{alpha}): a zone with a significant trend and another without one is no evidence of
-it (Gelman & Stern 2006).}
+it (Gelman & Stern 2006). The table has the area of each zone (zone_ha, and zone_percent of the zones of its feature).
+A zone under 1 \% of that area or under 30 pixels of the map of the zones stays in the table, but out of the pairs:
+its values are of few pixels, and each pair more makes the correction of the others stricter. A warning and the
+attribute small_zones name them; \code{all_pairs = TRUE} in the list compares them too.}
 }
 \value{
 A data.frame (region, part (the part of the year as a number: the month, the 16-day period or 0 for
@@ -212,8 +215,11 @@ A data.frame (region, part (the part of the year as a number: the month, the 16-
   (p_corrected < alpha), and the homogeneity test of van Belle & Hughes (1984), whether the series share the trend:
   chi2_homogeneity, p_homogeneity (independent series), p_homogeneity_corrected (with their covariance) and
   homogeneous (FALSE, with a warning, if they differ at alpha: read the trend of each one, not the common one).
-  With \code{zones}, also zone_differences (instead of regional), zones_note (what they let say) and
-  differences_csv (with \code{csv}, their file).
+  With two to four regions (a place and its control), also region_differences, the trend of the yearly difference
+  between each pair of them (region minus other_region), with p_adjusted and p_ar1_adjusted (Holm 1979), which words
+  that warning, and regions_note, what it lets say: that test compares how steady the trends are, not their slopes.
+  With \code{zones}, also zone_differences (instead of regional and region_differences), zones_note (what they let
+  say) and small_zones. With \code{csv}, differences_csv is the file of the differences.
 }
 \description{
 For each part of the year (step \code{"monthly"}: the months; \code{"16-day"}: 23 parts of 16 days from 1

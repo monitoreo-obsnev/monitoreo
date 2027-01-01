@@ -3446,6 +3446,14 @@ How it is computed:
    in three, and the note under the table says it.
 5. With `deseasonalize`, the difference of a year is that of the months with a value in both zones: a month that only one of
    them has does not look like a difference.
+6. **Small zones.** The table has the area of each zone (`zone_ha`, and `zone_percent` of the zones of its region). A zone under
+   1 % of that area, or under 30 pixels of the map of the zones (30 ha with CORINE, 2.7 ha with the Copernicus elevation), is in
+   the table but not in the pairs, and a **warning** names it (also in `small_zones`): each pair more makes the correction of the
+   others stricter. In simulations of four zones and two tiny ones over 42 years, a zone whose trend differs by 0.03 standard
+   deviations a year is found in 26 % of the cases with the tiny ones in the pairs and in 41 % without them, with the same
+   false differences (3.5 %). The limit depends only on the size and is fixed beforehand. It is a convention, not a test. If fewer
+   than two zones would be left, all are compared. To compare them all in the package, the command line, the MCP server and R,
+   add `'all_pairs': True` to `zones`, and decide it before you look at the p-values.
 
 **An example.** The snow season of the Aigüestortes National Park (WDPA 196014) with MODIS, October to May, 2000-2001 to
 2025-2026 (`SCD`, the days with snow, in the bands below 2000 m, 2000 to 2400 m and above):
@@ -3533,6 +3541,26 @@ low. In the monthly NDVI of MODIS of two boxes
 of Sierra Nevada (2005–2020), the western one gave p = 0.0003 assuming independent months and p = 0.063 with their
 covariances.
 
+<a id="a-place-and-its-control"></a>**A place and its control: do their trends differ?** With a region of two to four polygons (a place and its [control
+ring](#the-control-ring), two parks), the trend table also gives the trend of the yearly difference between each pair of
+them: `region_differences`, of `region` minus `other_region`, computed as that of the
+[zones](#trends-by-zones-does-the-trend-depend-on-the-elevation) (paired years, Sen's slope, Holm over the pairs, MK-AR1),
+and `regions_note`, which says what they let say:
+
+| The note says | When | How to read it |
+|---|---|---|
+| The trend differs | `p_adjusted` and `p_ar1_adjusted` below `alpha` | there is evidence that the slopes differ |
+| The trend may differ | only `p_adjusted` | a hint: it does not hold when each year depends on the one before |
+| The trend is not shown to differ | neither | not shown, which is not that they are equal |
+
+It compares the slopes, and the homogeneity test that follows compares how steady the trends are. In simulations of two
+regions with the same slope, one of them with three times the noise of the other, the homogeneity test found a difference
+in 23 % of the cases with 26 years and in 68 % with 42 (10 % if both share most of their variation), and the trend of the
+difference in 4 %. So with two to four regions the warning of the homogeneity test says what the difference supports. With
+more regions there are too many pairs, and only the homogeneity test remains. With an autocorrelation of 0.6, the
+difference gives 28 to 52 % of false differences with Mann-Kendall and 5 to 12 % with MK-AR1. A difference in trend between a place and its control does not
+say by itself what caused it: they must have been alike before.
+
 **Do the series share the trend?** A common trend can be significant because of one series alone. The summer albedo of
 Landsat, 1985–2025, rises in El Ejido (greenhouses; p < 0.001) and not in Tabernas (p = 0.82), and the regional test of
 both says p = 0.0009: a trend that Tabernas does not have. Each test therefore comes with the **homogeneity test** of
@@ -3562,7 +3590,7 @@ the common trend nor its slope.
   autocorrelation of 0.3 it finds false differences in about 10 to 20 % of the cases, and with 0.6 in 25 to 50 % with 2 to 4 series
   and about 80 % with 12 (25 to 40 years).
 - **It compares how steady the trends are (Z), not their slopes.** With the same slope, a region with fewer years or more
-  noise has a lower Z. `True` does not prove that they are alike either: with few years it may miss the difference.
+  noise has a lower Z: for a few regions, read their [yearly difference](#a-place-and-its-control). `True` does not prove that they are alike either: with few years it may miss the difference.
 - One significant region beside another that is not does not show by itself that they differ
   ([Gelman and Stern, 2006](https://doi.org/10.1198/000313006X152649)): that is what this test is for.
 
