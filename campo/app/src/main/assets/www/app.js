@@ -1235,6 +1235,18 @@
     return w ? [w] : [];
   }
 
+  // The warning that the circle of R metres around the point P has land, which the NDCI counts (mo.landWarning): a promise of
+  // [text] or []; a request to Earth Engine only for that variable, and not for a single pixel. The result does not fail with it
+  function landWarnings(p, c, r, metric) {
+    if (!(r > 0) || !mo.landCounts(c.spec, metric)) return Promise.resolve([]);
+    return evaluate(ee.Dictionary({water: ee.List([mo.waterShare(c.spec, circleOf(p, r).geometry())])})).then(function (v) {
+      return v.water[0];
+    }, function () { return undefined; }).then(function (water) {
+      var w = water === null ? null : mo.landWarning(c.e, water);  // null: no pixel with data
+      return w ? [w] : [];
+    });
+  }
+
   // quality landsat7 'fill': the steps of the computation C that take Landsat 7 over REGION (a geometry, or the features of
   // regionOf), of STEPS or its years, which mo.filled asks Earth Engine for; their warning, among those of C
   function filledFirst(c, region, steps, scale, crs) {
@@ -1366,6 +1378,22 @@
         }, progress, null, true, undefined, null, {left: Object.keys(partial.value)});  // with the coverage of each year, and the filter of the lowest one
     }); });
   }
+  // The computation F (value, series or trend) with the warning of the land of its circle (landWarnings), asked beside it
+  function withLand(f) {
+    return function (p, c, project, progress) {
+      var result = f(p, c, project, progress);  // its errors first
+      var land = landWarnings(p, c, radiusFor(c.e, c.params.radius), c.params.metric);
+      return result.then(function (r) {
+        return land.then(function (w) {
+          r.warnings = r.warnings.concat(w);
+          return r;
+        });
+      });
+    };
+  }
+  computeValue = withLand(computeValue);
+  computeSeries = withLand(computeSeries);
+  computeTrend = withLand(computeTrend);
   $('an-trend').onclick = function () {
     run(t('Tendencia'), function (p, project, c, say) {
       return computeTrend(p, c, project, function (k, n) { say(t('Tendencia… {0} de {1} años', k, n)); });
