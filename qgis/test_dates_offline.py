@@ -28,7 +28,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from qgis.core import QgsApplication  # noqa: E402
 from qgis.gui import QgsMapCanvas, QgsMessageBar  # noqa: E402
 from qgis.PyQt.QtGui import QColor  # noqa: E402
-from qgis.PyQt.QtWidgets import QLabel, QMainWindow, QTextBrowser  # noqa: E402
+from qgis.PyQt.QtWidgets import QLabel, QTextBrowser, QToolButton, QMainWindow, QTextBrowser  # noqa: E402
 
 from qgis_prefix import set_prefix  # noqa: E402
 
@@ -107,8 +107,19 @@ picture = dialog.chart.grab().toImage()
 grey = [x for x in range(6, 400) for y in range(picture.height() - 16, picture.height() - 2)
         if QColor(picture.pixel(x, y)).getRgb()[:3] != (255, 255, 255)]
 assert grey, 'no line «Data: ...» under the chart drawn with Qt'
-assert results.notes_label({'title': 'x'}) is None  # an answer without them (an earlier version): nothing
+assert results.notes_box({'title': 'x'}) is None  # an answer without them (an earlier version): nothing
 assert results.data_warnings({'warnings': ['a', '', None]}) == ['a']
+several = results.SeriesDialog(dict(res, warnings=[WARNING, 'another <one>']))  # several: a line that opens their list
+button, listed = several.findChild(QToolButton, 'warnings_button'), several.findChild(QTextBrowser, 'warnings')
+assert '2 warnings' in button.text() and WARNING[:20] not in several.findChild(QLabel, 'data_notes').text(), button.text()
+several.show()
+assert not listed.isVisible()
+button.click()
+assert listed.isVisible() and 'The images of' in listed.toPlainText() and 'another <one>' in listed.toPlainText()
+button.click()
+assert not listed.isVisible()
+assert dialog.findChild(QToolButton, 'warnings_button') is None  # a single one is there whole
+several.close()
 print('window of a series: «Data: ...» and the warnings, also under the chart of Qt')
 
 # the window of the trends: the same label

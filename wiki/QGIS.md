@@ -182,7 +182,7 @@ fuera, o se conserva, cuando esos usos, sumados, cubren la mitad o más de él (
   los datos, cae entre Landsat 5 y Landsat 8 o empieza después de hoy se rechaza, con sus fechas. Uno que empieza antes
   de la primera imagen (la reflectancia de superficie de Sentinel-2, nivel 2A, empieza el 2017-03-28) o termina después
   de la última de datos que terminaron se calcula con un aviso en la barra de mensajes y, en naranja, en la ventana del
-  resultado, que dice también, bajo su primera línea y bajo su gráfica, de qué datos salen los valores (*Data:
+  resultado (si son varios, en una línea, **⚠ 4 avisos: pulsa para leerlos**, que abre y cierra su lista), que dice también, bajo su primera línea y bajo su gráfica, de qué datos salen los valores (*Data:
   COPERNICUS/S2_SR_HARMONIZED (Harmonized Sentinel-2 MSI, Level-2A (SR))*; ver
   [Conceptos](Conceptos#las-fechas-de-los-datos)).
 - **Season**: con la casilla **only** y dos fechas `MM-DD`, solo esos días de cada año (útil en periodos de
