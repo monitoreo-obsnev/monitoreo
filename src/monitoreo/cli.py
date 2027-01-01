@@ -78,12 +78,13 @@
     or none; burn: permanent by default)
     monitoreo areas --region JSON --landcover MAP [--year Y] [--other-year Y2] [--csv F] [--png F]
     monitoreo areas VARIABLE --sensor S --region JSON [--start D --end D] --breaks 0.2,0.4,0.6 | --trend
-                    [--step annual|monthly|16-day] [--season MM-DD MM-DD]
+                    [--step annual|monthly|16-day] [--season MM-DD MM-DD] [--alpha A | --fdr Q]
     monitoreo areas ECOREGION --sensor RESOLVE --region JSON
                                                      hectares and % of each class of a land cover map, of the map of a
                                                      variable cut at some values (with --step, in each year, month or
-                                                     16 days), of the trend on each pixel, or of the classes of a
-                                                     categorical layer (ECOREGION, BIOME)
+                                                     16 days), of the trend on each pixel (with the
+                                                     hectares that chance alone would give), or of the
+                                                     classes of a categorical layer (ECOREGION, BIOME)
     monitoreo stats VARIABLE ... --zones '{"variable": "ELEVATION", "sensor": "Copernicus", "breaks": [1500, 2000]}'
                                                      the statistics of each band of another variable (elevation), or
                                                      of each class of a categorical layer: --zones '{"variable":
@@ -1433,7 +1434,11 @@ def _main(argv):
 	                    'lowest, highest and last step (default: one table of the whole period); with --trend, the step of the '
 	                    'trend (default annual)')
 	p.add_argument('--part', type=int, help='with --trend and --step monthly or 16-day: the month (1-12) or 16 days')
-	p.add_argument('--alpha', type=float, default=0.05, help='with --trend: significant if p < alpha (default 0.05)')
+	p.add_argument('--alpha', type=float, default=0.05, help='with --trend: significant if p < alpha (default 0.05); the result says '
+	                                                         'how many hectares chance alone would give')
+	p.add_argument('--fdr', type=float, metavar='Q', help='with --trend, instead of --alpha: significant at the false discovery rate Q of '
+	                                                      'Benjamini-Hochberg over all the pixels of the region, e.g. 0.1, as in '
+	                                                      'trend-map')
 	p.add_argument('--test', default='mk', choices=TREND_TESTS, help='with --trend: ' + TEST_HELP)
 	p.add_argument('--min-years', type=int, metavar='N', help='with --trend: ' + MIN_YEARS_HELP)
 	p.add_argument('--scale', '--resolution', type=float, help='pixel size in metres (default: that of the data, bigger in big regions: '
@@ -2533,7 +2538,7 @@ def _areas(args, services):
 		                             year=args.year, breaks=args.breaks, trend=args.trend, step=args.step,
 		                             part=args.part, alpha=args.alpha, test=args.test, scale=args.scale, csv=args.csv, chart=args.png,
 		                             where=_where(args), other_year=args.other_year, min_years=args.min_years,
-		                             progress=lambda d, t: print(f'  {d}/{t} steps', file=sys.stderr), **args.source)
+		                             fdr=args.fdr, progress=lambda d, t: print(f'  {d}/{t} steps', file=sys.stderr), **args.source)
 	except ValueError as e:
 		sys.exit(_error(e, args))
 	if res.get('step') and res['mode'] == 'breaks':
@@ -2552,10 +2557,15 @@ def _areas(args, services):
 		return
 	cols = ['region', 'class', 'label'] + (['landcover'] if res['mode'] == 'landcover' else []) + \
 		(['group_label'] if res.get('by_group') is not None else []) + ['ha', 'percent'] + \
-		(['coverage'] if res['mode'] in ('breaks', 'trend') else [])  # the biome of an ecoregion; the part with data
-	digits = {'ha': 1, 'percent': 1, 'coverage': 2}
+		(['coverage'] if res['mode'] in ('breaks', 'trend') else []) + \
+		(['by_chance_ha'] if any('by_chance_ha' in r for r in res['rows']) else [])  # the biome of an ecoregion; the part with data
+	digits = {'ha': 1, 'percent': 1, 'coverage': 2, 'by_chance_ha': 1}
 	_table([{k: (f'{v:.{digits[k]}f}' if k in digits and isinstance(v, float) and JSON_TABLES is None else v) for k, v in r.items()}
 	        for r in res['rows'] if r.get('ha') or r.get('coverage') == 0], cols)
+	if res.get('by_chance'):
+		if JSON_TABLES is not None:
+			_table([res['by_chance']], [k for k in res['by_chance'] if k != 'text'], name='by_chance')
+		print('\n' + res['by_chance']['text'])
 	print(f"\n{res['title']} | pixels of {res['scale']:g} m | % of the area with classes"
 	      + (f" | CSV {res['csv']}" if res.get('csv') else '') + (f" | chart {res['chart']}" if res.get('chart') else '')
 	      + _documented(res))

@@ -3039,7 +3039,7 @@ geemap (Wu, 2020), de uno de:
   igual a un corte va a la clase de arriba. Con comas decimales, sepáralos con punto y coma: `0,1; 0,2`.
 - **La tendencia de una variable en cada píxel** ([Mann-Kendall y Sen](#tendencias-estacionales-mann-kendall-y-sen)):
   disminución significativa (p-valor por debajo de 0,05 y pendiente negativa), sin tendencia significativa, y aumento
-  significativo.
+  significativo, con las [hectáreas esperadas por azar](#hectáreas-esperadas-por-azar-en-la-tendencia).
 - **Las clases de una capa categórica** ([ECOREGION y BIOME](#ecoregion-y-biome-ecorregiones-y-biomas)), con la
   variable y el sensor, sin cortes ni tendencia: sus propias clases con superficie en algún polígono de la región, cada
   una con su color; las ecorregiones, con su bioma (`group` y `group_label`), y las hectáreas de cada bioma
@@ -3059,6 +3059,47 @@ variable, cortes y tendencia, y para las de una capa categórica). Cada polígon
 barras (cada clase con su color: los de Dynamic World para los usos del suelo, los de la escala de colores para las
 clases de una variable, rojo y verde para la tendencia (azul y rojo para la de una temperatura), los de RESOLVE para las ecorregiones y los biomas), la tabla y
 su CSV con el README.
+
+### Hectáreas esperadas por azar en la tendencia
+
+Una prueba con p < 0,05 encuentra una «tendencia» en cerca del 5 % de los píxeles que no tienen ninguna. Por eso la superficie por
+clase de una tendencia dice en una línea cuántas hectáreas daría **solo el azar**: el 5 % de las hectáreas analizadas (`alpha` ×
+`tested_ha`), **la mitad como descensos y la mitad como aumentos**, porque la prueba mira en los dos sentidos y, sin tendencia, ninguno es más probable. La
+columna `by_chance_ha` da esa mitad en cada región, al lado de las hectáreas de cada clase significativa.
+
+Ejemplo: el LSWI de Landsat en el bosque de frondosas (CORINE 311) del Parque Nacional de Cabañeros, veranos de 1985 a 2026. De 14 607 ha analizadas,
+4408 bajan y 2971 suben con p < 0,05. Sin ninguna tendencia se esperarían unas 730 ha: 365 en cada sentido, y no 730 entre los descensos.
+
+**Es una media, no un límite, y compararse con ella no es una prueba.** Dos cosas hacen que el azar dé más:
+
+- **Los píxeles de una región comparten el tiempo que hace.** Un final seco del periodo los baja a todos a la vez, así que el azar da poco
+  en la mayoría de las regiones y mucho en unas pocas.
+- **Cada año depende del anterior.** Entonces la prueba encuentra más tendencias falsas de las que dice
+  ([MK-AR1](#valores-anuales-autocorrelacionados-mk-ar1-hamed-rao-y-tfpw)).
+
+Regiones simuladas **sin ninguna tendencia**, 42 años, Mann-Kendall (simulación propia, no publicada; φ: cuánto depende cada año del
+anterior):
+
+| Región | Superficie media con p < 0,05 | Una región de cada 20 da más de | Regiones con algún píxel significativo con FDR q = 0,1 |
+| --- | --- | --- | --- |
+| Cada píxel por su cuenta | 5 % | 5 % | 5 % |
+| La mitad de la varianza es tiempo común | 5 % | 22 % | 3 % |
+| Lo mismo, y φ = 0,3 | 14 % | 41 % | 38 % |
+
+Con menos de 9 años pasa lo contrario: la prueba da por azar menos del 5 % (nada con 4 años), y la línea lo dice.
+
+**Con una tasa de falsos descubrimientos** (`fdr`, p. ej. 0,1, en vez de `alpha`), las clases son las significativas con esa tasa sobre
+todos los píxeles de la región, con el mismo umbral p\* que el [mapa de la tendencia](#tasa-de-falsos-descubrimientos-de-los-mapas-de-tendencia), y la línea
+dice cuántas de las hectáreas significativas se espera que sean falsas, de media y como mucho (el 10 % con q = 0,1). Responde a una pregunta más útil y vale
+cuando los píxeles comparten el tiempo que hace (la tabla), pero **no cuando cada año depende del anterior**: úsala con la prueba `mk-ar1`. No
+siempre da menos hectáreas: donde la mitad de la superficie tiene tendencia, p\* es de cerca de 0,05, y en Cabañeros las dos dan lo mismo (con
+`mk-ar1` y q = 0,1, bajan 3859 ha y suben 2729).
+
+Qué hacer: da el FDR si el resultado es «cuántas hectáreas cambian»; usa `mk-ar1`; y, para decir que cambia *el bosque en conjunto*, prueba su media en
+la [tabla de tendencias](#tendencias-estacionales-mann-kendall-y-sen), una sola prueba, en vez de contar píxeles.
+
+En cada herramienta: `--fdr` en la línea de comandos, `fdr` en Python, R y el servidor MCP, y la tasa de falsos descubrimientos de
+**Trends** en el plugin de QGIS y en la app de Earth Engine (ahí también en **Area by class**).
 
 ### Superficie por clase en el tiempo
 

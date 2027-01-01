@@ -243,6 +243,32 @@ var CASES = {
 			});
 		});
 	},
+	// the area of each class of the trend (services.area_by_class with trend), with p < 0.05 or a false discovery rate (fdr), and
+	// the hectares expected by chance (areaByClass of ui.js)
+	area_trend: function (c, regions, done) {
+		var s = mo.spec(c.spec), e = mo.entryOf(s), geom = regions.geometry(), m = Number(e.m);
+		var trend = mo.trendImage(s, geom, c.step, c.part, c.metric, null, c.test);
+		ee.Dictionary({info: mo.regionInfo(regions)}).evaluate(function (d, error) {
+			if (error) return done(error);
+			var scale = mo.areaScale(m, d.info.area);
+			if (!c.fdr) return areas(null);
+			mo.fdrHistogram(trend, geom, m).evaluate(function (h, err) {
+				if (err) return done(err);
+				areas(mo.bhThreshold(mo.fdrCounts(h), c.fdr));
+			});
+			function areas(info) {
+				var img = mo.withNoData(mo.classifyTrend(trend, 0.05, info), mo.whereMask(s, geom, scale));
+				mo.classHectares(img, regions, mo.reductionPixel(e, scale, d.info.area), mo.regionCrs(d.info))
+					.evaluate(function (fc, fault) {
+						if (fault) return done(fault);
+						mo.splitNoData(fc.features);
+						var rows = mo.areaRows(fc.features, mo.TREND_CLASSES.map(function (k) { return [k[0], k[1], {}]; }), {});
+						var chance = mo.byChance(rows, 0.05, c.test, mo.trendYears(s, c.step, c.part), info);
+						done(null, {rows: info ? rows : mo.addChance(rows, 0.05), p_star: info && info.p_star, text: mo.chanceText(chance, 'en')});
+					});
+			}
+		});
+	},
 	// the true colour of the images of a variable (services.rgb_map): the percentiles 2 and 98 of its bands
 	rgb_percentiles: function (c, regions, done) {
 		var s = mo.spec(c.spec), geom = regions.geometry();

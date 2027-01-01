@@ -167,7 +167,7 @@ HIDDEN = ('scale', 'vmin', 'vmax', 'crs', 'lang', 'limit', 'quick', 'preview')
 # the big models of the cloud, with room for them (see test_assistant), see these of HIDDEN and those of HIDDEN_IN: the
 # pixel size, the range of the colours of a map and its CRS, which the user may ask for
 BIG_SHOWN = ('scale', 'vmin', 'vmax', 'crs')
-HIDDEN_IN = {'area_by_class': ('test', 'min_years'),
+HIDDEN_IN = {'area_by_class': ('test', 'min_years', 'fdr'),
              'compare_map': ('interannual', 'fdr', 'detrend'), 'download_comparison': ('interannual', 'fdr', 'detrend'),
              'download_trend': ('min_years',),  # that of trend_map has it
              'export_image_to_drive': ('interannual',)}
@@ -2145,9 +2145,11 @@ def area_figures(item, lang='en'):
 	"""The key line of the area by class ITEM by steps, written by the program from its summary, in LANG ('en' or 'es'): «0 or
 	more: 250.1 ha (2018), lowest 128.3 ha (2023) and last 337.0 ha (2026). From the first to the last, +86.9 ha (+34.7 %);
 	from the first to the lowest, -121.8 ha (-48.7 %); from the lowest to the last, +208.7 ha (+162.7 %).» With one break,
-	of the upper class only (the other is the rest); the steps with little data are left out, and it says how many. None
-	without steps or values."""
+	of the upper class only (the other is the rest); the steps with little data are left out, and it says how many. Of the
+	classes of a trend, the hectares expected by chance (classes.chance_text). None without them, steps or values."""
 	result, es = item.get('result'), lang == 'es'
+	if isinstance(result, dict) and isinstance(result.get('by_chance'), dict):  # of a trend: how much of it chance alone gives
+		return (report_es if lang == 'es' else classes).chance_text(result['by_chance'])
 	rows = [s for s in (result.get('summary') if isinstance(result, dict) and result.get('step') else None) or []
 	        if isinstance(s, dict)]
 	if not rows:
@@ -2383,6 +2385,8 @@ def told_areas(result, limit):
 			value = f"{number(r.get('ha'))} ha ({number(r.get('percent'))} %){part}"
 		lines.setdefault(key, []).append(value)
 	head = 'Hectares of each class' + (' in each step (– without data)' if result.get('step') else '') + ':\n'
+	if isinstance(result.get('by_chance'), dict):  # of the classes of a trend: the hectares mean little without it
+		head += classes.chance_text(result['by_chance']) + '\n'
 	text, note = head, 'The rest does not fit here: it is in the table of the result.'
 	if result.get('step'):
 		found = sorted((s for s in result.get('summary') or [] if s.get('first')), key=lambda s: -float(s.get('class') or 0))
@@ -5368,8 +5372,8 @@ ZONE_FILES = {'csv': 'zones', 'differences_csv': 'differences'}  # and those of 
 
 # the arguments of an area by class that its map takes, and those that only its classes have (not its true colour)
 CLASS_ARGS = ('region', 'variable', 'sensor', 'start', 'end', 'season', 'quality', 'metric', 'temporal', 'interannual',
-              'landcover', 'year', 'breaks', 'trend', 'step', 'part', 'alpha', 'test', 'min_years', 'scale')
-ONLY_CLASSES = ('breaks', 'trend', 'step', 'part', 'alpha', 'test', 'min_years', 'scale', 'preview')
+              'landcover', 'year', 'breaks', 'trend', 'step', 'part', 'alpha', 'test', 'min_years', 'scale', 'fdr')
+ONLY_CLASSES = ('breaks', 'trend', 'step', 'part', 'alpha', 'test', 'fdr', 'min_years', 'scale', 'preview')
 
 
 def areas_chart_es(item):

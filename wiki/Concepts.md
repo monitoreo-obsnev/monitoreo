@@ -2987,7 +2987,8 @@ The **hectares** and the **%** of each class over each feature of a region, as t
   elevation gives the bands below 1500 m, 1500 to 2000 m, 2000 to 2500 m and 2500 m or more; a value equal to a break
   goes to the class above it. With decimal commas, separate them by semicolons: `0,1; 0,2`.
 - **The trend of a variable on each pixel** ([Mann-Kendall and Sen](#seasonal-trends-mann-kendall-and-sen)):
-  significant decrease (p-value below 0.05 and slope below 0), no significant trend, and significant increase.
+  significant decrease (p-value below 0.05 and slope below 0), no significant trend, and significant increase, with the
+  [hectares expected by chance](#hectares-expected-by-chance-in-the-trend).
 - **The classes of a categorical layer** ([ECOREGION and BIOME](#ecoregion-and-biome-ecoregions-and-biomes)), with the
   variable and sensor, without breaks nor trend: its own classes with area in some feature of the region, each with its
   colour; the ecoregions, with their biome (`group` and `group_label`), and the hectares of each biome (`by_group`).
@@ -3006,6 +3007,48 @@ rows, also features with the same name (e.g. the areas of WDPA of one name), as 
 result has a bar chart (each class with its colour: those of Dynamic World for the land covers, of the colour ramp for
 the classes of a variable, red and green for the trend (blue and red for that of a temperature), those of RESOLVE for the ecoregions and biomes), the table and
 its CSV with the README.
+
+### Hectares expected by chance in the trend
+
+A test at p < 0.05 finds a "trend" in about 5 % of the pixels that have none. So the area by class of a trend says in a line how
+many hectares **chance alone** would give: 5 % of the hectares tested (`alpha` × `tested_ha`), **half of them as decreases and half
+as increases**, because the test looks both ways and, without a trend, neither is more likely. The column `by_chance_ha` gives that half
+for each region, beside the hectares of each significant class.
+
+Example: the LSWI of Landsat in the broad-leaved forest (CORINE 311) of Cabañeros National Park (Spain), summers of 1985 to 2026. Of 14,607 ha tested, 4,408
+decrease and 2,971 increase with p < 0.05. Without any trend, some 730 ha would be expected: 365 in each direction, and not 730 among
+the decreases.
+
+**It is a mean, not a limit, and comparing with it is not a test.** Two things make chance give more:
+
+- **The pixels of a region share their weather.** A dry end of the period lowers them all together, so chance gives little in most
+  regions and a lot in a few.
+- **Each year depends on the one before.** The test then finds more false trends than it says
+  ([MK-AR1](#autocorrelated-yearly-values-mk-ar1-hamed-rao-and-tfpw)).
+
+Simulated regions **without any trend**, 42 years, Mann-Kendall (our own simulation, not a published one; φ: how much each year depends on the
+one before):
+
+| Region | Mean area with p < 0.05 | One region in 20 gives more than | Regions with any significant pixel with FDR q = 0.1 |
+| --- | --- | --- | --- |
+| Each pixel on its own | 5 % | 5 % | 5 % |
+| Half of the variance is common weather | 5 % | 22 % | 3 % |
+| The same, and φ = 0.3 | 14 % | 41 % | 38 % |
+
+With fewer than 9 years, on the contrary, the test gives less than 5 % by chance (none with 4 years), and the line says so.
+
+**With a false discovery rate** (`fdr`, e.g. 0.1, instead of `alpha`), the classes are those significant at that rate over all the
+pixels of the region, with the same threshold p\* as the [map of the trend](#false-discovery-rate-of-the-trend-maps), and the line says
+how many of the significant hectares are expected to be false, on average and at most (10 % with q = 0.1). It answers a more useful question, and it holds
+when the pixels share their weather (the table), but **not when each year depends on the one before**: use it with the test `mk-ar1`. It
+does not always give fewer hectares: where half of the area has a trend, p\* is about 0.05, and in Cabañeros both give the same (with
+`mk-ar1` and q = 0.1, 3,859 ha decrease and 2,729 increase).
+
+What to do: give the FDR if the result is «how many hectares change»; use `mk-ar1`; and, to say that *the forest as a whole* changes, test its
+mean in the [trend table](#seasonal-trends-mann-kendall-and-sen), a single test, instead of counting pixels.
+
+In each tool: `--fdr` in the command line, `fdr` in Python, R and the MCP server, and the false discovery rate of **Trends** in the
+QGIS plugin and in the Earth Engine app (there also in **Area by class**).
 
 ### Area by class through time
 

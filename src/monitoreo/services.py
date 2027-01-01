@@ -3945,14 +3945,16 @@ def _check_area_step(mode, step, temporal, interannual=None):
 
 def _class_image(region, variable=None, sensor=None, start=None, end=None, metric=None, temporal='period', interannual='mean',
                  season=None, quality=None, landcover=None, year=None, breaks=None, trend=False, step=None, part=None,
-                 alpha=0.05, test='mk', scale=None, min_years=None, **source):
+                 alpha=0.05, test='mk', scale=None, min_years=None, fdr=None, **source):
 	"""The image of the classes of area_by_class (its arguments, for one period), without computing their hectares: {'mode',
 	'image' (band 'class': the code of each pixel, not clipped, masked without data), 'regions' (ee.FeatureCollection),
 	'legend' ([(code, label, {more columns})]; None for a categorical layer, whose legend is that of its classes with area),
 	'colours' ({label: hex}), 'spec' (None for a land cover map), 'extra' (the columns of every row), 'unit', 'title', 'scale'
-	(m)}."""
+	(m)} and, for a trend, 'years' (those of the period with data) and, with FDR, 'fdr' (its threshold: trends.fdr_threshold)."""
 	klass = None if landcover else _categorical(variable, sensor, source)
 	mode = classes.mode_of(landcover, breaks, trend, klass)
+	fdr = _trend_fdr(fdr, mode, alpha)
+	more = {}
 	spec = None
 	if mode == 'landcover':
 		if source.get('where') or source.get('exclude_landcover'):
@@ -3995,13 +3997,29 @@ def _class_image(region, variable=None, sensor=None, start=None, end=None, metri
 		if min_years > trends.MIN_YEARS:
 			_few_years(unlimited, regions, native, min_years, years, sample=_p_sample(regions, native))
 		res = scale or classes.scale_for(native, regions)
-		img = classes.classify_trend(trend_img, alpha)
+		if fdr:  # the same threshold as the map of the trend (trend_map): on the pixels of the data
+			more['fdr'] = trends.fdr_threshold(trend_img, regions.geometry(), native, fdr, sample=_p_sample(regions, native))
+			if not more['fdr']['m'] and timeseries.is_coarse(spec, res):  # no centre of a big pixel in a small region
+				more['fdr'] = trends.fdr_threshold(trend_img, regions.geometry(), timeseries.fine_pixel(
+					res, areas.max_area(regions)), fdr)
+		more['years'] = years
+		img = classes.classify_trend(trend_img, alpha, more.get('fdr'))
 		legend = [(c, label, {}) for c, label, _ in classes.TREND]
 		colours = {label: colour for _, label, colour in classes.trend_classes(diverging(spec))}
 		extra, unit = {}, _unit(spec)
-		title = f"Area of each class of the trend of {name} (p < {alpha:g})"  # the name says the test
+		title = f"Area of each class of the trend of {name} ({f'FDR q = {fdr:g}' if fdr else f'p < {alpha:g}'})"  # the name says the test
 	return {'mode': mode, 'image': img, 'regions': regions, 'legend': legend, 'colours': colours, 'spec': spec, 'extra': extra,
-	        'unit': unit, 'title': title, 'scale': res}
+	        'unit': unit, 'title': title, 'scale': res, **more}
+
+
+def _trend_fdr(fdr, mode, alpha):
+	"""FDR of the classes of MODE (classes.mode_of), checked before Earth Engine (trends.check_fdr): only for those of a trend, and
+	instead of an ALPHA other than the default."""
+	if fdr in (None, '', False):
+		return None
+	if mode != 'trend':
+		raise ValueError('fdr: only for the classes of the trend (trend)')
+	return trends.check_fdr(fdr, None if alpha in (None, '', 0.05) else alpha)
 
 
 def _areas_by_step(region, variable, sensor, start, end, metric, season, quality, breaks, step, scale, csv, chart, progress,
@@ -4083,7 +4101,7 @@ def _areas_by_step(region, variable, sensor, start, end, metric, season, quality
 def area_by_class(region, variable=None, sensor=None, start=None, end=None, metric=None, temporal='period',
                   interannual='mean', season=None, quality=None, landcover=None, year=None, breaks=None, trend=False,
                   step=None, part=None, alpha=0.05, test='mk', scale=None, csv=None, chart=None, other_year=None,
-                  min_years=None, progress=None, **source):
+                  min_years=None, progress=None, fdr=None, **source):
 	"""Hectares and % of each class over each feature of REGION (see monitoreo.classes), of one of:
 	LANDCOVER, a land cover map of YEAR (see landcover_maps; default: its last year), each class of the map with its
 	broad land cover; BREAKS, the map of a variable (as map_layer: METRIC, by default the median, TEMPORAL, INTERANNUAL;
@@ -4092,7 +4110,8 @@ def area_by_class(region, variable=None, sensor=None, start=None, end=None, metr
 	default the mean), in significant
 	decrease, no significant trend and significant increase (p-value below ALPHA of the trend test TEST: 'mk',
 	'mk-ar1', 'hamed-rao' or 'tfpw', see trend_table), the pixels with data in fewer than MIN_YEARS years (see trend_map) counted
-	as without data; or, for a categorical
+	as without data. With FDR (e.g. 0.1) instead of ALPHA, significant at that false discovery rate of Benjamini-Hochberg over all
+	the pixels of the region, with the threshold p* of trend_map; or, for a categorical
 	layer (ECOREGION, BIOME, sensor RESOLVE) without breaks nor trend, its own classes (mode 'classes'): those with area
 	in some feature, the ecoregions with their biome (group, group_label) and the hectares of each biome
 	('by_group'), with the colours of the classes. The area of each pixel is
@@ -4113,6 +4132,9 @@ def area_by_class(region, variable=None, sensor=None, start=None, end=None, metr
 	low_coverage or without data, as in time_series) and 'empty_steps' (why those without hectares have none:
 	monitoreo.classes.empty_steps); give the changes of the summary in ha and in %; the summary leaves out the partial and the low_coverage ones; CHART is a line of the hectares per class. PROGRESS(done, total): the steps computed. Without a STEP, a
 	single table of the whole period.
+	With TREND, the answer has also by_chance (monitoreo.classes.by_chance): the hectares that would be significant if no pixel had
+	a trend, ALPHA of those tested, half of them in each direction (also by_chance_ha, in the rows of both) or, with FDR, those
+	of the significant ones expected to be false; its 'text' says it in a line. And, with FDR, fdr (the threshold, as trend_map).
 	With BREAKS or TREND, each row also has coverage: the fraction of the area of the feature (what where and
 	exclude_landcover keep) that has data. Below classes.MIN_COVERAGE a warning says so, since the hectares are only those
 	of that part; without any data, ha is None, not 0.
@@ -4124,7 +4146,7 @@ def area_by_class(region, variable=None, sensor=None, start=None, end=None, metr
 	step = step or None
 	if mode != 'trend':  # an option that the classes do not take is an error, never ignored
 		_check_area_step(mode, step, temporal, interannual)
-		given = [k for k, v in (('part', part), ('min_years', min_years)) if v not in (None, '')] + [
+		given = [k for k, v in (('part', part), ('min_years', min_years), ('fdr', fdr)) if v not in (None, '', False)] + [
 			k for k, v, usual in (('alpha', alpha, 0.05), ('test', test, 'mk')) if v not in (None, '', usual)]
 		if given:
 			raise ValueError(f"{' and '.join(given)}: only for the classes of the trend (trend)"
@@ -4141,7 +4163,7 @@ def area_by_class(region, variable=None, sensor=None, start=None, end=None, metr
 		return _areas_by_step(region, variable, sensor, start, end, metric or 'median', season, quality, breaks, step, scale, csv,
 		                      chart, progress, source)
 	made = _class_image(region, variable, sensor, start, end, metric, temporal, interannual, season, quality, landcover, year,
-	                    breaks, trend, step, part, alpha, test, scale, min_years, **source)
+	                    breaks, trend, step, part, alpha, test, scale, min_years, fdr, **source)
 	spec, regions, img, legend, colours, extra, unit, title, res = (made[k] for k in (
 		'spec', 'regions', 'image', 'legend', 'colours', 'extra', 'unit', 'title', 'scale'))
 	crs = timeseries.region_crs(regions)
@@ -4161,6 +4183,11 @@ def area_by_class(region, variable=None, sensor=None, start=None, end=None, metr
 		            'group_label': categorical.label(group, categorical.group_of(klass, c))}) for c in present]
 		colours = {label: categorical.colour(klass, c) for c, label, _ in legend}
 	rows = classes.rows(ha, legend, extra, cover)
+	chance = None
+	if mode == 'trend':
+		chance = classes.by_chance(ha, alpha, str(test or 'mk').lower(), made['years'], made.get('fdr'))
+		if not made.get('fdr'):
+			rows = classes.add_chance(rows, alpha)
 	if covered:
 		text = classes.low_coverage([(name, c) for (name, _), c in zip(ha, cover)])
 		if text:
@@ -4173,11 +4200,16 @@ def area_by_class(region, variable=None, sensor=None, start=None, end=None, metr
 		out['by_landcover'] = classes.by_landcover(ha, legend)
 	if group is not None:
 		out['by_group'] = classes.by_group(ha, legend, group)
+	if chance:
+		out['by_chance'] = dict(chance, text=classes.chance_text(chance))
+	if made.get('fdr'):
+		out['fdr'] = made['fdr']
 	if csv:
 		meta = {'variable': _source_name(variable, source), 'sensor': sensor or '', 'scale_m': res}
 		if mode != 'landcover' and spec.get('period') and not variables.is_static(spec):
 			meta['period'] = '/'.join(spec['period'])
-		columns = [c for c in classes.COLUMNS[mode] if group is not None or c not in ('group', 'group_label')]
+		columns = [c for c in classes.COLUMNS[mode] if (group is not None or c not in ('group', 'group_label')) and (
+			c != 'by_chance_ha' or not made.get('fdr'))]
 		out['csv'] = timeseries.write_csv(rows, csv, meta if mode != 'landcover' else {'scale_m': res}, columns)
 	if chart and rows:
 		try:
@@ -4237,7 +4269,7 @@ def _landcover_used(m, year):
 def class_map(region, variable=None, sensor=None, start=None, end=None, metric=None, temporal='period',
               interannual='mean', season=None, quality=None, landcover=None, year=None, breaks=None, trend=False,
               step=None, part=None, alpha=0.05, test='mk', scale=None, min_years=None, clip=True, thumbnail=None,
-              **source):
+              fdr=None, **source):
 	"""Map of the classes whose hectares area_by_class gives over REGION, with its arguments and its colours (of one
 	period: not by steps, nor the changes of a land cover map, which are the maps of its two years), to check that the
 	hectares are those of what they should be: the water of a reservoir and not the shadows of its hills.
@@ -4247,7 +4279,7 @@ def class_map(region, variable=None, sensor=None, start=None, end=None, metric=N
 	with bigger pixels than those of the hectares: zoom in to see each one. A categorical layer without breaks nor
 	trend (ECOREGION, BIOME) is the map of map_layer."""
 	c = _class_image(region, variable, sensor, start, end, metric, temporal, interannual, season, quality, landcover, year,
-	                 breaks, trend, step, part, alpha, test, scale, min_years, **source)
+	                 breaks, trend, step, part, alpha, test, scale, min_years, fdr, **source)
 	if c['mode'] == 'classes':
 		return map_layer(region, variable, sensor, start, end, metric or 'mode', temporal, interannual, season, quality,
 		                 clip=clip, thumbnail=thumbnail, **source)
@@ -4260,7 +4292,7 @@ def class_map(region, variable=None, sensor=None, start=None, end=None, metric=N
 	out = {'url': maps.tile_url(shown, vis), 'classes': [
 		{'value': code, 'label': label, 'color': f'#{colour}'} for (code, label, _), colour in zip(c['legend'], palette)],
 		'bounds': _bounds(regions), 'mode': c['mode'], 'name': c['title'], 'unit': c['unit'], 'scale': c['scale'],
-		'thumbnail': None}
+		'thumbnail': None, **({'fdr': c['fdr']} if c.get('fdr') else {})}
 	return _preview(out, img, vis, regions, c['scale'], thumbnail, clip)
 
 

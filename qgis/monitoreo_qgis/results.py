@@ -70,7 +70,7 @@ RDNBR_COLUMNS = [('region', 'Region'), ('label', 'Class (Miller & Thode 2007)'),
                  ('rdnbr_max', 'RdNBR to'), ('ha', 'Hectares')]
 AREA_COLUMNS = [('region', 'Region'), ('date', 'Date'), ('label', 'Class'), ('group_label', 'Biome'), ('from_label', 'From (first year)'),
                 ('to_label', 'To (other year)'), ('landcover', 'Land cover'), ('value_from', 'From'),
-                ('value_to', 'To'), ('ha', 'Hectares'), ('percent', '% of the area with classes'),
+                ('value_to', 'To'), ('ha', 'Hectares'), ('percent', '% of the area with classes'), ('by_chance_ha', 'Hectares expected by chance'),
                 ('coverage', 'Coverage'), ('no_data_ha', 'Hectares without data'), ('n_images', 'Images'),
                 ('partial', 'Incomplete step'), ('low_coverage', 'Sees less of the region or days')]
 SUMMARY_LINES = 8  # the key figures of the areas through time in their window, at most (the table has every step)
@@ -745,6 +745,12 @@ class ResultDialog(QDialog):
 		info = QLabel(text)
 		info.setWordWrap(True)
 		lay.addWidget(info)
+		if kind == 'areas' and res.get('by_chance'):  # of a trend: the hectares that chance alone would give (classes.by_chance)
+			chance = QLabel(res['by_chance']['text'])
+			chance.setObjectName('areas_chance')
+			chance.setWordWrap(True)
+			chance.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+			lay.addWidget(chance)
 		if kind == 'areas' and res.get('summary'):  # through time: the first, lowest, highest and last step of each class
 			from monitoreo import classes
 			key = QLabel('\n'.join([classes.summary_text(i) for i in res['summary'][:SUMMARY_LINES]] + (

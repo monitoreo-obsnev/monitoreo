@@ -527,6 +527,10 @@ hectares of each pair of classes, the changed and unchanged area and a Sankey di
 each with its colour: the ecoregions with their biome, or the biomes (no **Breaks**). See
 [Concepts](Concepts#area-by-class).
 
+With the **Trend of the variable**, the window says how many hectares chance alone would give, above the table. If **or significant with FDR q =** is
+checked in **Trends**, the classes are those significant at that false discovery rate, and it says how many of their hectares are
+expected to be false (see [Concepts](Concepts#hectares-expected-by-chance-in-the-trend)).
+
 With the **Breaks**, **A table of** gives the hectares of each class over the whole period or in **each year**, **month** or
 **16 days** (only of the **Season**, if checked), with a chart over time and, above it, the first, lowest, highest and last
 step of each class: e.g. the water of a reservoir each September with NDWI, break `0` and *Each year*. See

@@ -6,7 +6,8 @@ statistics by group of geemap, Wu 2020): the classes of
   breaks     the map of a variable (also of a fixed layer: elevation, slope) cut at some values, e.g. [0.2, 0.4, 0.6]:
              below 0.2, 0.2 to 0.4, 0.4 to 0.6 and 0.6 or more (a value equal to a break goes to the class above it);
   trend      the trend of a variable on each pixel (Mann-Kendall and Sen, see monitoreo.trends): significant decrease
-             (p-value below alpha and slope below 0), no significant trend, and significant increase;
+             (p-value below alpha and slope below 0), no significant trend, and significant increase, with the hectares that
+             chance alone would give (by_chance); or those significant at a false discovery rate (fdr);
   classes    the classes of a categorical layer (monitoreo.categorical: the ecoregions and biomes of RESOLVE), its own
              classes, those with area in some feature of the region; the ecoregions with their biome (group), and the
              hectares of each biome (by_group).
@@ -47,7 +48,7 @@ COLUMNS = {'landcover': ['region', 'map', 'year', 'class', 'label', 'landcover',
            # the breaks in each step (its first day, date)
            'steps': ['region', 'date', 'class', 'label', 'value_from', 'value_to', 'ha', 'percent', 'coverage',
                      'no_data_ha', 'n_images'],
-           'trend': ['region', 'class', 'label', 'ha', 'percent', 'coverage'],
+           'trend': ['region', 'class', 'label', 'ha', 'percent', 'coverage', 'by_chance_ha'],
            # the classes of a categorical layer (the ecoregions with their biome, group; the biomes without it)
            'classes': ['region', 'class', 'label', 'group', 'group_label', 'ha', 'percent']}
 # colours of the broad land covers (those of Dynamic World, whose classes they are: see monitoreo.landcover)
@@ -186,12 +187,14 @@ def trend_classes(ramp=None):
 	return [(c, label, ends.get(c, colour)) for c, label, colour in TREND]
 
 
-def classify_trend(trend, alpha=0.05):
+def classify_trend(trend, alpha=0.05, fdr=None):
 	"""The class of TREND (an image of monitoreo.trends.trend_image: bands slope and p_value) on each pixel: -1
-	significant decrease, 0 no significant trend, 1 significant increase (p-value of its trend test below ALPHA), masked
-	where the trend is (fewer than 2 years)."""
+	significant decrease, 0 no significant trend, 1 significant increase (p-value of its trend test below ALPHA or, with FDR,
+	the threshold of trends.bh_threshold, at most its p_star: none without it), masked where the trend is (fewer than 2
+	years)."""
 	trend = ee.Image(trend)
-	significant = trend.select('p_value').lt(alpha)
+	p = trend.select('p_value')
+	significant = p.lt(alpha) if fdr is None else p.lte(fdr['p_star']) if fdr.get('p_star') else p.multiply(0)
 	slope = trend.select('slope')
 	return significant.multiply(slope.gt(0).subtract(slope.lt(0))).toInt().rename('class').updateMask(slope.mask())
 
@@ -442,6 +445,71 @@ def low_coverage(cover):
 	        'of that part, not of the whole region: do not compare them with those of another period or region without '
 	        'looking at their coverage. A longer period or fewer pixel filters may give more data (image_count, count in '
 	        'the command line, tells how many images there are).')
+
+
+FEW_YEARS = 9  # with fewer, the Mann-Kendall test finds clearly less than alpha by chance: 0 % with 4, 3.1 % with 8 (see monitoreo.trends)
+
+
+def by_chance(ha, alpha=0.05, test='mk', years=None, fdr=None):
+	"""What chance alone would give of the classes of a trend, HA ([(region, {class: hectares})], split_no_data), over all the
+	features together, or None without any trend computed: {'tested_ha' (the hectares with a trend), 'decrease_ha',
+	'increase_ha', 'test', 'years' (those of the period with data)} and
+	with ALPHA   'alpha' and 'expected_ha', ALPHA x tested_ha: the hectares with p < ALPHA if no pixel had a trend, half of them
+	             decreases and half increases, as the test is two-sided and symmetric. It is the mean over many regions alike
+	             and not a limit: the pixels of a region share their weather, so that in one region without trends it can be
+	             nearly nothing or many times as much; and it is higher if each year depends on the one before;
+	with FDR     (the threshold of trends.bh_threshold) 'fdr', its q, 'p_star', 'm' and 'false_ha', q x the hectares
+	             significant: how many of them are expected to be false, at most (and 'min_q' when none is significant)."""
+	tested, down, up = (sum(sum(h for c, h in by.items() if which(c)) for _, by in ha) for which in (
+		lambda c: c in (-1, 0, 1), lambda c: c == -1, lambda c: c == 1))
+	if not tested:
+		return None
+	out = {'tested_ha': tested, 'decrease_ha': down, 'increase_ha': up, 'test': test, 'years': years}
+	if fdr is None:
+		return dict(out, alpha=alpha, expected_ha=alpha * tested)
+	return dict(out, fdr=fdr['q'], p_star=fdr.get('p_star'), m=fdr.get('m'), false_ha=fdr['q'] * (down + up),
+	            **({'min_q': fdr['min_q']} if 'min_q' in fdr else {}))
+
+
+def chance_number(v, spec=None):
+	"""V as chance_text writes it: hectares without decimals from 100 on and with one below, or with the format SPEC."""
+	return f'{v:{spec}}' if spec else f"{v:,.{0 if abs(v) >= 100 else 1}f}"
+
+
+def chance_text(info):
+	"""The line of INFO (by_chance) for the results (report_es.chance_text, in Spanish)."""
+	num, ar1 = chance_number, (info.get('test') or 'mk') != 'mk-ar1'  # AR1: its test does not allow for the autocorrelation
+	down, up, tested = (num(info[k]) for k in ('decrease_ha', 'increase_ha', 'tested_ha'))
+	if info.get('fdr') is not None:
+		q, share = num(info['fdr'], 'g'), num(100 * info['fdr'], '.3g')
+		if not info.get('p_star'):
+			least = info.get('min_q')
+			return (f'No pixel is significant at the false discovery rate q = {q} (Benjamini-Hochberg)' + (
+				f'; the smallest q with any is {num(least, ".3g")}' if least else '') + '. That does not prove that there is no trend: '
+				'few years only show the strong ones.')
+		p, both, false = num(info['p_star'], '.3g'), num(info['decrease_ha'] + info['increase_ha']), num(info['false_ha'])
+		return (f'False discovery rate q = {q} (Benjamini-Hochberg, p ≤ {p}): of the {both} ha significant, on average at most about '
+		        f'{false} ha ({share} %) are expected to be false' + (
+		        ', more if each year depends on the one before (the test mk-ar1 allows for it).' if ar1 else '.'))
+	a, share, every, half = num(info['alpha'], 'g'), num(100 * info['alpha'], 'g'), num(info['expected_ha']), num(info['expected_ha'] / 2)
+	few = (info.get('years') or FEW_YEARS) < FEW_YEARS
+	return (f'Expected by chance: if no pixel had a trend, about {every} ha ({share} % of the {tested} ha tested) would still have '
+	        f'p < {a}, {half} ha as decreases and {half} ha as increases; here they are {down} ha and {up} ha. It is a mean, not a '
+	        'limit: neighbouring pixels change together, and in a single region chance can give much more or much less' + (
+	        ', and it gives more if each year depends on the one before (the test mk-ar1 allows for it)' if ar1 else '') +
+	        '.' + (f" With {info['years']} years the test gives less than that by chance." if few else '') +
+	        ' The false discovery rate (fdr) limits, on average, the false share of what is significant.')
+
+
+def add_chance(rows, alpha):
+	"""ROWS of the classes of a trend with by_chance_ha in each: the hectares of the class expected by chance in its feature if
+	no pixel had a trend (half of ALPHA of its hectares with a trend, for the decreases and for the increases; None for the
+	class without a significant trend and in a feature without data)."""
+	tested = {}
+	for i, r in enumerate(rows):  # the three classes of each feature follow one another (also of those of the same name)
+		tested[i // len(TREND)] = tested.get(i // len(TREND), 0.0) + (r['ha'] or 0.0)
+	return [dict(r, by_chance_ha=alpha / 2 * tested[i // len(TREND)] if r['class'] and tested[i // len(TREND)] else None)
+	        for i, r in enumerate(rows)]
 
 
 def rows(ha, classes, extra=None, cover=None):

@@ -497,7 +497,8 @@ a['by_landcover']   # las hectáreas de cada uso del suelo general en cada polí
 c = mo.area_by_class({'wdpa_id': 389011}, landcover='CORINE', year=2006, other_year=2018, chart='sankey.png')
 c['changed_ha'], c['unchanged_ha'], c['by_landcover'][:3]
 mo.area_by_class({'wdpa_id': 389011}, 'ELEVATION', 'Copernicus', breaks=[1500, 2000, 2500, 3000])
-mo.area_by_class({'wdpa_id': 389011}, 'NDVI', 'Modis', '2001-01-01', '2024-12-31', trend=True)
+t = mo.area_by_class({'wdpa_id': 389011}, 'NDVI', 'Modis', '2001-01-01', '2024-12-31', trend=True)
+t['by_chance']['text']  # las hectáreas que daría solo el azar (fdr=0.1: las que se espera que sean falsas)
 # las ecorregiones del parque (sin breaks ni trend): mode 'classes', cada una con su bioma (group, group_label)
 e = mo.area_by_class({'wdpa_id': 389011}, 'ECOREGION', 'RESOLVE', csv='ecorregiones.csv', chart='ecorregiones.png')
 e['by_group']       # las hectáreas de cada bioma en cada polígono
@@ -509,6 +510,11 @@ w['summary'][1]['lowest']   # {'date': '2023-09-01', 'name': '2023', 'ha': 127.6
 
 Sin `step`, las clases con `breaks` son las de todo el periodo. Ver [Conceptos](Conceptos#superficie-por-clase-en-el-tiempo)
 para las columnas `no_data_ha`, `low_coverage` y `partial`, y un ejemplo con sus comprobaciones.
+
+Con `trend`, `by_chance` tiene las hectáreas analizadas (`tested_ha`) y las que saldrían significativas sin ninguna tendencia
+(`expected_ha`, la mitad en cada sentido; `by_chance_ha` en las filas). Con `fdr` en vez de `alpha`, las tendencias significativas con esa
+tasa de falsos descubrimientos, su umbral en `fdr` y las hectáreas que se espera que sean falsas en `by_chance['false_ha']`. Ver
+[Conceptos](Conceptos#hectáreas-esperadas-por-azar-en-la-tendencia).
 
 Las clases de una capa categórica son las suyas, las que tienen superficie en la región, con sus colores; con ella no
 caben `breaks` ni `trend`.

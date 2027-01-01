@@ -5795,12 +5795,100 @@ var MonitorEO = (function () {
 		return TREND_CLASSES.map(function (c) { return [c[0], c[1], ends[c[0]] || c[2], c[3]]; });
 	}
 
-	// classes.classify_trend: -1 significant decrease, 0 no significant trend, 1 significant increase
-	function classifyTrend(trend, alpha) {
+	// classes.classify_trend: -1 significant decrease, 0 no significant trend, 1 significant increase (p < ALPHA or, with FDR, the
+	// threshold of bhThreshold, p <= p*: none without it)
+	function classifyTrend(trend, alpha, fdr) {
 		trend = ee.Image(trend);
-		var slope = trend.select('slope');
-		return trend.select('p_value').lt(alpha || 0.05).multiply(slope.gt(0).subtract(slope.lt(0))).toInt()
-			.rename('class').updateMask(slope.mask());
+		var slope = trend.select('slope'), p = trend.select('p_value');
+		var significant = !fdr ? p.lt(alpha || 0.05) : fdr.p_star ? p.lte(fdr.p_star) : p.multiply(0);
+		return significant.multiply(slope.gt(0).subtract(slope.lt(0))).toInt().rename('class').updateMask(slope.mask());
+	}
+
+	// classes.by_chance and its line (classes.chance_text, report_es.chance_text): of the ROWS of the classes of a trend (areaRows),
+	// the hectares that would be significant if no pixel had a trend (ALPHA of those tested, half in each direction) or, with FDR
+	// (the threshold of bhThreshold), those of the significant ones expected to be false; null without any trend
+	var FEW_TEST_YEARS = 9;
+	function byChance(rows, alpha, test, years, fdr) {
+		var sum = {'-1': 0, '0': 0, '1': 0};
+		rows.forEach(function (r) { sum[r['class']] += r.ha || 0; });
+		var tested = sum['-1'] + sum['0'] + sum['1'], both = sum['-1'] + sum['1'];
+		if (!tested) return null;
+		var out = {tested_ha: tested, decrease_ha: sum['-1'], increase_ha: sum['1'], test: test || 'mk', years: years || null};
+		if (!fdr) {
+			out.alpha = alpha;
+			out.expected_ha = alpha * tested;
+			return out;
+		}
+		out.fdr = fdr.q;
+		out.p_star = fdr.p_star;
+		out.m = fdr.m;
+		out.false_ha = fdr.q * both;
+		if (fdr.min_q !== undefined) out.min_q = fdr.min_q;
+		return out;
+	}
+	function chanceText(info, lang) {
+		var es = lang === 'es';
+		function local(s) { return es ? s.replace('.', ',') : s; }
+		function num(v) {  // in Spanish 1234 and, from 10 000 on, with a thin space (report.number_es)
+			var s = v.toFixed(v >= 100 ? 0 : 1).split('.');
+			var whole = es && s[0].length < 5 ? s[0] : s[0].replace(/\B(?=(\d{3})+(?!\d))/g, es ? '\u202f' : ',');
+			return whole + (s[1] ? (es ? ',' : '.') + s[1] : '');
+		}
+		function plain(v) {  // as %.3g of Python, for these values
+			var s = Number(Number(v).toPrecision(3)), e;
+			if (s && Math.abs(s) < 1e-4) {
+				e = s.toExponential().split('e-');
+				return local(e[0]) + 'e-' + (e[1].length < 2 ? '0' : '') + e[1];
+			}
+			return local(String(s));
+		}
+		var ar1 = info.test === 'mk-ar1', down = num(info.decrease_ha), up = num(info.increase_ha), tested = num(info.tested_ha);
+		if (info.fdr !== undefined) {
+			var q = plain(info.fdr), least = info.min_q ? plain(info.min_q) : null;
+			if (!info.p_star) {
+				return es ? 'Ningún píxel es significativo con la tasa de falsos descubrimientos q = ' + q + ' (Benjamini-Hochberg)' +
+					(least ? '; la menor q con alguno es ' + least : '') + '. Eso no prueba que no haya tendencia: con pocos años ' +
+					'solo se ven las fuertes.' :
+					'No pixel is significant at the false discovery rate q = ' + q + ' (Benjamini-Hochberg)' +
+					(least ? '; the smallest q with any is ' + least : '') + '. That does not prove that there is no trend: few ' +
+					'years only show the strong ones.';
+			}
+			var both = num(info.decrease_ha + info.increase_ha), wrong = num(info.false_ha), part = plain(100 * info.fdr);
+			return es ? 'Tasa de falsos descubrimientos q = ' + q + ' (Benjamini-Hochberg, p ≤ ' + plain(info.p_star) + '): de las ' +
+				both + ' ha significativas se espera que sean falsas, de media, unas ' + wrong + ' ha como mucho (' + part + ' %)' +
+				(ar1 ? '.' : ', o más si cada año depende del anterior (la prueba mk-ar1 lo tiene en cuenta).') :
+				'False discovery rate q = ' + q + ' (Benjamini-Hochberg, p ≤ ' + plain(info.p_star) + '): of the ' + both +
+				' ha significant, on average at most about ' + wrong + ' ha (' + part + ' %) are expected to be false' +
+				(ar1 ? '.' : ', more if each year depends on the one before (the test mk-ar1 allows for it).');
+		}
+		var a = plain(info.alpha), share = plain(100 * info.alpha), every = num(info.expected_ha), half = num(info.expected_ha / 2);
+		var few = (info.years || FEW_TEST_YEARS) < FEW_TEST_YEARS;
+		return es ? 'Esperado por azar: si ningún píxel tuviera tendencia, unas ' + every + ' ha (el ' + share + ' % de las ' + tested +
+			' ha analizadas) tendrían igualmente p < ' + a + ', ' + half + ' ha de descenso y ' + half + ' ha de aumento; aquí son ' +
+			down + ' ha y ' + up + ' ha. Es una media, no un límite: los píxeles vecinos cambian juntos, y en una sola región el azar ' +
+			'puede dar mucho más o mucho menos' + (ar1 ? '' : ', y da más si cada año depende del anterior (la prueba mk-ar1 lo tiene ' +
+			'en cuenta)') + '.' + (few ? ' Con ' + info.years + ' años la prueba da menos que eso por azar.' : '') +
+			' La tasa de falsos descubrimientos (fdr) limita, de media, la parte falsa de lo significativo.' :
+			'Expected by chance: if no pixel had a trend, about ' + every + ' ha (' + share + ' % of the ' + tested +
+			' ha tested) would still have p < ' + a + ', ' + half + ' ha as decreases and ' + half + ' ha as increases; here they are ' +
+			down + ' ha and ' + up + ' ha. It is a mean, not a limit: neighbouring pixels change together, and in a single region ' +
+			'chance can give much more or much less' + (ar1 ? '' : ', and it gives more if each year depends on the one before (the ' +
+			'test mk-ar1 allows for it)') + '.' + (few ? ' With ' + info.years + ' years the test gives less than that by chance.' : '') +
+			' The false discovery rate (fdr) limits, on average, the false share of what is significant.';
+	}
+	// classes.add_chance: the ROWS of the classes of a trend with by_chance_ha (null for the class without a significant trend)
+	function addChance(rows, alpha) {
+		var n = TREND_CLASSES.length, tested = {};
+		rows.forEach(function (r, i) {  // the classes of each feature follow one another
+			var k = Math.floor(i / n);
+			tested[k] = (tested[k] || 0) + (r.ha || 0);
+		});
+		return rows.map(function (r, i) {
+			var ha = tested[Math.floor(i / n)], out = {};
+			Object.keys(r).forEach(function (k) { out[k] = r[k]; });
+			out.by_chance_ha = r['class'] && ha ? alpha / 2 * ha : null;
+			return out;
+		});
 	}
 
 	// classes.scale_for, from the AREA of the biggest region (m²)
@@ -11320,7 +11408,7 @@ var MonitorEO = (function () {
 		ecoregionsOfBiome: ecoregionsOfBiome, biomeCodes: biomeCodes, biomeFeature: biomeFeature,
 		biomeRegion: biomeRegion, biomeAt: biomeAt, withinRegion: withinRegion,
 		TREND_CLASSES: TREND_CLASSES, LANDCOVER_COLOURS: LANDCOVER_COLOURS, checkBreaks: checkBreaks,
-		breakClasses: breakClasses, classifyBreaks: classifyBreaks, classifyTrend: classifyTrend, areaScale: areaScale,
+		breakClasses: breakClasses, classifyBreaks: classifyBreaks, classifyTrend: classifyTrend, byChance: byChance, chanceText: chanceText, addChance: addChance, areaScale: areaScale,
 		classHectares: classHectares, areaRows: areaRows, withNoData: withNoData,
 		AREA_STEPS: AREA_STEPS, unusedAreaStep: unusedAreaStep, breakColours: breakColours, classImages: classImages, classSteps: classSteps, cutSteps: cutSteps,
 		cutAreas: cutAreas, stepAreaRows: stepAreaRows, markAreas: markAreas, areaSeries: areaSeries, areaSummary: areaSummary, emptySteps: emptySteps,
