@@ -297,19 +297,27 @@ def sea_warning(args):
 
 def valid_area_warning(entry, inside):
 	"""The warning of the variable of the catalog ENTRY when its formula is calibrated only for some waters (valid_area:
-	the Chl-a of Sentinel-2, the lakes of Sierra Nevada) and the region is not INSIDE them; else None."""
-	if inside or not entry or not entry.get('valid_area'):
+	the Chl-a of Sentinel-2, the lakes of Sierra Nevada; sensors.open_sea_only: that of MODIS, the open sea) and the region is
+	not INSIDE them; else None."""
+	if inside or not entry:
+		return None
+	if sensors.open_sea_only(entry):
+		return (f"{entry['index']} of {entry['sensor']} is made for the open sea: in lakes, coastal lagoons and waters within about "
+		        f'{sensors.OPEN_SEA_KM} km of the land its values are not reliable (its pixels of 4.6 km mix water and land, and the sediments, '
+		        'the dissolved organic matter and the bottom can pass for chlorophyll). In turbid or productive waters, NDCI '
+		        '(Sentinel-2, since 2017) is an alternative: an index, not a concentration, that a shallow bottom also changes.')
+	if not entry.get('valid_area'):
 		return None
 	return (f"{entry['index']} of {entry['sensor']} is calibrated only for the {entry['valid_area']['name']}: elsewhere its "
-	        'values are not chlorophyll. At sea, use Chl-a (Modis); in other lakes, reservoirs and lagoons, NDCI (Sentinel-2), '
+	        'values are not chlorophyll. In the open sea, use Chl-a (Modis); in other lakes, reservoirs and lagoons, NDCI (Sentinel-2), '
 	        'an index and not a concentration.')
 
 
 def valid_area_warnings(args):
 	"""The warnings (valid_area_warning) of the variables of a call with the arguments ARGS: variable (or ref),
 	other_variable, those of the zones and, with the condition named, those of where. Only for a variable with a
-	valid_area is Earth Engine asked whether the region (the line, in a transect) is inside it; if that fails, or without a
-	region, the warning is given."""
+	valid_area, or made for the open sea (sensors.open_sea_only), is Earth Engine asked whether the region (the line, in a transect)
+	is inside it; if that fails, or without a region, the warning is given."""
 	zones = args.get('zones') if isinstance(args.get('zones'), dict) else {}
 	where = args.get('where') or []
 	found = [(args.get('variable'), args.get('sensor'), args.get('collection'), args.get('ref'), ''),
@@ -320,10 +328,10 @@ def valid_area_warnings(args):
 	out, inside = [], {}
 	for k, (name, sensor, collection, ref, label) in enumerate(found):
 		entry = references._entry(name, sensor, collection, ref) if name or ref else None
-		if entry is None or not entry.get('valid_area') or (k == 0 and args.get('image')):
+		if not _for_some_waters(entry) or (k == 0 and args.get('image')):
 			continue
 		if entry['ref'] not in inside:
-			inside[entry['ref']] = _inside(_place(args), entry['valid_area']['polygon'])
+			inside[entry['ref']] = _in_its_waters(entry, _place(args))
 		text = valid_area_warning(entry, inside[entry['ref']])
 		if text and label:
 			text = f"where, the condition on {entry['index']} ({entry['sensor']}): {text}"
@@ -352,9 +360,9 @@ def _recipe_warnings(p):
 	out = []
 	for spec in p.specs:
 		entry = variables.entry_of(spec) if variables.kind(spec) == 'catalog' else None
-		if entry is None or not entry.get('valid_area'):
+		if not _for_some_waters(entry):
 			continue
-		inside = 'ecoregion' not in p.grids and _inside(p.geometry, entry['valid_area']['polygon'])
+		inside = 'ecoregion' not in p.grids and _in_its_waters(entry, p.geometry)
 		text = valid_area_warning(entry, inside)
 		if text and text not in out:
 			out.append(coverage._warn(text, coverage.ValidAreaWarning))  # to 'warnings' of the answer (_cited)
@@ -369,6 +377,39 @@ def _inside(region, ring):
 	try:
 		geom = region if isinstance(region, ee.Geometry) else areas.region(region).geometry(100)
 		return bool(ee.Geometry.Polygon([ring], None, False).contains(geom, 100).getInfo())
+	except Exception:  # the warning is the safe side
+		return False
+
+
+def _for_some_waters(entry):
+	"""Whether the variable of the catalog ENTRY (or None) is valid only in some waters (see valid_area_warning)."""
+	return bool(entry) and (bool(entry.get('valid_area')) or sensors.open_sea_only(entry))
+
+
+def _in_its_waters(entry, region):
+	"""Whether REGION is in the waters for which the variable of ENTRY (_for_some_waters) is made."""
+	return open_sea(region) if sensors.open_sea_only(entry) else _inside(region, entry['valid_area']['polygon'])
+
+
+def open_sea(region):
+	"""Whether most of the water of REGION (as the tools take it, or an ee.Geometry) is open sea: sea of the Copernicus DEM (its water
+	body mask, sensors.OCEAN) with nothing but sea within sensors.OPEN_SEA_KM. That mask also calls sea the coastal lagoons (the Mar
+	Menor, Venice), which that distance leaves out, except the middle of the widest ones (Patos, Maracaibo). A sea chosen as the region
+	(whole, not a part of it with within) is, without asking Earth Engine; else, a request. It only says how far the land is: in the
+	Baltic or the sea of Azov the algorithm fails offshore too. False if it cannot be known."""
+	if region is None:
+		return False
+	if isinstance(region, dict) and region.get('within') is None and (region.get('sea') is not None or region.get('sea_at') is not None):
+		return True
+	try:
+		geom = region if isinstance(region, ee.Geometry) else areas.region(region).geometry(100)
+		cover = ee.ImageCollection(sensors.OCEAN['image']).select(sensors.OCEAN['band']).mosaic().unmask(sensors.OCEAN['value'])
+		sea = cover.neq(sensors.OCEAN['value']).focalMax(1000 * sensors.OPEN_SEA_KM, 'circle', 'meters').Not()
+		# pixels of 300 m to 2 km, about 20,000 in the region
+		scale = geom.area(1000).divide(2e4).sqrt().max(300).min(2000)
+		found = ee.Image.cat([sea.rename('sea'), cover.neq(0).rename('water')]).reduceRegion(
+			ee.Reducer.sum(), geom, scale, bestEffort=True, tileScale=4)
+		return bool(ee.Number(found.get('sea')).multiply(2).gt(ee.Number(found.get('water'))).getInfo())
 	except Exception:  # the warning is the safe side
 		return False
 
@@ -1410,13 +1451,13 @@ def _gaps(spec, region, steps, metric, left_out=True):
 	return {a for a, _ in found}
 
 
-def _seen_in_part(spec, rows, step, min_coverage, stat, regions, left_out=True, steps=None, scale=None):
+def _seen_in_part(spec, rows, step, min_coverage, stat, regions, left_out=True, steps=None, scale=None, common=False):
 	"""(ROWS of a series of SPEC, partial_steps) without the value of the steps that see less than MIN_COVERAGE of their region
 	(coverage.seen_in_part), or with it and only the warning (LEFT_OUT false: the time series). It also warns of the aerosols
-	filter that only Landsat 8 and 9 have (coverage.aerosols_warning)."""
+	filter that only Landsat 8 and 9 have (coverage.aerosols_warning). COMMON: the rows are those of common_pixels."""
 	steps = _steps_of(spec, step) if steps is None else steps
 	coverage.aerosols_warning(spec, rows, steps)  # before it takes any step out
-	return coverage.seen_in_part(spec, rows, steps, step, min_coverage, stat, left_out, regions, scale=scale)
+	return coverage.seen_in_part(spec, rows, steps, step, min_coverage, stat, left_out, regions, scale=scale, common=common)
 
 
 def _common(spec, steps, reference, part_of, step):
@@ -2775,7 +2816,7 @@ def recovery_metrics(region, variable=None, sensor=None, start=None, end=None, e
 			s for s in before if s[0] >= first], {a: anomaly.part(dt.date.fromisoformat(a), step, wins) for a, _ in steps}, step)
 	rows, used_scale = timeseries.series(spec, regions, step, metric, stat, scale, progress, coverage=True, **common)
 	rows = _without(rows, left, spec, step)
-	rows, partial_steps = _seen_in_part(spec, rows, step, min_coverage, stat, regions, scale=used_scale)
+	rows, partial_steps = _seen_in_part(spec, rows, step, min_coverage, stat, regions, scale=used_scale, common=common_pixels)
 	names = sorted({r['region'] for r in rows})
 	if ring_info:
 		_check_ring(ring_info, ring, burnt, rows, spec, own_where, (start, end), step, metric, used_scale)
@@ -2915,7 +2956,7 @@ def anomalies(region, variable=None, sensor=None, start=None, end=None, step='mo
 		common = _common(spec, steps, [s for s in steps if ref[0].isoformat() <= s[0] <= ref[1].isoformat()], part_of, step)
 	series, used_scale = timeseries.series(spec, regions, step, metric, stat, scale, progress, coverage=True, **common)
 	series = _without(series, left, spec, step)
-	series, partial_steps = _seen_in_part(spec, series, step, min_coverage, stat, regions, scale=used_scale)
+	series, partial_steps = _seen_in_part(spec, series, step, min_coverage, stat, regions, scale=used_scale, common=common_pixels)
 	rows, episodes, summary = [], [], {}
 	seen, named = {}, {}  # the features of the same name, numbered from the second one (as timeseries.doy_profile)
 	for r in series:
@@ -4554,7 +4595,7 @@ def trend_table(region, variable=None, sensor=None, start=None, end=None, step='
 	def values(spec, regions, scale, progress, keep=None):
 		rows, used = _seasonal_rows(spec, regions, unit_step, metric, stat, scale, progress, spec if common_pixels else None)
 		rows, partial = _seen_in_part(spec, [r for r in rows if keep is None or r['region'] in keep], unit_step, min_coverage,
-		                              stat, regions, scale=used,
+		                              stat, regions, scale=used, common=common_pixels,
 		                              steps=[(a, b) for _, _, a, b in trends.seasonal_bins(spec, unit_step)])
 		return rows, partial, used
 	of_zone = {}  # {the name of a zone of a feature: its columns}
@@ -4917,7 +4958,7 @@ def compare_series(region, variable=None, sensor=None, start=None, end=None, oth
 	# both periods at once: the best step of the region may be of the other one
 	taken = [tuple(x) for s in (ref, oth) for x in s['quality'].get(sensors.LANDSAT7_STEPS) or []] if ref.get('quality') else []
 	either = dict(ref, quality=dict(ref['quality'], **{sensors.LANDSAT7_STEPS: taken})) if taken else ref
-	both, partial_steps = _seen_in_part(either, ref_rows + oth_rows, step, min_coverage, stat, regions, scale=scale, steps=[
+	both, partial_steps = _seen_in_part(either, ref_rows + oth_rows, step, min_coverage, stat, regions, scale=scale, common=common_pixels, steps=[
 		(a, b) for s in (ref, oth) for _, _, a, b in trends.seasonal_bins(s, step)])
 	ref_rows, oth_rows = both[:len(ref_rows)], both[len(ref_rows):]
 	for rows in (ref_rows, oth_rows):

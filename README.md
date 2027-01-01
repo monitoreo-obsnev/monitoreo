@@ -105,6 +105,11 @@ Python and R packages installed from `main` have it too. It goes away with the n
 Earth Engine app, which gives it its version and date.
 
 ### Unreleased
+
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app**: The Chl-a of MODIS warns in a lake, a coastal lagoon or next to the land that it is made for the open sea and is not reliable there, and names the NDCI of Sentinel-2. Nothing said so in the Mar Menor.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app** (fix): When the coverage of a region jumps at a date (the Chl-a of MODIS in the Mar Menor: 3 pixels until 2021, 8 from 2022), the trends, the comparisons, the anomalies and the recovery give that date and suggest the common pixels first. They suggested an annual step to an analysis that already had it; now they never suggest what it already uses.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app** (fix): The warnings of the chlorophyll, the NDCI, the WAVI and the open-water NDWI no longer speak of the driest or greenest pixels, of the relief of a mountain area or of water as the part without data.
+- **Field app**: Version 0.5.24, with the changes above.
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app**: The search of protected areas tells the outlines that may be approximate, those with very few vertices for their size: the Ramsar site of the Mar Menor has 13 vertices for 154 km² and takes in land and open sea; its Special Area of Conservation has 4,650. In Python, R, MCP and the command line, also the number of vertices of each area (`VERTICES`, `COARSE_OUTLINE`).
 - **Assistant** (fix): For a lake, a lagoon or a reservoir it recommends the protected area whose outline follows the shore, and computes the NDCI only over the water, the same pixels in every year. Asked about the chlorophyll of the Mar Menor, it recommended the Ramsar site and counted its land.
 - **Assistant**: Under the answer, the key line of each time series, written by MonitorEO: its highest, its lowest and its last step with their values («Highest: 2020 (-0.006); lowest: 2022 (-0.039); last: 2026 (-0.026)»). Asked which year had the most, it sent the user to look for it in the table.
