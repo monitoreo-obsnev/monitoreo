@@ -401,6 +401,10 @@ In the example, the EVI rises in almost every month, but only significantly in A
 The table also gives **p (MK-AR1)**, the p-value corrected if each year depends on the one before, and **φ (MK-AR1)**, how much it
 does (from 0 to 0.99); a warning says which trends stop being significant.
 
+With 20 years with data or more, the table also says whether the slope changes within the period, e.g. a rise that stopped years ago:
+**Changes about** (the year, approximate) and Sen's slope and its p **until then** and **since then**, which is what happens now. A warning says
+it in words and the chart draws both lines. See [Concepts](Concepts#does-the-trend-change-within-the-period).
+
 **Test**: `Mann-Kendall`, or corrected for the autocorrelation of the yearly values, `MK-AR1 (dependent years)` (the one we
 recommend), `Hamed-Rao (autocorrelation)` or `TFPW (pre-whitening)`, which give more false trends with few years (the table adds
 n/n\* or r1); for the table, the map and **Compute the areas** of the
