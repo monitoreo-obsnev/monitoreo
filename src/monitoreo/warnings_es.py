@@ -6,6 +6,7 @@ template (RULES, a regular expression of the English text and its Spanish one), 
 warning without a rule stays in English, never half translated: a test (tests/test_warnings_es.py) reads the warnings in
 the code and fails if one of them has no rule. The names of variables, datasets, regions and arguments are not translated.
 """
+import functools
 import re
 
 # also in publish, which imports the services (and Earth Engine)
@@ -294,6 +295,36 @@ def _depend(m):
 		out.append(f"los años de {m['h']} tendencia{' significativa' if m['h'] == '1' else 's significativas'}{names} dependen mucho del anterior (phi por encima de "
 		           f"{_comma(m['f'])}, estimada con pocos años): si de verdad es así, MK-AR1 también encuentra demasiadas tendencias falsas (en simulaciones de 26 años, el 9 % con phi 0,6 y el 12 % con 0,8, en vez del 5 %)")
 	return '; '.join(out)
+
+
+# a sentence of monitoreo.trends.change_text
+_CHANGE = re.compile(r'it (?P<a>rose|fell|has no significant trend) until about (?P<y>\S+) \((?P<sa>.+?) per year\) and '
+                     r'(?:(?P<b>rises|falls)(?P<how> faster| more slowly)?|has no significant trend) since \((?P<sb>.+?) per year\)')
+_NEITHER = re.compile(r'its slope changes about (?P<y>\S+), though neither part has a significant trend \((?P<sa>.+?) per year until then, '
+                      r'(?P<sb>.+?) per year since\)')
+
+
+def _per_year(text):  # '+0.3 days': its number and its unit
+	from .publish import UNIT_WORDS_ES
+	return functools.reduce(lambda t, w: re.sub(rf'\b{w[0]}\b', w[1], t), UNIT_WORDS_ES, _comma(text)) + ' por año'
+
+
+def _change(m):
+	def one(c):
+		start = {'rose': 'subió', 'fell': 'bajó'}.get(c['a'], 'no tiene tendencia significativa')
+		end = {'rises': 'sube', 'falls': 'baja'}.get(c['b'], 'no tiene tendencia significativa')
+		how = {' faster': ' más deprisa', ' more slowly': ' más despacio'}.get(c['how'], '')
+		return f"{start} hasta alrededor de {c['y']} ({_per_year(c['sa'])}) y {end}{how} desde entonces ({_per_year(c['sb'])})"
+	said = _CHANGE.sub(one, m['said'])
+	said = _NEITHER.sub(lambda c: f"su pendiente cambia hacia {c['y']}, aunque ninguna de las dos partes tiene una tendencia significativa "
+	                    f"({_per_year(c['sa'])} hasta entonces, {_per_year(c['sb'])} desde entonces)", said)
+	said = re.sub(r', but an abrupt step in (\S+) fits at least as well', r', pero un escalón brusco en \1 encaja al menos igual de bien', said)
+	said = re.sub(r'\b(?:' + '|'.join(MONTHS) + r')(?=: )', lambda x: MONTHS_ES[MONTHS.index(x[0])], re.sub(r'\bdays (\d+-\d+)(?=: )', r'días \1', said))
+	return (f"la tendencia cambia dentro del periodo (p_change < {_comma(m['a'])}): {said}"
+	        + (f"; y {m['more']} más" if m['more'] else '')
+	        + '. La pendiente de todo el periodo no dice qué pasa ahora. El año es aproximado, y que no haya una tendencia '
+	        'significativa no demuestra que nada cambie'
+	        + (f". Unas {m['k']} de las {m['n']} tendencias probadas pueden parecer que cambian por azar" if m['n'] else ''))
 
 
 def _depend_common(m):
@@ -752,6 +783,8 @@ RULES = [  # (the English text whole, a regular expression; the Spanish one, a t
 	 r'(?P<min>\d+)\): .+', _tests),
 	(r'(?P<tests>the (?:regions|parts of the year) do not share the trend that the .+ Kendall test combines.*?): the homogeneity '
 	 r'test .+', _differ),
+	(r'the trend changes within the period \(p_change < (?P<a>[^)]+)\): (?P<said>.+?)(?:; and (?P<more>\d+) more)?\. The slope of the whole '
+	 r'period does not say .+? nothing changes(?:\. About (?P<k>\d+) of the (?P<n>\d+) trends tested .+)?', _change),
 	(r'(?:(?:(?P<only>the only significant trend)(?: \((?P<name>.+?)\))?|(?P<k>\d+) of the (?P<n>\d+) significant trends(?: \((?P<names>.+?)\))?) (?:is|are) not significant with MK-AR1 \(p_ar1 >= (?P<a>[^)]+)\), which '
 	 r'.+?: (?P<t>\S+) may see .+? before ruling it out)?(?:; )?(?:the years of (?P<h>\d+) significant trends?(?: \((?P<high>.+)\))? depend much on the one '
 	 r'before \(phi above (?P<f>[^),]+), estimated from few years\): .+)?', _depend),

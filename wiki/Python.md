@@ -609,6 +609,15 @@ t = mo.trend_table(sn, 'NDVI', 'Modis', '2005-01-01', '2024-12-31', step='monthl
 pd.DataFrame(t['rows'])[['label', 'p_value', 'p_ar1', 'phi']]
 ```
 
+**¿Se paró?** Con 20 años con datos o más, cada fila prueba además si la pendiente cambia dentro del periodo: `p_change` y, si cambia,
+`change_year` (hacia cuándo), `slope_until` y `p_until`, y `slope_since` y `p_since`, la tendencia desde entonces, con un aviso que lo dice
+con palabras. Ver [Conceptos](Conceptos#cambia-la-tendencia-dentro-del-periodo).
+
+```python
+t = mo.trend_table({'admin3': '04902'}, 'ALBEDO', 'Landsat', '1985-01-01', '2026-12-31', season=('06-01', '08-31'))
+pd.DataFrame(t['rows'])[['region', 'slope', 'p_change', 'change_year', 'slope_until', 'slope_since', 'p_since']]
+```
+
 **¿Depende de la altitud?** Con `zones` (como en `region_stats`), una tendencia por franja de altitud o uso del suelo y, para cada par,
 la tendencia de su diferencia de cada año. No compares qué zonas son significativas: ver
 [Conceptos](Conceptos#tendencias-por-zonas-depende-la-tendencia-de-la-altitud).

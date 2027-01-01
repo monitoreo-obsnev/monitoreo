@@ -204,7 +204,7 @@ A part of a result keeps these attributes (its title, unit, references, credits,
 | `mo_image_count()` | The valid observations per pixel of each step as bars, and the coverage (fraction of the region with data) as a red line on a right axis from 0 to 1; a panel per region |
 | `mo_area_by_class()` | The hectares of each class in its colour, with its %, a panel per region; with `other_year`, the 15 largest changes from one class to another, in the colour of the class they go to. The colours are in the attribute `classes` (class, label, colour) |
 | `mo_burn_severity()` | The hectares of each class in the colours of its legend, a panel per region; for the RBR, its range in each region (minimum to maximum, p10 to p90 and the median) |
-| `mo_trend_table()` | The value of each year (points) and the line of Sen (dashed), a panel per part of the year and a colour per region; with one region, its slope per year and its p-value |
+| `mo_trend_table()` | The value of each year (points) and the line of Sen (dashed), with those of each part of the period (solid) if the trend changes within it, a panel per part of the year and a colour per region; with one region, its slope per year and its p-value |
 
 ```r
 x <- mo_anomalies(mo_wdpa(555700945), "NDVI", "Modis", "2001-01-01", "2024-12-31", step = "annual")
@@ -465,7 +465,8 @@ attr(tr, "zones_note")        # what they let say
 ```
 
 The columns `p_ar1` and `phi` give the p-value corrected if each year depends on the one before (MK-AR1) and how much it does,
-with a warning if a trend stops being significant. With `test = "mk-ar1"` that correction is the test; `"hamed-rao"` and
+with a warning if a trend stops being significant. With 20 years with data or more, `change_year`, `slope_since` and `p_since` say whether the trend
+changes within the period and what happens since then (see [Concepts](Concepts#does-the-trend-change-within-the-period)). With `test = "mk-ar1"` that correction is the test; `"hamed-rao"` and
 `"tfpw"` (columns `n_ratio` or `r1`) give more false trends with few years (see [Concepts](Concepts#autocorrelated-yearly-values-mk-ar1-hamed-rao-and-tfpw)); also in
 `mo_trend_map()`, `mo_download_trend()` and `mo_area_by_class(trend = TRUE)`. In `mo_trend_map()` and
 `mo_download_trend()`, `fdr = 0.1` keeps only the pixels significant at that false discovery rate over the pixels of the

@@ -3319,6 +3319,72 @@ if you choose them. Share of simulated series of 26 years **without** a trend th
 - **It does not correct** the [homogeneity test](#a-common-trend-of-several-series-seasonal-and-regional-kendall) of the series, nor
   the spatial autocorrelation of the pixels.
 
+### Does the trend change within the period?
+
+One slope for the whole period does not say **when** the change happened: a variable that rose for 15 years and then stayed still
+has a significant trend, and it would be wrong to say that it keeps rising. With **20 years with data or more**, every trend table also
+tests whether the slope changes, and a **warning** says it in words:
+
+> the trend changes within the period (p_change < 0.05): it rose until about 2000 (+0.0066 per year) and has no significant trend since
+> (+0.000032 per year), but an abrupt step in 1999 fits at least as well.
+
+(It is the summer albedo of Landsat in El Ejido, Spain, 1985 to 2026. The slope of the whole period, +0.0026 per year, describes neither part. The
+albedo went from 0.31 in 1998 to 0.37 in 1999, the first summer of Landsat 7: with these data alone, a rise that stopped and a jump
+cannot be told apart. Both say the same about today: it has not risen since about 2000.)
+
+| Column | What it is |
+|---|---|
+| `p_change` | the p-value of the change of slope (never given below 0.001, so that with an `alpha` of 0.001 or less no change is reported). Empty with fewer than 20 years |
+| `change_year` | the last year before the change, **approximate**. This column and the next ones are empty if `p_change` is not below `alpha` |
+| `slope_until`, `p_until` | Sen's slope up to that year and its p-value |
+| `slope_since`, `p_since` | Sen's slope after it and its p-value: **what happens now** |
+| `value_until`, `value_since` | the value of each of those two lines in `change_year`, to draw them |
+| `step_year` | the first year after an **abrupt step** (a jump from one year to the next) that fits at least as well as the change of slope: it may be that instead |
+
+The chart draws the line of the whole period dashed and those of the two parts solid.
+
+| `p_change` | `p_since` | How to read it |
+|---|---|---|
+| < 0.05 | < 0.05 | the trend goes on, at another rate or in the other direction: give `slope_since` |
+| < 0.05 | ≥ 0.05 | the data show no trend since about that year, which does not prove that nothing changes |
+| ≥ 0.05 | (empty) | no change is shown: the slope of the whole period is the best summary, though a recent stop may be missed |
+
+**How it is computed.** Two models are compared: one straight line, and a line in two parts that meet in a year c, as
+[Beaulieu et al. (2024)](https://doi.org/10.1038/s43247-024-01711-1) do with the warming of the Earth. The errors may depend on those of
+the year before (an autoregressive process of order 1, AR(1), with a φ estimated from the residuals of the two-part line,
+(n·r + 4) / (n − 8), between 0 and 0.95). Every year c with at least 8 years with data on each side is tried, and the one with the
+largest t statistic of the change of slope is kept. As that year is **chosen from the data**, the p-value of an ordinary t test would be
+far too low ([Davies, 1987](https://doi.org/10.1093/biomet/74.1.33)): `p_change` compares the statistic with the largest ones of 60,000
+to 100,000 simulated series without a change. `p_until` and `p_since` are those of Mann-Kendall corrected as MK-AR1 with the φ of the
+whole series, because each part has too few years to estimate its own.
+
+A line with one slope and a jump, which has as many parameters, is also fitted (3 years with data or more on each side, the same φ). If its
+sum of squares is not larger than that of the change of slope, `step_year` has its year and the warning says it.
+
+**Why not the Pettitt test**, the usual one for a change point: it asks whether *anything* changes, not whether the *trend* does. In
+simulations it finds a "change" in the middle of 98 to 100 % of the straight trends (4 standard deviations in all), and in 11 to 42 % of
+the series without any change whose years depend on each other (φ 0.3 to 0.6; see also
+[Serinaldi and Kilsby, 2016](https://doi.org/10.1007/s00477-015-1041-5)).
+
+**Limits**, before you trust it (percentages from simulations):
+
+- **It finds strong and old changes, not recent ones.** A rise of 5 standard deviations that stops after 40 % of 42 years is found in
+  86 % of the series with φ 0.3, but in 26 % if it stops after 70 %; with 26 years, 65 % and 13 %. Without a warning, the trend may
+  have stopped in the last years.
+- **False changes**: 1 to 5 % with φ up to 0.45, 6 to 7 % with 0.6 and 8 to 10 % with 0.75 and 17 % with 0.9; 6 to 21 % if each year also depends on that of two
+  years before (coefficients of 0.2 and 0.2 to 0.4 and 0.3). In a table with many trends (12 months, several regions) some change by chance: the warning says about how many.
+- **The year is approximate**: 80 % of the times within 3 to 7 years of the real one, and 11 in the worst case tried (φ 0.6 and a recent stop). Do not link it to an event of that very year
+  without other evidence.
+- **`p_since` is a little optimistic**, because the year was chosen with the same data: when nothing changes since, it is below 0.05
+  in 4 to 13 % of the series with φ up to 0.3, and up to 19 % with 0.6. To answer "does it still rise?" with a p-value that does not depend on that choice, compute the trend of a
+  recent period fixed beforehand.
+- **An abrupt step can pass for a change of slope** (a fire, a felling, a new greenhouse, another sensor). With a step of 3 standard deviations
+  at 20 or 80 % of 42 years, `p_change` is below 0.05 in 75 to 80 % of the series with φ 0 and in about 50 % with 0.3; in the middle of the series, in
+  1 %. `step_year` names 65 to 95 % of those steps, but it also appears in 12 to 25 % of the real rises that stop at 40 % of the period, and in 30 to
+  50 % of those that stop at 70 %: it means that these data cannot tell both apart, not that it was a step. Look at the yearly values and use [the greatest change of each pixel](#the-greatest-change-of-each-pixel-landtrendr).
+- **It assumes one change at most**, and it does not know its cause: a change of satellite or of the number of images can imitate it.
+- It is not computed on each pixel of the trend maps nor in the [differences between zones](#trends-by-zones-does-the-trend-depend-on-the-elevation).
+
 ### Trends by zones: does the trend depend on the elevation?
 
 A trend that is significant below 2400 m and not above **does not show** that only the lower areas change: a p-value of 0.03

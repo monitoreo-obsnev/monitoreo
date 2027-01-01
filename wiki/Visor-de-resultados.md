@@ -126,7 +126,7 @@ sobre la ortofoto (`basemap: pnoa`) es su primer mapa sobre la ortofoto del PNOA
 - **La ficha de una tendencia** anual: su pendiente, su valor p y, si es significativa, si lo sigue siendo cuando cada año
   depende del anterior (el valor p de MK-AR1; ver
   [Conceptos](Conceptos#valores-anuales-autocorrelacionados-mk-ar1-hamed-rao-y-tfpw)).
-- **Un gráfico por cada tabla**: las series temporales (con las rectas de Sen de sus tendencias y, si son largas, una
+- **Un gráfico por cada tabla**: las series temporales (con las rectas de Sen de sus tendencias, también las de cada parte del periodo cuando una tendencia cambia dentro de él, que una nota dice con palabras, y, si son largas, una
   vista general para elegir los años), las tendencias de cada mes (en color las significativas), las tendencias de
   una sola parte del año (en cifras), la comparación de dos periodos con su diferencia (con paso anual,
   el valor de cada año y la media de cada periodo), y la superficie de cada clase

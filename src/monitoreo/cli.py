@@ -2649,9 +2649,13 @@ def _trend_or_compare(args, services):
 	except ValueError as e:  # e.g. an image given as a collection, a unit that is not UDUNITS
 		sys.exit(_error(e, args))
 	if args.cmd == 'trend':
+		from . import trends
 		zoned = ['feature', 'zone', 'zone_label', 'zone_from', 'zone_to'] if args.zones and JSON_TABLES is not None else []
 		_table(_fmt(res['rows']), ['region'] + zoned + ['key', 'label', 'n', 'tau', 'z', 'p_value', 'significant',
-		                                                'p_ar1', 'phi', 'slope', 'intercept'])
+		                                                'p_ar1', 'phi', 'slope', 'intercept']
+		       + (list(trends.CHANGE_COLUMNS) if JSON_TABLES is not None else
+		          [c for c in trends.CHANGE_COLUMNS if not c.startswith('value')] if any(r['change_year'] is not None for r in res['rows'])
+		          else []))
 		extra = f" | slope in {res['unit']} / year" if res['unit'] else ' | slope per year'  # no unit given
 		cols = ['series', 'n', 'years', 'tau', 'z', 'p_independent', 'z_corrected', 'p_corrected', 'significant', 'p_ar1', 'phi',
 		        'slope', 'p_homogeneity', 'p_homogeneity_corrected', 'homogeneous']
@@ -2676,6 +2680,9 @@ def _trend_or_compare(args, services):
 			print('\nhomogeneous: whether the series combined share the trend (homogeneity test of van Belle & Hughes 1984; '
 			      'corrected: with their covariance); False: read the trend of each one, not the common one')
 		print('\np_ar1: the p-value if each year depends on the one before (test mk-ar1), phi: how much (0 to 1)')
+		if any(r['change_year'] is not None for r in res['rows']):
+			print('p_change: whether the slope changes within the period; change_year: about when; slope_until, slope_since: the trend '
+			      'up to that year and after it')
 	else:
 		_table(_fmt(res['profile']), ['region', 'key', 'label', 'reference', 'other', 'difference', 'std_reference',
 		                              'std_other', 'n_reference', 'n_other', 'coverage_reference', 'coverage_other'])

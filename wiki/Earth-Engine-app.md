@@ -180,7 +180,8 @@ and with the ecoregions also a table of the hectares of each biome. See [Concept
   slope, τ, Z, p-value, initial value or years with data), with the **Colour range** of **Map**: the slope and Z,
   symmetric around 0; τ (−1 to 1) and the p-value (0 to 0.1), with fixed colours. The table also gives p (MK-AR1),
   the p-value corrected if each year depends on the one before, and φ, how much it does, with a warning if a trend stops being
-  significant. **Test**: Mann-Kendall, or corrected for the autocorrelation of the yearly values, MK-AR1 (the one we recommend),
+  significant; and, with 20 years with data or more, whether the trend changes within the period (**changes about**, and the slope **until then** and
+  **since then**, drawn in the chart; see [Concepts](Concepts#does-the-trend-change-within-the-period)). **Test**: Mann-Kendall, or corrected for the autocorrelation of the yearly values, MK-AR1 (the one we recommend),
   Hamed-Rao or TFPW (see
   [Concepts](Concepts#autocorrelated-yearly-values-mk-ar1-hamed-rao-and-tfpw)). **Only pixels with a significant trend
   (p < 0.05)**, or **Or those significant at a false discovery rate q =** (0.1 by default): Earth Engine first computes

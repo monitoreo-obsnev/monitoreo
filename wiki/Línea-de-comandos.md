@@ -501,6 +501,9 @@ La tabla da también `p_ar1`, el valor p corregido si cada año depende del ante
 qué tendencias dejan de ser significativas. `--test mk-ar1` (también en `areas --trend`) hace de esa corrección el test.
 `--test hamed-rao` y `--test tfpw` (columnas `n_ratio` o `r1`) dan más tendencias falsas con pocos años (ver [Conceptos](Conceptos#valores-anuales-autocorrelacionados-mk-ar1-hamed-rao-y-tfpw)).
 
+Con 20 años con datos o más, la tabla dice además si la tendencia cambia dentro del periodo, p. ej. una subida que se paró hace años:
+`change_year`, y la pendiente y su valor p hasta entonces y desde entonces (`slope_since`, `p_since`), con un aviso en palabras (ver [Conceptos](Conceptos#cambia-la-tendencia-dentro-del-periodo)).
+
 ¿Depende la tendencia de la altitud, o del uso del suelo? Con `--zones` (como en `monitoreo stats`), una tendencia por zona y una
 segunda tabla con la tendencia de la diferencia de cada año entre cada par, también en `fusion_differences.csv` (ver
 [Conceptos](Conceptos#tendencias-por-zonas-depende-la-tendencia-de-la-altitud)):

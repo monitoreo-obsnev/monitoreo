@@ -1077,7 +1077,7 @@ def region_stats(region: dict, variable: Optional[str] = None, sensor: Optional[
                  stats: Optional[List[str]] = None, zones: Optional[dict] = None):
 	"""Statistics over each feature of a region of the map of a variable aggregated in time (METRIC; with temporal
 	'annual', 'monthly' or '16-day', then INTERANNUAL between the years), with the number of pixels. stats: any of
-	mean, median, min, max, std (standard deviation), cv (coefficient of variation: 100 * std / mean, in %) and pN
+	mean, median, min, max, std, cv (coefficient of variation, %) and pN
 	(percentile N), for any variable; by default mean, std, cv, min, p5, p50, p95 and max (with zones, also p25 and
 	p75). zones: those of each band of another variable instead, e.g. {"variable": "ELEVATION", "sensor":
 	"Copernicus", "breaks": [1500, 2000, 2500]} (elevation bands), or of each
@@ -1242,7 +1242,7 @@ def download_variables(recipe: dict, area: dict, name: str, dry_run: bool = Fals
 	"ECMWF/ERA5_LAND/DAILY_AGGR", "band": "total_precipitation_sum", "scale": 1000, "unit": "mm", "above": 1,
 	"metric": "sum"}), drive_folder.
 	Grids with "drive": true are exported to Google Drive (no size limits): the tasks keep running and calling this
-	tool again with the same arguments imports the finished ones (also from Google Drive for desktop). Use dry_run
+	tool again with the same arguments imports the finished ones. Use dry_run
 	first: it gives the grids, their size and the number of images, without downloading."""
 	_ready()
 	folder = os.path.join(OUTPUT, re.sub(r'[^A-Za-z0-9_-]+', '_', name).strip('_') or 'variables')
@@ -1503,12 +1503,12 @@ def trend_table(region: dict, variable: Optional[str] = None, sensor: Optional[s
                 band_scale: Optional[float] = None, band_offset: Optional[float] = None, unit: Optional[str] = None,
                 where: Optional[list] = None, min_coverage: Optional[float] = None,
                 common_pixels: Optional[bool] = None, deseasonalize: bool = False, zones: Optional[dict] = None):
-	"""Seasonal trends of a variable over each feature of a region:
-	the spatial STAT of the METRIC of each part of the year (step 'monthly', '16-day' or 'annual') in each year, and its
-	trend: Mann-Kendall (significant if p < alpha) and Sen's slope. Use 8 or more years. test: 'mk', 'mk-ar1'
-	(autocorrelated years), 'hamed-rao' or 'tfpw'. deseasonalize (annual): each year from its monthly anomalies, so the months with more clear images
-	(summer) do not weigh more. zones (as region_stats): the trend of each elevation band or land cover and
-	zone_differences, whether they differ. CSV and chart. Required: region, start and end, and variable and sensor or collection and band."""
+	"""Trends of a variable over each feature of a region: of the spatial STAT of the METRIC of each part of the year
+	(step 'monthly', '16-day' or 'annual'), Mann-Kendall (significant if p < alpha) and Sen's slope. Use 8 or more years.
+	test: 'mk', 'mk-ar1' (autocorrelated years), 'hamed-rao' or 'tfpw'. With 20 years or more, change_year: when the
+	slope changes, if it does; slope_since, p_since: the trend since then. deseasonalize (annual): each year from its
+	monthly anomalies. zones (as region_stats): the trend of each elevation band or land cover and zone_differences,
+	whether they differ. Required: region, start and end, and variable and sensor or collection and band."""
 	source = _source(variable, sensor, collection, image, band, band_scale, band_offset, unit,
 	                 band_reducer=band_reducer)
 	_dates(variable, sensor, source, 'trends', start=start, end=end)
@@ -1707,13 +1707,12 @@ def burn_severity(region: dict, start: str, end: str, other_start: str, other_en
 	ends. The water left out is the permanent water of the JRC Global Surface Water, not the water flagged in each image
 	(which takes burned land for water); quality {"water": false} keeps the water. For small regions (bigger ones: lower resolution). index "RBR" (only when the user asks for it): the
 	Relativized Burn Ratio, dNBR / (NBR before + 1.001), with the same NBR, without phenological correction and on the scale of the dNBR (articles multiply it by 1000): a
-	continuous index without classes; returns its mean, median, std, cv (coefficient of variation, %), p10, p90, min
+	continuous index without classes; returns its mean, median, std, cv (%), p10, p90, min
 	and max and the hectares with values
 	over each feature, and a GeoTIFF with the bands rbr, dnbr, nbr_before and nbr_after.
 	index "RdNBR" (when the user asks for it or for the classes of Miller & Thode, for a fire over heterogeneous
 	vegetation, e.g. shrubs and forest, or to compare fires): the relative dNBR of Miller & Thode 2007, dNBR /
-	sqrt(|NBR before|) with |NBR before| at least 0.001 (Howe et al. 2022), the change relative to the vegetation
-	before the fire, with the classes of the article (unchanged < 0.069, low 0.069 to 0.316, moderate 0.316 to 0.641,
+	sqrt(|NBR before|) with |NBR before| at least 0.001 (Howe et al. 2022), with the classes of the article (unchanged < 0.069, low 0.069 to 0.316, moderate 0.316 to 0.641,
 	high >= 0.641), on the scale of the dNBR, without the factor 1000 of the
 	article (0.641 here is 641 there) and without its offset unless offset_region gives it. Sensors: Sentinel-2 (20 m),
 	Landsat (30 m) or "Modis" (500 m, only with this index: the daily surface reflectance of Terra, since 2000, or of
@@ -1724,8 +1723,7 @@ def burn_severity(region: dict, start: str, end: str, other_start: str, other_en
 	the changed area (burned_ha, RdNBR >= 0.069; unchanged is not unburned) and the mean, median, std, cv (%), p10,
 	p90, min and max of the RdNBR (stats) over each feature, a CSV of the classes and a GeoTIFF with the bands rdnbr, severity (class 0
 	to 3), dnbr, nbr_before and nbr_after. collection: only for index "RdNBR" with sensor "Modis".
-	perimeter true (when the user wants the perimeter, outline or polygons of the burned area, e.g. to study it
-	afterwards): also a GeoPackage (perimeter) with a MultiPolygon of the burned pixels of each feature of the region
+	perimeter true (when the user wants the perimeter, outline or polygons of the burned area): also a GeoPackage (perimeter) with a MultiPolygon of the burned pixels of each feature of the region
 	(perimeter_ha, perimeter_patches), to give as the region of the next analyses: {"file": <perimeter>, "name_field":
 	"region"} (e.g. the NDVI after the fire inside it). Burned: index >= burned_min, by default dNBR 0.1 or RdNBR 0.069
 	(the RBR has no classes: ask the user for burned_min, e.g. 0.1); burned patches of less than min_ha hectares

@@ -604,6 +604,15 @@ t = mo.trend_table(sn, 'NDVI', 'Modis', '2005-01-01', '2024-12-31', step='monthl
 pd.DataFrame(t['rows'])[['label', 'p_value', 'p_ar1', 'phi']]
 ```
 
+**Did it stop?** With 20 years with data or more, each row also tests whether the slope changes within the period: `p_change`, and, if it does,
+`change_year` (about when), `slope_until` and `p_until`, and `slope_since` and `p_since`, the trend since then, with a warning that says it in
+words. See [Concepts](Concepts#does-the-trend-change-within-the-period).
+
+```python
+t = mo.trend_table({'admin3': '04902'}, 'ALBEDO', 'Landsat', '1985-01-01', '2026-12-31', season=('06-01', '08-31'))
+pd.DataFrame(t['rows'])[['region', 'slope', 'p_change', 'change_year', 'slope_until', 'slope_since', 'p_since']]
+```
+
 **Does it depend on the elevation?** With `zones` (as in `region_stats`), a trend per elevation band or land cover and, for each pair, the trend of
 their yearly difference. Do not compare which zones are significant: see [Concepts](Concepts#trends-by-zones-does-the-trend-depend-on-the-elevation).
 

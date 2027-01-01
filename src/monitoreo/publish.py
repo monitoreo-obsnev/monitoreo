@@ -2016,6 +2016,9 @@ def _results(item, files, n, lang='en'):
 			entry['slope_unit'] = unit_text(unit, per_year=True, lang=lang)
 			entry['alpha'] = float(args.get('alpha') or 0.05)
 			entry['test'] = str(args.get('test') or 'mk').lower()  # the trend test (see monitoreo.trends)
+			changes = _trend_changes(_read_csv(res['csv']), entry['alpha'], entry['unit'], args.get('season'), lang)
+			if changes:  # the trends that change within the period, in words
+				entry['changes'] = changes
 			differences = _zone_differences(res)
 			if differences is not None:  # by zones: what can be said of their differences, under the trend of each one
 				entry['zones_note'] = trends.zones_note(differences, entry['alpha'], lang)
@@ -2110,20 +2113,61 @@ def _link_trends(results, folder, lang='en'):
 				              'intercept': _num(r['intercept']), 'p_value': _num(r['p_value']), 'p_ar1': _num(r.get('p_ar1')),
 				              'alpha': float(b.get('alpha') or 0.05),
 				              'significant': r.get('significant') == 'True'})
+				row = _change_row(r)
+				if row:  # and those of its two parts, if it changes
+					lines += _change_lines(row, lines[-1], b.get('season'), lang)
 		if lines:
 			s['sen'] = lines
+
+
+def _change_row(r):
+	"""The columns of the change of the trend of a row R of a CSV (trends.CHANGE_COLUMNS) as numbers, with its first and last years;
+	None without a change, or in a table made before it was tested."""
+	row = {k: _num(r.get(k)) for k in trends.CHANGE_COLUMNS + ('first_year', 'last_year')}
+	if any(row[k] is None for k in row if k != 'step_year'):
+		return None
+	return dict(row, **{k: int(row[k]) for k in ('change_year', 'first_year', 'last_year')})
+
+
+def _trend_changes(rows, alpha, unit, season, lang):
+	"""[{region, key, text}] of the trends ROWS of a CSV that change within the period, each in a sentence (trends.change_text), with
+	its region and part of the year if there are several."""
+	def part(label):
+		label = label or ''
+		if not _es(lang):
+			return label
+		return MONTHS_ES[MONTHS.index(label)] if label in MONTHS else re.sub(r'^days ', 'días ', label)
+	out, several = [], len({r.get('key') for r in rows}) > 1
+	for r in rows:
+		row = _change_row(r)
+		if row:
+			label = part(r.get('label')) if several else None
+			text = trends.change_text(row, unit, season, alpha, 'es' if _es(lang) else 'en')
+			out.append({'region': r.get('region'), 'key': r.get('key'), 'label': label, 'text': text[0].upper() + text[1:] + '.'})
+	return out
+
+
+def _change_lines(row, like, season, lang):
+	"""The Sen lines of the two parts of the trend ROW (_change_row) that changes, as the line LIKE of its whole period; their
+	p-values are corrected for the autocorrelation already."""
+	def name(y):
+		return composite.year_name(y, season)
+	return [dict(like, part=True, period=f"{name(a)}{(' a ' if _es(lang) else ' to ') if composite.crosses_year(season) else '-'}{name(b)}",
+	             origin=row['change_year'], slope=slope, intercept=at, p_value=p, p_ar1=p, significant=p < like.get('alpha', 0.05), **{'from': a, 'to': b})
+	        for a, b, slope, at, p in trends.change_lines(row)]
 
 
 def _own_trend(entry, folder, alpha=0.05, lang='en'):
 	"""The Sen lines of an annual series ENTRY from its own values (the option trend of a result, e.g. of a table made
 	from several results, which has no trend_table of the same call), as those of _link_trends: Mann-Kendall and Sen's
-	slope of each region with MIN_YEARS years or more."""
-	by = {}
+	slope of each region with MIN_YEARS years or more, and those of its two parts if the trend changes within the period, which
+	the entry says in words (changes)."""
+	by, season = {}, ((entry.get('call') or {}).get('args') or {}).get('season')
 	for r in _read_csv(os.path.join(folder, entry['csv'])):
 		v = _num(r.get('value'))
 		if v is not None:
 			by.setdefault(r.get('region') or '', []).append((int(str(r['date'])[:4]), v))
-	lines = []
+	lines, changes = [], []
 	for region, pts in by.items():
 		pts.sort()
 		years, values = [p[0] for p in pts], [p[1] for p in pts]
@@ -2136,6 +2180,13 @@ def _own_trend(entry, folder, alpha=0.05, lang='en'):
 		              'origin': years[0], 'from': years[0], 'to': years[-1], 'slope': slope, 'intercept': intercept,
 		              'p_value': p, 'p_ar1': trends.ar1_test(years, values, slope)['p_value'], 'alpha': alpha,
 		              'significant': p < alpha})
+		row = {'first_year': years[0], 'last_year': years[-1], **trends.change_columns(years, values, alpha)}
+		text = trends.change_text(row, entry.get('unit'), season, alpha, 'es' if _es(lang) else 'en')
+		if text:
+			lines += _change_lines(row, lines[-1], season, lang)
+			changes.append({'region': region, 'key': None, 'label': None, 'text': text[0].upper() + text[1:] + '.'})
+	if changes:
+		entry['changes'] = changes
 	return lines
 
 

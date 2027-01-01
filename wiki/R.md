@@ -206,7 +206,7 @@ gráficos base):
 | `mo_image_count()` | Las observaciones válidas por píxel de cada paso en barras, y la cobertura (fracción de la región con datos) en una línea roja sobre un eje derecho de 0 a 1; un panel por región |
 | `mo_area_by_class()` | Las hectáreas de cada clase en su color, con su %, un panel por región; con `other_year`, los 15 mayores cambios de una clase a otra, en el color de la clase a la que van. Los colores están en el atributo `classes` (class, label, colour) |
 | `mo_burn_severity()` | Las hectáreas de cada clase en los colores de su leyenda, un panel por región; para el RBR, su rango en cada región (mínimo a máximo, p10 a p90 y la mediana) |
-| `mo_trend_table()` | El valor de cada año (puntos) y la recta de Sen (discontinua), un panel por parte del año y un color por región; con una sola región, su pendiente por año y su valor p |
+| `mo_trend_table()` | El valor de cada año (puntos) y la recta de Sen (discontinua), con las de cada parte del periodo (continuas) si la tendencia cambia dentro de él, un panel por parte del año y un color por región; con una sola región, su pendiente por año y su valor p |
 
 ```r
 x <- mo_anomalies(mo_wdpa(555700945), "NDVI", "Modis", "2001-01-01", "2024-12-31", step = "annual")
@@ -467,7 +467,8 @@ attr(tr, "zones_note")        # lo que dejan decir
 ```
 
 Las columnas `p_ar1` y `phi` dan el valor p corregido si cada año depende del anterior (MK-AR1) y cuánto depende, con un aviso
-si una tendencia deja de ser significativa. Con `test = "mk-ar1"` esa corrección es el test; `"hamed-rao"` y `"tfpw"` (columnas
+si una tendencia deja de ser significativa. Con 20 años con datos o más, `change_year`, `slope_since` y `p_since` dicen si la tendencia cambia dentro
+del periodo y qué pasa desde entonces (ver [Conceptos](Conceptos#cambia-la-tendencia-dentro-del-periodo)). Con `test = "mk-ar1"` esa corrección es el test; `"hamed-rao"` y `"tfpw"` (columnas
 `n_ratio` o `r1`) dan más tendencias falsas con pocos años (ver [Conceptos](Conceptos#valores-anuales-autocorrelacionados-mk-ar1-hamed-rao-y-tfpw)); también
 en `mo_trend_map()`, `mo_download_trend()` y `mo_area_by_class(trend = TRUE)`. En `mo_trend_map()` y
 `mo_download_trend()`, `fdr = 0.1` deja solo los píxeles significativos a esa tasa de falsos descubrimientos sobre los

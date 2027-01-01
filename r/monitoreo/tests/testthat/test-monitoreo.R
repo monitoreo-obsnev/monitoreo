@@ -770,6 +770,10 @@ test_that("the trends: mo_plot draws the years and the line of Sen of each part 
   on.exit(grDevices::dev.off(), add = TRUE)
   year <- trend(parts = 1:12)
   for (x in list(one, months, winters, year)) expect_identical(base(x), x)
+  # a trend that stopped in 2005: the line of each part of the period too
+  stopped <- one
+  stopped[c("change_year", "slope_until", "value_until", "slope_since", "value_since")] <- list(2005, 0.02, 0.36, 0, 0.35)
+  expect_identical(base(stopped), stopped)
   # without its yearly values, or a table that mo_plot does not draw: a clear error at once, not when it is drawn
   lost <- one
   attr(lost, "yearly") <- NULL
@@ -781,6 +785,9 @@ test_that("the trends: mo_plot draws the years and the line of Sen of each part 
   expect_equal(nrow(p$data[[1]]), 9)
   expect_equal(unlist(p$data[[2]][c("x", "xend", "y", "yend")], use.names = FALSE), c(2001, 2009, 0.31, 0.39))
   expect_equal(p$data[[3]]$x, 2005)  # hollow
+  q <- built(stopped)$data
+  expect_length(q, length(p$data) + 1)
+  expect_equal(unlist(q[[length(q)]][c("x", "xend", "y", "yend")], use.names = FALSE), c(2001, 2005, 2005, 2009, 0.28, 0.35, 0.36, 0.35))
   expect_equal(as.character(p$layout$layout$panel), "year  +0.01/year, p=0.0003")
   expect_equal(nrow(built(months)$layout$layout), 2)  # a panel per month
   # twelve narrow panels: the slope and the p below the month, where they fit
