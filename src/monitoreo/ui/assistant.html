@@ -397,7 +397,7 @@ dialog textarea { width: 100%; margin-top: 4px; resize: vertical; box-sizing: bo
 const token = new URLSearchParams(location.search).get('t') || '';
 const $ = id => document.getElementById(id);
 let reportChoice = null;  // what the user asked in the chat for the report (see reportText); null: everything
-let state = {}, busy = false, question = null, userLang = null;  // that of the last message of the user that tells
+let state = {}, busy = false, userLang = null;  // that of the last message of the user that tells
 
 function el(tag, attrs = {}, ...children) {
   const e = document.createElement(tag);
@@ -755,6 +755,7 @@ const PATTERNS = [
   [/^The MCP server of MonitorEO could not start again \((.*)\): close the assistant and open it again\.$/s,
    'El servidor MCP de MonitorEO no ha podido arrancar de nuevo ($1): cierra el asistente y ábrelo otra vez.'],
   [/^Protected areas named «(.+)»$/, 'Espacios protegidos llamados «$1»'],
+  [/^(.+) \(level ([123]), (INE|GAUL) (.+)\)$/, '$1 (nivel $2, $3 $4)'],
   [/^Administrative units named «(.+)»$/, 'Unidades administrativas llamadas «$1»'],
   [/^Oceans and seas named «(.+)»$/, 'Océanos y mares llamados «$1»'],
   [/^When what is running ends, it will be computed with (.+)\.$/, 'Cuando termine lo que está en marcha, se calculará con $1.'],
@@ -868,7 +869,7 @@ const TITLES = new Map();
 function learnTitles(o) {  // those of O, an event or an answer of the assistant (also in its main and shown maps)
   if (!o || typeof o !== 'object') return;
   const learn = (en, es) => { if (typeof en === 'string' && es) TITLES.set(en.replace(/\s+/g, ' ').trim(), es); };
-  for (const k of ['title', 'heading', 'text', 'warnings']) learn(o[k], o[k + '_es']);
+  for (const k of ['title', 'heading', 'text', 'warnings', 'regions_note']) learn(o[k], o[k + '_es']);
   for (const lg of [o.legend, o.under, o.rgb && o.rgb.legend]) {
     if (lg) learn(lg.metric, lg.metric_es);
     for (const c of (lg && lg.classes) || []) learn(c.label, c.label_es);
@@ -1703,6 +1704,7 @@ function resultCard(e) {
   if (e.class_maps) card.append(...classMaps(e.class_maps));
   if (e.episodes) card.append(table(e.episodes));  // of the anomalies: before their steps
   if (e.table) card.append(table(e.table));
+  if (e.regions_note) card.append(el('p', {class: 'muted', text: e.regions_note}));  // of a trend of several areas: whether they differ
   if (e.differences) card.append(table(e.differences));  // of a trend by zones: whether they differ
   if (e.map) card.append(mapButton(e.id));
   if (e.no_map) card.append(el('p', {class: 'muted', text: e.no_map}));  // the map box still shows that of another result
@@ -2330,7 +2332,6 @@ function show(e) {
   if (e.type === 'user') {
     setBusy(true);
     $('intro').hidden = true;
-    question = question || e.text;
     userLang = language(e.text) || userLang;
     message('user', e.text);
   } else if (e.type === 'done') {
@@ -2342,7 +2343,8 @@ function show(e) {
     dropPending();
     $('chat').replaceChildren($('intro'));
     $('intro').hidden = false;
-    question = running = userLang = reportChoice = null;
+    running = userLang = reportChoice = null;
+    $('reportTitle').value = '';
     $('nres').textContent = $('nres2').textContent = 0;
     $('results').replaceChildren($('noresults'));
     $('noresults').hidden = false;
@@ -2467,15 +2469,22 @@ function reportText(c) {  // what the report has, in words (as Assistant.report_
                 ', and the section of the data and methods');
 }
 let reportLangChosen = false;  // the language that the user chose for the report stays for the next ones
-$('reportLang').onchange = () => { reportLangChosen = true; };
-$('report').onclick = () => {
+let titles = {};  // the short titles suggested for the report, by language: one that the user wrote is not touched
+function suggestTitle() {
+  const box = $('reportTitle'), old = box.dataset.suggested;
+  if (box.value && box.value !== old) return;
+  box.value = box.dataset.suggested = titles[$('reportLang').value] || '';
+}
+$('reportLang').onchange = () => { reportLangChosen = true; suggestTitle(); };
+$('report').onclick = async () => {
   if (!document.querySelector('[data-result]')) return notice('There are no results for the report yet.', true);
   $('reportContents').textContent = reportChoice ? 'As asked in the chat, it has ' + reportText(reportChoice) + '.' :
     'It has every result, with its chart or map, its table of values, how it was computed and its references, and a ' +
     'section of the data and methods. To leave something out, ask for it in the chat.';
-  $('reportTitle').value = $('reportTitle').value || question || '';
   if (!reportLangChosen) $('reportLang').value = uiLang === 'es' || userLang === 'es' ? 'es' : 'en';
-  $('reportDialog').showModal();
+  try { titles = await api('/api/report/title'); } catch (e) { titles = {}; }  // without it, the user writes one
+  suggestTitle();
+  if (!$('reportDialog').open) $('reportDialog').showModal();
 };
 
 $('reportDialog').onclose = async () => {

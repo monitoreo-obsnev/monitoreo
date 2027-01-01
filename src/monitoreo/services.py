@@ -4701,7 +4701,7 @@ def trend_table(region, variable=None, sensor=None, start=None, end=None, step='
 		                                                 deseasonalize=deseasonalize)
 		out['zones_note'] = trends.zones_note(out['zone_differences'], alpha)
 	few = trends.combined_warning(out)
-	if few and app() not in ('qgis', 'assistant'):  # they do not show these tests
+	if few and app() not in ('qgis', 'assistant'):  # QGIS does not show these tests; the assistant, trends.regions_note
 		coverage._warn(few, coverage.CombinedKendallWarning)
 	differ = trends.homogeneity_warning(out)
 	if differ and app() not in ('qgis', 'assistant'):

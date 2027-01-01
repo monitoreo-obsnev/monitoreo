@@ -407,6 +407,21 @@ cada franja y la de la diferencia de cada año entre ellas, y la página escribe
 una franja sea significativa y otra no, no lo demuestra, y la página lo dice también bajo las tendencias de varias áreas (ver
 [Conceptos](Conceptos#tendencias-por-zonas-depende-la-tendencia-de-la-altitud)).
 
+**¿Ha subido más en un sitio que en otro, o que en su control?** Pregúntalo también con esas palabras (*"¿Ha subido el albedo en
+El Ejido, comparado con Tabernas?"*): con un modelo en la nube, el asistente calcula los dos sitios juntos y con los mismos
+píxeles, y la página escribe debajo si sus tendencias difieren, con la **prueba de homogeneidad** de van Belle y Hughes
+([Conceptos](Conceptos#tendencia-común-de-varias-series-kendall-estacional-y-regional)). Una clase de cubierta (regadío,
+invernaderos) solo sirve para los dos si los dos la tienen; si no, calcula los dos enteros y, si ayuda, la clase aparte. Cuando no se pueden
+calcular juntos, lo explica, y la página avisa de que ninguna prueba los compara. Lee el resultado con cuidado:
+
+- La prueba compara lo **constante** que es cada tendencia, no su **pendiente**. Dos sitios que suben de forma constante pueden salir
+  iguales aunque uno suba mucho más deprisa, y con la misma pendiente un sitio con años más variables puede salir distinto. Mira
+  siempre también las dos pendientes de Sen.
+- Si los años dependen del anterior, encuentra diferencias de más; la página lo dice cuando lo parece.
+- Con varias partes del año (los meses), la página corrige los valores p por su número con
+  [Holm (1979)](https://www.jstor.org/stable/4615733). La columna `homogeneous` de las tablas de las otras herramientas no lleva
+  esa corrección.
+
 Si pides una tendencia «desde 2000», sin un final, llega hasta la **última temporada completa**: los días de nieve de octubre
 a mayo acaban, en diciembre de 2026, con la temporada de octubre de 2025 a mayo de 2026, no con los primeros meses de la que
 está en curso. Sin temporada, al menos hasta el último año entero. Si quieres otro final, dilo: «de 2000 a 2020», «sin la última temporada». Una
@@ -900,8 +915,9 @@ norte, escala de colores y los créditos (`map_layer` con `figure`; ver [Concept
 
 **Create report** lo reúne todo, sin que tengas que elegir nada: todos los resultados (también las vistas del mapa y
 las series de un píxel que hayas guardado) con su gráfica o mapa y su tabla de valores, y una sección **Data and
-methods** (datos y métodos). Pide un título y el idioma del informe, inglés o español (por defecto, español si la
-ventana o tu última pregunta está en español), lo guarda en
+methods** (datos y métodos). Propone un título corto, con la variable, el lugar y los años (*"Albedo, El Ejido y Tabernas,
+1985-2026"*), que puedes cambiar; tu pregunta va entera en su propia línea, debajo del título. Pide también el idioma del informe,
+inglés o español (por defecto, español si la ventana o tu última pregunta está en español), lo guarda en
 `~/MonitorEO/informes` y lo abre en el navegador. Es un solo archivo HTML, con las gráficas y los mapas dentro, que
 se puede mover, enviar o abrir sin conexión. Para el PDF no hace falta ninguna impresora, ni una impresora PDF: pulsa
 **Print or save as PDF** y, como destino, **Guardar como PDF**, que traen todos los navegadores (en Safari, el menú
@@ -916,9 +932,9 @@ no son todos. Después, cada resultado lleva su ficha (cómo se calculó), la gr
 largas, en un anexo al final; los valores están también en el CSV), el enlace a su sección del manual y la llamada de
 Python que lo reproduce. Al final van las referencias, los créditos de los datos, la cita de MonitorEO, la financiación
 y los logos. El informe no tiene ningún texto del modelo ni interpretación de los resultados. Un informe
-en español tiene en español sus textos, sus métodos y sus tablas, y los números con coma decimal; los nombres de los
-lugares y de las clases de cada mapa de cubierta del suelo, las referencias y el código de Python quedan como están en los
-datos.
+en español tiene en español sus textos, sus métodos y sus tablas, y los números con coma decimal; las clases de
+CORINE llevan su nombre en español. Los nombres de los lugares y de las clases de los otros mapas de cubierta del suelo, las
+referencias y el código de Python quedan como están en los datos.
 
 Para dejar algo fuera, pídelo en el chat antes de pulsar **Create report**: *"el informe solo con los resultados 2 y
 3"*, *"sin las tablas"*, *"sin el resultado 1"*, *"sin los datos y métodos"*. El asistente lo guarda (un aviso dice lo

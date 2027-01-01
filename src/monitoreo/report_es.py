@@ -260,7 +260,7 @@ LABELS = {
 	'Data source': 'Fuente de los datos', 'Warnings': 'Avisos', 'Colours': 'Colores', 'Landsat 7': 'Landsat 7',
 	'Base map': 'Mapa base', 'Download': 'Descargar', 'GeoTIFF': 'GeoTIFF', 'CV (%)': 'CV (%)', 'z': 'z', 'p': 'p',
 }
-CELLS = {'year': 'año', **dict(zip(MONTHS, MONTHS_ES)), **SEVERITY_CLASSES_ES, 'yes': 'sí', 'no': 'no', 'Year': 'Año',
+CELLS = {**{c['key']: c['es'].lower() for c in landcover.classes()}, 'year': 'año', **dict(zip(MONTHS, MONTHS_ES)), **SEVERITY_CLASSES_ES, 'yes': 'sí', 'no': 'no', 'Year': 'Año',
          'dimensionless': 'adimensional', 'decrease': 'descenso', 'increase': 'aumento', 'affected': 'afectada',
          'difference': 'diferencia', 'significant decrease': 'descenso significativo',
          'significant increase': 'aumento significativo', 'no significant trend': 'sin tendencia significativa',
@@ -650,6 +650,10 @@ def cell(text):
 	text = str(text)
 	if text in CELLS:
 		return CELLS[text]
+	if text[:3].isdigit() and text[3:4] == ' ':  # a class of CORINE
+		found = landcover.classes_es().get(text)
+		if found:
+			return found
 	if re.fullmatch(r'[-−+]?(\d{1,3}(,\d{3})*|\d+(?=\.))(\.\d+)?(e[-+]?\d+)?', text):
 		return number(text)
 	words = text.split(', ')
@@ -678,14 +682,15 @@ def method(text):
 
 
 def _class_names(text):
-	"""TEXT of a condition with the names of the classes of the land cover maps, which go with their code and stay as in
-	the map (80 Permanent water bodies), replaced by marks that the rules of _WHERE do not change: (text, names)."""
+	"""TEXT of a condition with the names of the classes of the land cover maps, which go with their code, replaced by marks
+	that the rules of _WHERE do not change: (text, names); the names in Spanish for those of CORINE (landcover.NAMES_ES),
+	and as in the map for the others (80 Permanent water bodies)."""
 	from . import landcover
 	found = sorted({f'{c} {n}' for m in landcover.maps() for c, n in m['names'].items()}, key=len, reverse=True)
-	kept = []
+	kept, spanish = [], landcover.classes_es()
 
 	def mark(m):
-		kept.append(m[0])
+		kept.append(spanish.get(m[0], m[0]))
 		return f'\x00{len(kept) - 1}\x00'
 	return re.sub('|'.join(rf'(?<![\w.]){re.escape(n)}(?!\w)' for n in found), mark, text), kept
 
@@ -719,7 +724,7 @@ def fact(name, text, args=None, result=None, names=None):
 		out = method(text)
 	if out is None:
 		kind = re.sub(r' \(.*\)$', '', name) if name.startswith('Changed') else name
-		out, kept = _class_names(text) if RULES.get(kind) is _WHERE else (text, [])
+		out, kept = _class_names(text) if RULES.get(kind) is _WHERE or kind == 'Classes of the land cover map' else (text, [])
 		for pattern, spanish in RULES.get(kind, ()):
 			out = re.sub(pattern, spanish, out)
 		for i, words in enumerate(kept):
@@ -775,7 +780,7 @@ def area_rows(result):
 def areas_chart(result, args, title):
 	"""The chart of the area by class RESULT (the answer of area_by_class to the call ARGS) in Spanish, a PNG (bytes) as that of
 	services.area_by_class, with TITLE; None without matplotlib or rows. Its rows are those of its CSV, if the answer has only
-	the first ones. The names of the classes of a land cover map stay as the map gives them."""
+	the first ones. The classes of CORINE have their name in Spanish; those of the other maps, that of the map."""
 	from . import charts
 	from .classes import LANDCOVER_COLOURS
 	rows, mode = area_rows(result), result.get('mode')
