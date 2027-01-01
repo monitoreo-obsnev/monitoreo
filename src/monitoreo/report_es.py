@@ -331,10 +331,7 @@ _WHERE = [
 	 lambda m: f'{stat(m[1])} de {EACH[m[2]]}, {stat(m[3])} entre los años'),
 	(STAT + ' of the period', lambda m: f'{stat(m[1])} del periodo'),
 	(r'(?<=\d) and (?=≤)', ' y '), (r'(?<=\d) or (?=≤)', ' o '),
-	*[(rf'\b{en}\b', es) for en, es in (
-		('trees', 'árboles'), ('grassland', 'pastizal'), ('wetland', 'humedales'), ('cropland', 'cultivos'),
-		('shrubland', 'matorral'), ('built-up', 'urbano y artificial'), ('bare ground', 'suelo desnudo'),
-		('bare', 'suelo desnudo'), ('snow and ice', 'nieve y hielo'), ('water', 'agua'))],
+	*[(rf'\b{re.escape(c["en"].lower())}\b', c['es'].lower()) for c in landcover.classes()],  # as landcover.text writes them
 	# (not the or of the name of a class of a map: 121 Industrial or commercial units)
 	(r'(?<=[a-zó\x00]) or (?=(?!commercial units)[a-zá\x00]|\d+ )', ' o '), (r'\) is not ', ') no es '), (r'\) is ', ') es ')]
 _FILTERS = [
@@ -803,6 +800,28 @@ def area_rows(result):
 	names = ('class', 'ha', 'percent', 'coverage', 'by_chance_ha', 'no_data_ha', 'n_images', 'partial', 'low_coverage')
 	return [{**r, **{k: None if r[k] in (None, '') else float(r[k]) for k in names if k in r and k != 'class' or k == 'class' and
 	                 re.fullmatch(r'-?[\d.]+', r.get(k) or '')}} for r in publish._read_csv(result['csv'])]
+
+
+def trends_chart(result, args, title):
+	"""The chart of the trends of RESULT (the answer of trend_table to the call ARGS, with the values of each year: yearly) in
+	Spanish, a PNG (bytes) as that of services.trend_table, with TITLE; None without matplotlib, trends or those values."""
+	from . import charts
+	trends, yearly = result.get('trends') or [], result.get('yearly') or []
+	if not yearly or not any(t.get('slope') is not None for t in trends):
+		return None
+
+	# the zones of each region, as its table: «Doñana: trees», «Doñana: árboles»
+	zones = {t['region']: f"{t['feature']}: {cell(t['zone_label'])}" for t in trends if t.get('zone_label') is not None}
+	source = result.get('data_source')
+	try:
+		with charts.language('es'):
+			return charts.trends_png(
+				[{**r, 'region': zones.get(r['region'], r['region'])} for r in yearly],
+				[{**t, 'region': zones.get(t['region'], t['region']), 'label': cell(t['label'])} for t in trends], None, title,
+				publish._ylabel_text(result.get('ylabel'), args, 'es') or None,
+				source=source and fact('Data source', source, args, result)[1], season=result.get('season'))
+	except ImportError:  # no matplotlib
+		return None
 
 
 def areas_chart(result, args, title):

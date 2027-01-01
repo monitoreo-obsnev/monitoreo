@@ -351,6 +351,7 @@ dialog textarea { width: 100%; margin-top: 4px; resize: vertical; box-sizing: bo
   <div id="mapbox" hidden>
     <div class="maphead" role="group" aria-label="Map controls">
       <label>Map <select id="mapsel"></select></label>
+      <label id="golabel" hidden title="Moves the map to one of its regions, or shows all of them">Go to <select id="goto" translate="no"></select></label>
       <label id="steplabel" hidden title="The map of each year, month or period of the result (prepared in Google Earth Engine when you choose it)"><span id="steptitle">Date</span> <select id="mapstep"></select>
         <input id="stepslider" type="range" min="0" max="0" step="1" value="0" aria-label="Date of the map" title="Move it to see the map of each date (each one is prepared in Google Earth Engine the first time)">
         <button id="play" type="button" aria-pressed="false" title="Shows the map of each date, one after another">▶ Play</button></label>
@@ -547,7 +548,8 @@ const ES = {
   'Reports, tables or notes that help to explain your question (PDF, Word, OpenDocument, Excel, CSV, TSV, text; 10 MB in all): the language model reads their text':
     'Informes, tablas o notas que ayudan a explicar tu pregunta (PDF, Word, OpenDocument, Excel, CSV, TSV, texto; 10 MB en total): el modelo de lenguaje lee su texto',
   'Upload documents': 'Subir documentos', 'Create report (': 'Crear informe (', 'New request': 'Nueva petición',
-  'Map': 'Mapa', 'Date': 'Fecha', 'Date of the map': 'Fecha del mapa',
+  'Map': 'Mapa', 'Go to': 'Ir a', 'Moves the map to one of its regions, or shows all of them': 'Lleva el mapa a una de sus regiones, o las muestra todas',
+  'Date': 'Fecha', 'Date of the map': 'Fecha del mapa',
   'The map of each year, month or period of the result (prepared in Google Earth Engine when you choose it)':
     'El mapa de cada año, mes o periodo del resultado (se prepara en Google Earth Engine al elegirlo)',
   'Move it to see the map of each date (each one is prepared in Google Earth Engine the first time)':
@@ -1014,7 +1016,10 @@ function setLanguage(lang, save) {  // the language of the page: 'en' or 'es'
   $('uiLang').value = uiLang;
   try { localStorage.setItem('monitoreo-ui-lang', uiLang); } catch (e) { /* without storage: the settings keep it */ }
   translateNode(document.body);
-  for (const img of document.querySelectorAll('img[data-es]')) img.src = img.dataset[uiLang];  // the charts in both
+  for (const x of document.querySelectorAll('[data-es]')) {  // what comes in both languages: the charts, and some texts
+    if (x.tagName === 'IMG') x.src = x.dataset[uiLang];
+    else x.textContent = x.dataset[uiLang];
+  }
   document.title = uiLang === 'es' ? 'Asistente de IA de MonitorEO' : 'MonitorEO AI Assistant';
   if (save) api('/api/settings', {ui_lang: uiLang}).catch(e => notice(e.message, true));
 }
@@ -1615,12 +1620,14 @@ function message(role, text) {  // a message of the user or of the model, with i
   scroll();
 }
 
-function facts(list, open) {
+// the attributes of an element with a text that comes in both languages (setLanguage changes it): tr does not touch it
+function both(en, es) { return {text: uiLang === 'es' ? es : en, translate: 'no', 'data-en': en, 'data-es': es}; }
+
+function facts(list, spanish, open) {  // LIST: [name, text]; SPANISH: their texts in Spanish (facts_es)
   const dl = el('dl');
-  for (const [k, v] of list || []) dl.append(el('dt', {text: k}), el('dd', {text: v, translate: 'no'}));
-  for (const dt of dl.querySelectorAll('dt')) {  // but the warnings, which the assistant gives in Spanish too
-    if (dt.textContent === 'Warnings') dt.nextSibling.removeAttribute('translate');
-  }
+  (list || []).forEach(([k, v], i) => {  // the warnings as the page has them (warnings_es, see learnTitles)
+    dl.append(el('dt', {text: k}), el('dd', k === 'Warnings' ? {text: v} : both(v, (spanish || [])[i] ?? v)));
+  });
   return el('details', open ? {open: ''} : {}, el('summary', {class: 'muted', text: 'How it is computed'}), dl);
 }
 
@@ -1751,7 +1758,7 @@ function resultCard(e) {
   if (e.differences) card.append(table(e.differences));  // of a trend by zones: whether they differ
   if (e.map) card.append(mapButton(e.id));
   if (e.no_map) card.append(el('p', {class: 'muted', text: e.no_map}));  // the map box still shows that of another result
-  card.append(facts(e.facts, false));
+  card.append(facts(e.facts, e.facts_es, false));
   if (e.manual && e.manual.length) card.append(manualLinks(e.manual));  // what each variable is, in the wiki
   if (e.references && e.references.length) card.append(citations(e.references, e.credits));
   const links = e.files.filter(f => f.url);
@@ -1887,7 +1894,7 @@ function showPane(name, focus = false) {
     b.tabIndex = on ? 0 : -1;  // one stop of Tab for the tabs; the arrows move between them
     if (on && focus) b.focus();
   });
-  if (name === 'work' && leaflet) setTimeout(() => { leaflet.invalidateSize(); dateRow(); }, 50);
+  if (name === 'work' && leaflet) setTimeout(() => { leaflet.invalidateSize(); if (unfitted && current) goTo(); dateRow(); }, 50);
 }
 document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => showPane(b.dataset.pane));
 $('tabs').addEventListener('keydown', e => {  // the keys of tabs: the arrows, Home and End
@@ -1934,6 +1941,7 @@ function clearMaps() {
   $('mapstep').replaceChildren();
   $('steplabel').hidden = true;
   $('layerlabel').hidden = true;
+  $('golabel').hidden = true;
   $('maptitle').textContent = '';
   $('mapbox').hidden = true;
   $('pixel').replaceChildren();
@@ -1966,6 +1974,7 @@ function showMap(id) {  // the map of the result ID, at its main date (and the l
   $('mapstep').value = '';
   $('steptitle').textContent = e.steps_label || 'Date';
   $('steplabel').hidden = !steps.length;
+  regionList(e.map);
   dateRow();
   $('layerlabel').hidden = !e.rgb;  // the true colour of its images, if they have one (the choice stays as it was)
   display(id, '', e, true);
@@ -1983,6 +1992,29 @@ function showMap(id) {  // the map of the result ID, at its main date (and the l
     swipeWith('d' + e.compare);
   }
 }
+
+// The regions of a map of two or more, to go to one of them: two places 60 km apart are two specks in a map of both
+const APART = 3;  // times that the map of all is wider than its first region: from there on, the map opens on the first one
+const wide = ([w, s, e, n]) => Math.max((e - w) * Math.cos((s + n) * Math.PI / 360), n - s);
+function regionList(m) {  // the list «Go to» of the map M; another map of the same regions stays in the same one
+  const list = m.regions || [], names = JSON.stringify(list.map(r => r.name)), chosen = $('goto').value;
+  $('golabel').hidden = list.length < 2;
+  const same = $('goto').dataset.names === names && chosen;
+  $('goto').dataset.names = names;
+  $('goto').replaceChildren(...list.map((r, i) => el('option', {value: i, text: r.name})),
+                            el('option', {value: 'all', ...both('All the regions', 'Todas las regiones')}));
+  $('goto').value = same ? chosen : list.length > 1 && wide(m.bounds) >= APART * wide(list[0].bounds) ? '0' : 'all';
+}
+let unfitted = false;  // whether the map could not take its place, as its panel was hidden (a phone): showPane does it
+function goTo() {  // the map shown, over the region of the list, or over all of them
+  const m = maps[current.id].map, region = (m.regions || [])[$('goto').value];
+  const [w, s, east, n] = (region || m).bounds;
+  leaflet.invalidateSize({pan: false});
+  unfitted = !leaflet.getSize().x;
+  leaflet.fitBounds([[s, w], [n, east]], {padding: [12, 12]});
+  setTimeout(() => leaflet.invalidateSize(), 50);
+}
+$('goto').onchange = () => { if (current) goTo(); };
 
 function dateRow() {  // whether the dates of the map, empty in a result without them, would have a line of their own
   const dates = $('steplabel'), list = $('mapsel').parentElement;
@@ -2027,11 +2059,7 @@ function display(id, key, m, fit) {  // the map M (that of the result ID or of i
   if (mode === 'both' && rgb) under = tiles(id, key + RGB, rgb.map.url, 1);
   overlay = tiles(id, top === rgb ? key + RGB : key, top.map.url, Number($('opacity').value));
   mapLoading();
-  if (fit) {
-    const [w, s, east, n] = m.map.bounds;
-    leaflet.fitBounds([[s, w], [n, east]], {padding: [12, 12]});
-    setTimeout(() => leaflet.invalidateSize(), 50);
-  }
+  if (fit) goTo();
   current.shown = top.legend;
   const lg = $('maplegend');
   lg.replaceChildren();
@@ -2433,7 +2461,7 @@ function show(e) {
     ...e.sources.flatMap((s, i) => [i ? ' · ' : '', el('a', {href: s.url, target: '_blank', rel: 'noopener', text: s.title})])));
   else if (e.type === 'running') {
     status(e.text, false);  // its card in the chat says it
-    running = el('article', {class: 'card'}, el('div', {}, el('span', {class: 'spinner'}), e.text), facts(e.facts, true));
+    running = el('article', {class: 'card'}, el('div', {}, el('span', {class: 'spinner'}), e.text), facts(e.facts, e.facts_es, true));
     $('chat').append(running);
   } else if (e.type === 'result') {
     const card = resultCard(e), link = el('a', {href: '#', text: e.title});
