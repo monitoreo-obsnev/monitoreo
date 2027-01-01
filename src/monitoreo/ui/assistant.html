@@ -52,6 +52,8 @@ header { width: 100%; max-width: 1600px; margin: 0 auto; padding-left: 16px; pad
 .swipebar select { max-width: min(320px, 100%); }  /* the titles of other results are long */
 .maphead { position: relative; display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; font-size: .9em; }
 .maphead select { max-width: 100%; }
+#golabel { min-width: 0; max-width: 100%; }
+#goto { max-width: min(320px, 70vw); }  /* the long names of some protected areas */
 #mapsel { max-width: min(520px, 100%); }
 #maptitle { margin: 8px 0 0; font-size: 1em; font-weight: 600; line-height: 1.35; min-height: 1.35em; }
 /* the settings of the map (layer, base map, opacity, colours) folded in a menu over the map: the bar above it keeps
@@ -1912,7 +1914,7 @@ let playing = null, swiped = null;  // «Play» of the dates of a map; the map c
 const maps = {};
 const BASES = {
   osm: () => L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                         {maxZoom: 19, attribution: '© OpenStreetMap contributors'}),
+                         {maxNativeZoom: 19, maxZoom: 20, attribution: '© OpenStreetMap contributors'}),
   eox: () => L.tileLayer('https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2023_3857/default/g/{z}/{y}/{x}.jpg',
                          {maxNativeZoom: 15, maxZoom: 20,
                           attribution: 'Sentinel-2 cloudless 2023 by <a href="https://s2maps.eu">EOX</a> ' +
@@ -1942,6 +1944,7 @@ function clearMaps() {
   $('steplabel').hidden = true;
   $('layerlabel').hidden = true;
   $('golabel').hidden = true;
+  delete $('goto').dataset.names;  // the next conversation opens its maps anew
   $('maptitle').textContent = '';
   $('mapbox').hidden = true;
   $('pixel').replaceChildren();
@@ -1958,7 +1961,8 @@ function showMap(id) {  // the map of the result ID, at its main date (and the l
   const e = maps[id];
   if (!e || typeof L === 'undefined') return;
   if (!leaflet) {
-    leaflet = L.map('map', {zoomControl: true});
+    leaflet = L.map('map', {zoomControl: true, maxZoom: 20});  // fixed: if it went down with the layer taken off, the
+    // zoom would move by itself and the next fitBounds would be ignored
     leaflet.createPane('shown').style.zIndex = 250;  // the map shown, over the base map (200) and under the
     // map compared (260) and the marker of the pixel (400)
     base = BASES[$('basemap').value]().addTo(leaflet);
@@ -1997,7 +2001,7 @@ function showMap(id) {  // the map of the result ID, at its main date (and the l
 const APART = 3;  // times that the map of all is wider than its first region: from there on, the map opens on the first one
 const wide = ([w, s, e, n]) => Math.max((e - w) * Math.cos((s + n) * Math.PI / 360), n - s);
 function regionList(m) {  // the list «Go to» of the map M; another map of the same regions stays in the same one
-  const list = m.regions || [], names = JSON.stringify(list.map(r => r.name)), chosen = $('goto').value;
+  const list = m.regions || [], names = JSON.stringify(list), chosen = $('goto').value;
   $('golabel').hidden = list.length < 2;
   const same = $('goto').dataset.names === names && chosen;
   $('goto').dataset.names = names;
@@ -2023,7 +2027,10 @@ function dateRow() {  // whether the dates of the map, empty in a result without
   const a = list.getBoundingClientRect(), b = dates.getBoundingClientRect();
   dates.classList.toggle('ownline', b.top >= a.bottom);
 }
-window.addEventListener('resize', dateRow);
+window.addEventListener('resize', () => {
+  if (unfitted && current && $('map').clientWidth) goTo();  // a phone turned, or a window made wider: both panels at once
+  dateRow();
+});
 
 const RGB = '|rgb';  // in the key of the map of the true colour of the images of a map (as the server)
 const layerMode = () => $('layerlabel').hidden ? 'index' : $('layer').value;  // 'index', 'rgb' or 'both'

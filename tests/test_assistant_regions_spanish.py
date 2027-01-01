@@ -54,6 +54,19 @@ def test_every_land_cover_has_its_spanish_in_the_conditions(cover):
 		assert es.startswith('solo donde la cubierta del suelo ')
 
 
+def test_every_land_cover_of_the_zones_has_its_spanish():
+	for cover in landcover.classes():
+		args = {**WAVI, 'zones': {'landcover': 'CORINE', 'year': 2018, 'classes': [cover['key'], 'trees']}}
+		text = dict(report.item_facts('trend_table', args, {}))['Zones']
+		assert text.endswith(f" (only {cover['en'].lower()}, trees)")
+		assert report_es.fact('Zones', text)[1].endswith(f" (solo {cover['es'].lower()}, árboles)")
+
+
+def test_the_data_of_several_collections_in_spanish():
+	text = 'LANDSAT/LT05/C02/T1_L2, LANDSAT/LC08/C02/T1_L2 and LANDSAT/LC09/C02/T1_L2 (USGS Landsat 5, 8 and 9)'
+	assert report_es.fact('Data source', text)[1] == text.replace('L2 and L', 'L2 y L')
+
+
 # How it is computed --------------------------------------------------------------------------------------------------
 
 def test_the_card_has_how_it_is_computed_in_both_languages():
@@ -243,6 +256,7 @@ console.log(JSON.stringify(out));'''
 	assert json.loads(run.stdout) == [[False, '0', -3.52], -2.73, [False, '1', -2.73], [False, 'all', -3.52], [False, 'all', -3.5],
 	                                  [True, 'all', 0], 1, True, False]
 	assert 'if (unfitted && current) goTo();' in PAGE
+	assert "L.map('map', {zoomControl: true, maxZoom: 20})" in PAGE  # without it, Leaflet ignores the fit after a hidden map
 
 
 # In Earth Engine -----------------------------------------------------------------------------------------------------
