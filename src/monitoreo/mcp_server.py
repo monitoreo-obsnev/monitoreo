@@ -340,7 +340,7 @@ LANDCOVER_DOC = """ A condition can instead leave out some land covers of a land
 WHERE_DOC += LANDCOVER_DOC
 
 SOURCE_DOC = """
-	variable and sensor: a variable of the catalog (list_variables); with them, collection is one of the collections of
+	variable and sensor: a variable of the catalog (list_variables; sensor may be left out if it has only one); with them, collection is one of the collections of
 	that variable. Instead of variable and sensor, any data of Earth Engine by its ID (describe_asset first: it says
 	which to give and its arguments): collection (a collection of images with dates, aggregated in time like a
 	variable) or image (a fixed image, or the mosaic of a collection of tiles: without dates, so only maps, their
@@ -378,6 +378,7 @@ def tool(fn):
 
 	@functools.wraps(fn)
 	def wrapped(*args, **kwargs):
+		args, kwargs = services.with_sensor(sig, args, kwargs)  # the only one of the variable, for the names of the files too
 		if chosen:
 			args, kwargs = services.with_defaults(sig, args, kwargs, defaults)
 		stamp = _stamp.set(_new_stamp())

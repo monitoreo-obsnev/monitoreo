@@ -116,11 +116,19 @@ def check(step, start, end, reference=None, threshold=THRESHOLD, min_years=MIN_Y
 	return step, ref, threshold, min_years
 
 
-def extended(start, reference):
+def _first_day(start, season):
+	"""The first day of the series of a period from START with SEASON (composite.windows), a date: that of its first season, or
+	START in the middle of one or without SEASON."""
+	from . import composite
+	return composite.windows((start, dt.date(start.year + 2, 12, 31)), season)[0][1]
+
+
+def extended(start, reference, season=None):
 	"""The text of the note of a REFERENCE ([first, last day], of check) that begins before the START of the period: the
-	series begins with it. None otherwise."""
+	series begins with it. None otherwise, also if no day of SEASON is between both: from 1 January or from 1 June, the
+	first summer is the same."""
 	first = _date(start)
-	if reference[0] >= first:
+	if reference[0] >= first or _first_day(reference[0], season) == _first_day(first, season):
 		return None
 	return (f'the reference starts before the period ({first}), so the series starts on {reference[0]}: its steps and '
 	        'episodes before the period are in the result too (in_reference says which steps are of the reference)')

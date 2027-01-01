@@ -953,6 +953,13 @@ def sensors_text(index, listed):
 	                            f'it is not in the catalog ({listed} gives its variables)')
 
 
+def only_sensor(index):
+	"""The sensor of the variable INDEX of the catalog when it has only one (SPEI12: SPEIbase), the one that a call
+	without it means; None if it has several, or is not in the catalog."""
+	found = {e['sensor'] for e in variables() if name_key(e['index']) == name_key(index)} if index else ()
+	return next(iter(found)) if len(found) == 1 else None
+
+
 def _named(name):
 	"""The variable of the catalog whose other name (OTHER_NAMES) is NAME, or None: its letters or its name in full
 	(OTHER_TITLES), also with the word index or the sensor beside it ('NDMI Landsat', 'NDMI index')."""

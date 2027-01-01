@@ -241,7 +241,8 @@ BURN_COLLECTIONS = ('MODIS/061/MOD09GA', 'MODIS/061/MYD09GA')
 
 PERCENTILES_HELP = ('the two percentiles of the values of the map over the region between which its colour ramp is '
                     'stretched (default: 1 99)')
-SENSOR_HELP = 'the sensor of VARIABLE, e.g. Sentinel-2 (monitoreo list gives those of each variable)'
+SENSOR_HELP = ('the sensor of VARIABLE, e.g. Sentinel-2 (monitoreo list gives those of each variable); not needed if it '
+               'has only one')
 # the metrics of the images and the statistics of the region, for any variable (composite.METRICS)
 ONLY_METRIC_HELP = 'or the only metric of a variable that has one: mean of SCF and CF, days of SCD, melt of SMOD'
 STEP_HELP = 'default monthly (annual for SMOD, GPP and NPP: one value per year)'
@@ -523,8 +524,9 @@ def _source(args, parser):
 		if '/' in args.variable:  # an ID of Earth Engine given as a variable of the catalog (none has '/'), sensor or not
 			parser.error(f'{args.variable} is not a variable of the catalog (monitoreo list): give an ID of Earth Engine '
 			             f'with {ids} and --band, instead of VARIABLE (monitoreo asset ID says which)')
+		from . import catalog
+		args.sensor = args.sensor or catalog.only_sensor(args.variable)  # the only one it has: the title names it
 		if not args.sensor:
-			from . import catalog
 			parser.error(f'give the sensor of {args.variable} (--sensor): '
 			             + catalog.sensors_text(args.variable, 'monitoreo list'))
 		if given:
@@ -947,6 +949,14 @@ def _periods(args, parser):
 		parser.error(f"the following arguments are required: {', '.join(missing)}")
 
 
+class Parser(argparse.ArgumentParser):
+	"""A parser (also those of its subcommands) whose errors are not under the lines of its usage, some 25 in series: the
+	error, and the command that gives them."""
+
+	def error(self, message):
+		self.exit(2, f'{self.prog}: error: {message}\nsee {self.prog} --help\n')
+
+
 def _unknown_options(unknown, command):
 	"""The error of the arguments UNKNOWN to the parser COMMAND of a subcommand, with the closest of its options."""
 	options = [o for a in command._actions for o in a.option_strings if o.startswith('--')]
@@ -963,7 +973,7 @@ def _unknown_options(unknown, command):
 def _main(argv):
 	global JSON_TABLES
 	from . import about
-	parser = argparse.ArgumentParser(prog='monitoreo', description=about.DESCRIPTION['en'],
+	parser = Parser(prog='monitoreo', description=about.DESCRIPTION['en'],
 	                                 epilog=f"{about.ACKNOWLEDGEMENTS['en']} How to cite: {about.CITATION} "
 	                                        f"{about.DISCLAIMER_TITLE['en']}: {about.DISCLAIMER['en']}")
 	parser.add_argument('--version', action='version', version=f'{__version__} (released {__released__})')
@@ -1071,7 +1081,7 @@ def _main(argv):
 	               help='with --doy: a second variable of the catalog on a right y axis of the profile (e.g. NDVI, with '
 	                    'NDSI as VARIABLE), computed as VARIABLE: the same region, period, step, metrics and pixel '
 	                    'filters')
-	p.add_argument('--other-sensor', help='the sensor of --other-variable (default: --sensor)')
+	p.add_argument('--other-sensor', help='the sensor of --other-variable (default: its only one, else --sensor)')
 	p.add_argument('--other-collection', metavar='ID',
 	               help='the collection of --other-variable, when several have it (e.g. MODIS/061/MYD09A1, the NDWI of '
 	                    'MODIS of Aqua; default: the one of the catalog without collection)')
@@ -1645,7 +1655,7 @@ def _main(argv):
 			sub.choices[given[0]].error(_unknown_options(wrong, sub.choices[given[0]]))
 	_two_values(given, computes)
 	args, unknown = parser.parse_known_args(given)
-	if unknown:  # with the usage of the subcommand, not that of the whole program
+	if unknown:  # with the help of the subcommand, not that of the whole program
 		sub.choices[args.cmd].error(_unknown_options(unknown, sub.choices[args.cmd]))
 	if args.cmd in ('compare', 'compare-map'):
 		_periods(args, computes[args.cmd])
@@ -2301,8 +2311,34 @@ def _recovery(args, services, progress):
 	      + _documented(res))
 
 
+LAST_STEPS = 10  # of each region, in the table of the anomalies: 10 summers, or the last 10 months
+
+
+def _last_steps(res):
+	"""Print the z of the last LAST_STEPS steps of each region of the anomalies RES, also those that are in no episode: whoever
+	asks for a dry year sees it without opening the CSV. Without those after the last image."""
+	from . import composite
+	regions, n = {}, 0
+	for r in res['rows']:
+		regions.setdefault(r['region'], []).append(r)
+	rows = []
+	for mine in regions.values():
+		while mine and mine[-1]['value'] is None:
+			mine = mine[:-1]
+		n = max(n, len(mine))
+		rows += [dict(r, step=composite.step_name(r['date'], res['step'], res.get('season'))) for r in mine[-LAST_STEPS:]]
+	if not rows:
+		return
+	_table(_fmt(rows), ['region', 'step', 'value', 'reference_mean', 'reference_n', 'z', 'p_value']
+	       + [k for k in ('low_coverage',) if any(r.get(k) for r in rows)])
+	if n > LAST_STEPS:
+		print(f"The last {LAST_STEPS} of {n} steps{' of each region' if len(regions) > 1 else ''}: "
+		      + ('the others are in the CSV' if res['csv'] else 'give --csv FILE for all of them'))
+	print()
+
+
 def _anomalies(args, services, progress):
-	"""The standardized anomalies of a variable (services.anomalies): its episodes, and a summary per region."""
+	"""The standardized anomalies of a variable (services.anomalies): its last steps, its episodes, and a summary per region."""
 	try:
 		res = services.anomalies(json.loads(args.region), start=args.start, end=args.end, step=args.step,
 		                         metric=args.metric, stat=args.stat, reference=args.reference, threshold=args.threshold,
@@ -2312,6 +2348,8 @@ def _anomalies(args, services, progress):
 		sys.exit(_error(e, args))
 	if JSON_TABLES is not None:  # --json: the z of each step too
 		_table(res['rows'], services.ANOMALY_COLUMNS)
+	else:
+		_last_steps(res)
 	if res['episodes'] or JSON_TABLES is not None:
 		_table(_fmt(res['episodes']), services.EPISODE_COLUMNS, 'episodes')
 	else:

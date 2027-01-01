@@ -97,7 +97,7 @@ def test_the_command_line_needs_out_or_rgb(downloads, capsys):
 	with pytest.raises(SystemExit) as e:
 		cli.main(['image', 'NDVI', '--sensor', 'Sentinel-2'] + ARGS)
 	err = capsys.readouterr().err
-	assert e.value.code == 2 and 'usage: monitoreo image' in err
+	assert e.value.code == 2 and err.endswith('see monitoreo image --help\n')
 	assert 'monitoreo image: error: give --out (GeoTIFF of the variable), --rgb (GeoTIFF of its true colour) or ' \
 	       'both' in err
 	assert not downloads  # not even connected to Earth Engine
