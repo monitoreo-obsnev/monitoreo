@@ -95,7 +95,7 @@ def test_the_water_is_blue_and_the_rest_neutral(sensor):
 	assert not spread.get('class_colours')
 
 
-GREEN = ('NDVI', 'EVI', 'MSAVI2', 'LAI', 'CLre', 'CLreB7')
+GREEN = ('NDVI', 'EVI', 'MSAVI2', 'LAI', 'CLre', 'CLreB7', 'WAVI')  # the WAVI: open water reflects more blue than near infrared
 
 
 def blueness(c):
@@ -125,7 +125,8 @@ def test_the_blue_of_the_map_is_only_for_the_values_below_0(index):
 
 
 def test_the_other_indices_keep_their_ramp():
-	"""Below 0 the NDCI is water with little chlorophyll, and the NDWI of Gao dry vegetation: not a threshold of water."""
+	"""Below 0 the NDCI is water with little chlorophyll, and the NDWI of Gao dry vegetation: not a threshold of water, and no blue in
+	their ramps, which painted the clearest water of a lagoon or the driest vegetation as if it were the only water."""
 	for entry in catalog.variables():
 		if entry['index'] not in GREEN and not entry.get('log_ramp'):
 			assert entry.get('blue_below') is None

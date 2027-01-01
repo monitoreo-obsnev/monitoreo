@@ -686,6 +686,13 @@ RULES = [  # (the English text whole, a regular expression; the Spanish one, a t
 	           'con el corte 0 (agua: un NDWI de 0 o más). El agua turbia o muy somera y los cultivos inundados pueden quedar por debajo '
 	           'de 0: para los arrozales, usa el LSWI en las semanas de la inundación, sin el filtro de agua, junto con el NDVI, porque '
 	           'la vegetación verde también tiene un LSWI alto.'),
+	(r'(?:About (?P<p>\d+) % of the region is not water .+?, and|It could not be checked whether the region has land, and) the (?P<v>\S+) counts '
+	 r'it: .+',
+	 lambda m: (f"Alrededor del {m['p']} % de la región no es agua (un NDWI medio de Sentinel-2 por debajo de 0 en el periodo), y el "
+	            f"{m['v']} lo cuenta" if m['p'] else f"No se ha podido comprobar si la región tiene tierra, y el {m['v']} la cuenta")
+	           + ': en tierra sus valores no son de la clorofila del agua, y pueden cambiar qué año es el más alto o el más bajo. Quédate '
+	             'solo con el agua con la condición where NDWI (Sentinel-2) >= 0, [{"variable": "NDWI", "sensor": "Sentinel-2", "min": 0}], '
+	             'una sola máscara para todo el periodo, o da el contorno del agua.'),
 	(r'(?P<v>.+?) of (?P<s>.+?) has no data over the open sea: .+ Over a sea, use (?P<m>.+)\.',
 	 lambda m: f"{m['v']} de {m['s']} no tiene datos sobre el mar abierto: sus datos son de la tierra (Sentinel-2 y Landsat solo "
 	           f"ven las aguas costeras). Sobre un mar, usa {m['m']}."),

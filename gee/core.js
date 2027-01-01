@@ -5001,6 +5001,45 @@ var MonitorEO = (function () {
 			'without the water filter, together with the NDVI, since green vegetation also has a high LSWI.';
 	}
 
+	// coverage.LAND_COUNTS, LAND_SHARE and services.LAND_PIXELS; the ref of the NDWI of coverage.KEEP_WATER
+	var LAND_COUNTS = ['NDCI'], LAND_SHARE = 0.05, LAND_PIXELS = 20000, WATER_REF = 10;
+
+	// services.land_warning: whether the values of the spec S, with METRIC, take in the land of a region (coverage.land_counts), and
+	// its conditions do not already keep only the water (coverage.keeps_water): the warning is then that of landWarning
+	function landCounts(s, metric) {
+		var e = entryOf(s);
+		if (!e || e.custom || LAND_COUNTS.indexOf(e.index) < 0 || String(metric) === 'count') return false;
+		return !(s.where || []).some(function (c) {
+			var w = c.ref ? byRef(c.ref) : null;
+			return Boolean(w) && darkWater(w) && given(c.min) && Number(c.min) >= 0;
+		});
+	}
+
+	// services._water_share: the fraction of the pixels of GEOM (those of the conditions of S) with a mean NDWI of 0 or more
+	// in the period and the season of S, on the server; null without any pixel with data
+	function waterShare(s, geom) {
+		return withNotes(noNotes(), function () {
+			var w = whereSpecs({period: s.period, season: s.season, where: [{ref: WATER_REF, min: 0}]})[0];
+			var water = image(w[0], geom, 10).select(0).gte(w[1]).rename('water');
+			var mask = s.where && s.where.length ? whereMask(s, geom, 10) : null;
+			if (mask) water = water.updateMask(mask);
+			return water.reduceRegion({reducer: ee.Reducer.mean(), geometry: geom, scale: 10, maxPixels: LAND_PIXELS, bestEffort: true,
+				tileScale: 4}).get('water');
+		});
+	}
+
+	// coverage.land_warning: the warning that the region has land, in the values of ENTRY, from WATER (waterShare), or null;
+	// without WATER (undefined: Earth Engine did not give it), that it is not known
+	function landWarning(entry, water) {
+		var known = typeof water === 'number';
+		if (known && 1 - water <= LAND_SHARE) return null;
+		return (known ? 'About ' + Math.max(pyRound(100 * (1 - water), 0), 1) + ' % of the region is not water (a mean NDWI of Sentinel-2 below 0 ' +
+			'in the period), and the ' : 'It could not be checked whether the region has land, and the ') + entry.index + ' counts it: on land its ' +
+			'values are not of the chlorophyll of the water, and they can change which year is the highest or the lowest. Keep only the ' +
+			'water with the condition where NDWI (Sentinel-2) >= 0, [{"variable": "NDWI", "sensor": "Sentinel-2", "min": 0}], one mask ' +
+			'for the whole period, or give the outline of the water.';
+	}
+
 	// services.valid_area_warning: the warning of the variable of the catalog ENTRY when its formula is calibrated only
 	// for some waters (valid_area: the Chl-a of Sentinel-2) and the region is not INSIDE them, or null
 	function validAreaWarning(entry, inside) {
@@ -6690,11 +6729,16 @@ var MonitorEO = (function () {
 	var DIVERGING_AEROSOLS = ['2d004b', '542788', '8073ac', 'b2abd2', 'd8daeb', 'f7f7f7', 'fee0b6', 'fdb863', 'e08214',
 		'b35806', '7f3b08'];
 	var AEROSOLS = ['ARSL'];
+	// trends.DIVERGING_CHLOROPHYLL and CHLOROPHYLL: from blue (less) to brown (more): more of it is not better
+	var DIVERGING_CHLOROPHYLL = ['053061', '2166ac', '4393c3', '92c5de', 'd1e5f0', 'f5f5f5', 'f6e8c3', 'dfc27d', 'bf812d',
+		'8c510a', '543005'];
+	var CHLOROPHYLL = ['NDCI', 'Chl-a'];
 	var SIGNS = ['8c510a', '01665e'];  // trends.SIGNS: the bars of the anomalies below and above 0 of the others
 	var TEMPERATURES = ['LST', 'LST_NIGHT', 'TMEAN', 'TMIN', 'TMAX'];
 	var TEMPERATURE_UNITS = ['°c', 'degc', 'celsius', 'degree_celsius', 'degrees_celsius', 'k', 'kelvin'];
 	function diverging(e) {
 		if (isAerosols(e)) return DIVERGING_AEROSOLS;
+		if (e && !e.custom && CHLOROPHYLL.indexOf(e.index) >= 0) return DIVERGING_CHLOROPHYLL;
 		var warm = e && (e.custom ? TEMPERATURE_UNITS.indexOf(String(e.unit || '').trim().replace(/^\[|\]$/g, '').toLowerCase()) >= 0 :
 			TEMPERATURES.indexOf(e.index) >= 0);
 		warm = warm || (e && e.custom && lstOfModis(e));  // by its ID, without its unit
@@ -10670,7 +10714,7 @@ var MonitorEO = (function () {
 		findMunicipalities: findMunicipalities, municipalityCodes: municipalityCodes,
 		municipalityRegion: municipalityRegion, adminCredits: adminCredits, SEAS: SEAS, SEA_GROUPS: SEA_GROUPS, SEA_GROUP_MAX_ERROR: SEA_GROUP_MAX_ERROR, CITED_REGIONS: CITED_REGIONS,
 		seaPlain: seaPlain, findSeas: findSeas, seaCodes: seaCodes, seaRegion: seaRegion, seaAt: seaAt, isSea: isSea,
-		seaWarning: seaWarning, validAreaWarning: validAreaWarning, openWaterWarning: openWaterWarning, pointInValidArea: pointInValidArea, waterOnlyMask: waterOnlyMask, inValidAreas: inValidAreas, driftWarning: driftWarning, aerosolsWarning: aerosolsWarning, LANDSAT_HOUR: LANDSAT_HOUR, AEROSOLS_LOST: AEROSOLS_LOST, HOUR_LIMITS: [HOUR_OF_PERIODS, HOUR_OF_YEARS], fillable: fillable, LARGE_AREA_KM2: LARGE_AREA_KM2, LARGE_PIXEL: LARGE_PIXEL, isLarge: isLarge,
+		seaWarning: seaWarning, validAreaWarning: validAreaWarning, landCounts: landCounts, waterShare: waterShare, landWarning: landWarning, openWaterWarning: openWaterWarning, pointInValidArea: pointInValidArea, waterOnlyMask: waterOnlyMask, inValidAreas: inValidAreas, driftWarning: driftWarning, aerosolsWarning: aerosolsWarning, LANDSAT_HOUR: LANDSAT_HOUR, AEROSOLS_LOST: AEROSOLS_LOST, HOUR_LIMITS: [HOUR_OF_PERIODS, HOUR_OF_YEARS], fillable: fillable, LARGE_AREA_KM2: LARGE_AREA_KM2, LARGE_PIXEL: LARGE_PIXEL, isLarge: isLarge,
 		defaultScale: defaultScale, TARGET_PIXELS: TARGET_PIXELS,
 		islandAt: islandAt, BIOME_MAX_ERROR: BIOME_MAX_ERROR, WITHIN_MAX_ERROR: WITHIN_MAX_ERROR,
 		GLOBAL_CRS: GLOBAL_CRS, WIDE_DEGREES: WIDE_DEGREES, regionCrs: regionCrs, biomes: biomes, biomeName: biomeName,

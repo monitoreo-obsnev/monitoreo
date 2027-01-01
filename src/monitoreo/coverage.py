@@ -127,6 +127,11 @@ class OpenWaterMeanWarning(DataDatesWarning):
 	open_water_warning): a DataDatesWarning, so that the tools show it with the warnings of the periods."""
 
 
+class LandInRegionWarning(DataDatesWarning):
+	"""The land of a region in the values of an index of the water, the NDCI (see land_warning): a DataDatesWarning, so that
+	the tools show it with the warnings of the periods."""
+
+
 class AnomalyReferenceWarning(DataDatesWarning):
 	"""The reference of the standardized anomalies is short, or bounds the z of its own steps (see
 	anomalies.warnings_of): a DataDatesWarning, so that the tools show it with the warnings of the periods."""
@@ -560,6 +565,44 @@ def open_water_warning(entry, stat='mean', metric=None):
 	        'Area by class (area_by_class; command line: areas) with the break 0 (water: an NDWI of 0 or more). Turbid or very shallow '
 	        'water and flooded crops can stay below 0: for the paddies, use the LSWI in the weeks of the flooding, without the water '
 	        'filter, together with the NDVI, since green vegetation also has a high LSWI.')
+
+
+# The land in the region of an index of the water ------------------------------------------------------------------------
+
+LAND_COUNTS = ('NDCI',)  # the indices of the catalog that only mean something on water and have a value on land too (the Chl-a has its own mask)
+LAND_SHARE = 0.05  # the fraction of a region without water from which the warning is given (our convention)
+# the condition of where that keeps the water: the mean NDWI of the whole period, a fixed mask. Not one of each image: a
+# dense bloom at the surface reflects more near infrared than green (an NDWI below 0), and would be left out of its own date
+KEEP_WATER = {'variable': 'NDWI', 'sensor': 'Sentinel-2', 'min': 0}
+
+
+def land_counts(entry, metric=None):
+	"""Whether the values of the variable of the catalog ENTRY, with METRIC, take in the land of a region (LAND_COUNTS)."""
+	return bool(entry) and entry.get('index') in LAND_COUNTS and str(metric).strip().lower() != 'count'
+
+
+def keeps_water(where):
+	"""Whether the conditions WHERE already keep only the water: an open-water NDWI (Sentinel-2 or Landsat) of 0 or more."""
+	for c in [where] if isinstance(where, dict) else where or []:
+		if not isinstance(c, dict) or c.get('min') is None:
+			continue
+		if str(c.get('variable')).upper() == 'NDWI' and c.get('sensor') in ('Sentinel-2', 'Landsat') and float(c['min']) >= 0:
+			return True
+	return False
+
+
+def land_warning(entry, water):
+	"""The warning that a region has land, in the values of the variable ENTRY (land_counts), from WATER, the fraction of its pixels
+	that KEEP_WATER keeps: None above 1 - LAND_SHARE; without WATER (Earth Engine did not give it), that it is not known."""
+	if water is not None and 1 - water <= LAND_SHARE:
+		return None
+	name = entry['index']
+	head = (f'It could not be checked whether the region has land, and the {name} counts it' if water is None else
+	        f'About {max(round(100 * (1 - water)), 1)} % of the region is not water (a mean NDWI of Sentinel-2 below 0 in the period), and the '
+	        f'{name} counts it')
+	return (f'{head}: on land its values are not of the chlorophyll of the water, and they can change which year is the highest or the '
+	        'lowest. Keep only the water with the condition where NDWI (Sentinel-2) >= 0, [{"variable": "NDWI", "sensor": "Sentinel-2", '
+	        '"min": 0}], one mask for the whole period, or give the outline of the water.')
 
 
 # The hour of the satellites of MODIS --------------------------------------------------------------------------------

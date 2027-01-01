@@ -216,6 +216,11 @@ DIVERGING_TEMPERATURE = ['053061', '2166ac', '4393c3', '92c5de', 'd1e5f0', 'f7f7
 DIVERGING_AEROSOLS = ['2d004b', '542788', '8073ac', 'b2abd2', 'd8daeb', 'f7f7f7', 'fee0b6', 'fdb863', 'e08214',
                       'b35806', '7f3b08']
 AEROSOLS = ('ARSL',)  # the variables of the catalog that take it
+# those of the chlorophyll of the water: more of it is not better (a lagoon that turns green), so from blue (less) to
+# brown (more), the blue half of the ramp RdBu and the brown one of BrBG of ColorBrewer (both safe for colour blindness)
+DIVERGING_CHLOROPHYLL = ['053061', '2166ac', '4393c3', '92c5de', 'd1e5f0', 'f5f5f5', 'f6e8c3', 'dfc27d', 'bf812d',
+                         '8c510a', '543005']
+CHLOROPHYLL = ('NDCI', 'CHL-A')  # the variables of the catalog that take it
 SIGNS = ('8c510a', '01665e')  # the bars of the anomalies below and above 0 of the other variables (brown, green)
 TEMPERATURES = ('LST', 'LST_NIGHT', 'TMEAN', 'TMIN', 'TMAX')  # the variables of the catalog that take it
 TEMPERATURE_UNITS = ('°c', 'degc', 'celsius', 'degree_celsius', 'degrees_celsius', 'k', 'kelvin')  # and the data by their ID
@@ -878,15 +883,18 @@ def is_temperature(index=None, unit=None):
 def diverging(index=None, unit=None):
 	"""The colours of a change (a slope, a tau, a z or a difference) of the variable INDEX, or of data with UNIT (see
 	is_temperature): from blue (cooler) to red (warmer) for a temperature, from purple (less) to orange (more) for the
-	aerosols, from red (less) to green (more) for the others."""
+	aerosols, from blue (less) to brown (more) for the chlorophyll of the water, from red (less) to green (more) for the
+	others."""
 	if str(index or '').upper() in AEROSOLS:
 		return DIVERGING_AEROSOLS
+	if str(index or '').upper() in CHLOROPHYLL:
+		return DIVERGING_CHLOROPHYLL
 	return DIVERGING_TEMPERATURE if is_temperature(index, unit) else DIVERGING
 
 
 def signs(ramp):
 	"""The colours (below 0, above 0) of the bars of the anomalies of a variable whose changes have the colours RAMP
-	(diverging): SIGNS, or those near the ends of the ramp of the temperatures and of the aerosols."""
+	(diverging): SIGNS, or those near the ends of the other ramps."""
 	return SIGNS if ramp is DIVERGING else (ramp[1], ramp[-2])
 
 
