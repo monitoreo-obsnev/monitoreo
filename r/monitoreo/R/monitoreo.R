@@ -656,10 +656,17 @@ mo_projects <- function(project = NULL) {
   df
 }
 
-# A list of Python dictionaries (rows) as a data.frame, with dates as Date and None as NA.
-rows_df <- function(rows) {
+# The columns of a time series, in the order of its help, and those of the other tables whose rows come in another order.
+series_columns <- c("region", "date", "value", "n_pixels", "n_images", "coverage")
+comparison_columns <- c("region", "key", "label")
+transect_columns <- c("distance_m", "value", "elevation", "lon", "lat")
+
+# A list of Python dictionaries (rows) as a data.frame, with dates as Date and None as NA. FIRST: the columns that go first, in
+# this order, those that the rows have (the rows that come straight from Earth Engine have theirs in no order); then the others.
+rows_df <- function(rows, first = NULL) {
   if (length(rows) == 0) return(data.frame())
   cols <- unique(unlist(lapply(rows, names)))
+  cols <- c(intersect(first, cols), setdiff(cols, first))
   df <- as.data.frame(lapply(stats::setNames(cols, cols), function(col) {
     # one value per row: the lists (e.g. fixed_filters of mo_variables) as text, "clouds, water"
     v <- lapply(rows, function(r) {
@@ -1499,7 +1506,7 @@ mo_time_series <- function(region, variable = NULL, sensor = NULL, start, end, s
                                 min_coverage = min_coverage, ring = ring, other_metric = other_metric,
                                 other_collection = other_collection)
   profiled <- !is.null(res$variables)  # the seasonal profile (doy with interannual or other_variable)
-  df <- rows_df(if (profiled) res$profile else res$rows)
+  df <- if (profiled) rows_df(res$profile) else rows_df(res$rows, series_columns)
   attr(df, "title") <- res$title
   attr(df, "unit") <- res$unit
   attr(df, "ylabel") <- res$ylabel
@@ -1509,7 +1516,7 @@ mo_time_series <- function(region, variable = NULL, sensor = NULL, start, end, s
   attr(df, "bars") <- isTRUE(res$bars)  # the snow cover days (metric days): a bar per step in mo_plot()
   attr(df, "ring") <- res$ring  # with ring: the hectares of both areas and the where that matches them
   if (profiled) {
-    attr(df, "rows") <- rows_df(res$rows)
+    attr(df, "rows") <- rows_df(res$rows, series_columns)
     attr(df, "variables") <- as.character(unlist(res$variables))
     attr(df, "units") <- unlist(res$units)
     attr(df, "scales") <- unlist(res$scales)
@@ -1873,7 +1880,7 @@ mo_recovery_metrics <- function(region, variable = NULL, sensor = NULL, start, e
   attr(df, "pre_fit") <- res$pre_fit  # with a control: how it followed the affected area before the event
   attr(df, "control_change") <- res$control_change  # with a control: whether it changed too
   attr(df, "pairs") <- res$pairs
-  attr(df, "series") <- rows_df(res$series)
+  attr(df, "series") <- rows_df(res$series, series_columns)
   attr(df, "event") <- res$event
   attr(df, "unit") <- res$unit
   attr(df, "title") <- res$title
@@ -3331,7 +3338,7 @@ mo_transect <- function(line, variable = NULL, sensor = NULL, start = NULL, end 
                              where = where, image = image, band = band, band_reducer = band_reducer,
                              band_scale = band_scale, band_offset = band_offset, unit = unit, terrain = terrain,
                              categorical = categorical)
-  df <- rows_df(res$rows)
+  df <- rows_df(res$rows, transect_columns)
   for (k in c("title", "unit", "length_m", "spacing", "csv", "chart")) attr(df, k) <- res[[k]]
   cited(df, res)
 }
@@ -3843,7 +3850,7 @@ mo_trend_table <- function(region, variable = NULL, sensor = NULL, start, end, s
                                 unit = unit, min_coverage = min_coverage, deseasonalize = deseasonalize,
                                 common_pixels = isTRUE(common_pixels), zones = zones)
   df <- rows_df(res$rows)
-  attr(df, "yearly") <- rows_df(res$yearly)
+  attr(df, "yearly") <- rows_df(res$yearly, series_columns)
   for (k in c("zones_note", "regions_note", "differences_csv")) attr(df, k) <- res[[k]]
   for (k in c("seasonal", "regional", "zone_differences", "small_zones", "region_differences")) if (length(res[[k]])) attr(df, k) <- rows_df(res[[k]])
   for (k in c("title", "unit", "ylabel", "scale", "csv", "chart")) attr(df, k) <- res[[k]]
@@ -4066,8 +4073,8 @@ mo_compare_series <- function(region, variable = NULL, sensor = NULL, start, end
                                    band_reducer = band_reducer, band_scale = band_scale, band_offset = band_offset,
                                    unit = unit, min_coverage = min_coverage,
                                    common_pixels = isTRUE(common_pixels))
-  df <- rows_df(res$profile)
-  attr(df, "rows") <- rows_df(res$rows)
+  df <- rows_df(res$profile, comparison_columns)
+  attr(df, "rows") <- rows_df(res$rows, series_columns)
   for (k in c("title", "unit", "ylabel", "scale", "csv", "chart")) attr(df, k) <- res[[k]]
   cited(df, res)
 }
