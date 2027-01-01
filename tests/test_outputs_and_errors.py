@@ -123,13 +123,14 @@ def test_a_closed_pipe_is_not_an_error(command):
 	('transect', ['--pixel=100'], '--scale instead of --pixel'),
 	('image', ['--regoin', '1', '--sensr', 'Modis'], '--region instead of --regoin, --sensor instead of --sensr'),
 ])
-def test_an_unknown_option_shows_the_usage_of_its_command(command, unknown, said, capsys):
+def test_an_unknown_option_says_where_the_help_of_its_command_is(command, unknown, said, capsys):
 	line = ['--line', '[[-4, 36], [-3, 36]]'] if command == 'transect' else ['--region', '389011']
 	with pytest.raises(SystemExit) as error:
 		cli.main([command, 'NDVI', '--sensor', 'Modis', '--start', '2020-01-01', '--end', '2020-12-31', *line, *unknown])
 	unknown = [u for u in unknown if u.startswith('--')]
 	err = capsys.readouterr().err
-	assert error.value.code == 2 and err.startswith(f'usage: monitoreo {command} ')
+	assert error.value.code == 2 and err.startswith(f'monitoreo {command}: error: ')
+	assert err.endswith(f'\nsee monitoreo {command} --help\n') and 'usage' not in err
 	assert f'unrecognized arguments: {" ".join(unknown)} (perhaps {said}?)' in err
 
 

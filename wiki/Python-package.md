@@ -90,6 +90,8 @@ without computing: if yours is missing, give it anyway. `register` is where to r
 
 ## 2. Choose the variable
 
+A variable with a single sensor (`SPEI12`, of SPEIbase) does not need `sensor`; the title of the result names it.
+
 ```python
 mo.list_variables(sensor='Sentinel-2', text='NDVI')
 ```

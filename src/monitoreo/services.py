@@ -151,13 +151,29 @@ def with_defaults(sig, args, kwargs, defaults=None):
 	return call.args, call.kwargs
 
 
+def with_sensor(sig, args, kwargs):
+	"""ARGS and KWARGS of a call to a function of signature SIG with the sensor not given of its variable, and of that of the
+	right axis (other_variable), when the catalog has only one (catalog.only_sensor: SPEI12 is of SPEIbase), so that the
+	files, the titles and the references name it."""
+	a = None
+	for name, sensor in (('variable', 'sensor'), ('other_variable', 'other_sensor')):
+		if name not in sig.parameters or sensor not in sig.parameters:
+			continue
+		a = a or sig.bind_partial(*args, **kwargs)
+		if a.arguments.get(name) and not a.arguments.get(sensor):
+			only = catalog.only_sensor(a.arguments[name])
+			if only:
+				a.arguments[sensor] = only
+	return (a.args, a.kwargs) if a else (args, kwargs)
+
+
 def _defaulted(fn):
-	"""FN with the metric and the step not given chosen (with_defaults)."""
+	"""FN with the sensor, the metric and the step not given chosen (with_sensor, with_defaults)."""
 	sig = inspect.signature(fn)
 
 	@functools.wraps(fn)
 	def wrapped(*args, **kwargs):
-		args, kwargs = with_defaults(sig, args, kwargs)
+		args, kwargs = with_defaults(sig, *with_sensor(sig, args, kwargs))
 		return fn(*args, **kwargs)
 	return wrapped
 
@@ -175,7 +191,8 @@ def _cited(fn):
 
 	@functools.wraps(fn)
 	def wrapped(*args, **kwargs):
-		args, kwargs = with_defaults(sig, args, kwargs)  # the only metric of a variable, when none is given
+		# the only sensor and the only metric of a variable, when none is given
+		args, kwargs = with_defaults(sig, *with_sensor(sig, args, kwargs))
 		with coverage.collect() as notes:
 			out = fn(*args, **kwargs)
 		if isinstance(out, dict):
@@ -2982,7 +2999,7 @@ def anomalies(region, variable=None, sensor=None, start=None, end=None, step='mo
 	time_series: STEP 'daily', 'monthly', '16-day' or 'annual' (daily: against the days within 7 days of the same date,
 	see anomalies.DAY_WINDOW); METRIC, STAT, SEASON, QUALITY, SCALE), against the
 	REFERENCE period ([first day, last day] or two years, [2001, 2020], by the end of the period; default the whole period; one that begins before
-	START extends the series to its first day, with a warning): the z of each step is its
+	START extends the series to its first day, with a warning if that adds steps): the z of each step is its
 	value minus the mean of the same part of the year (month, 16 days; the year) in the reference years, divided by
 	their standard deviation, with at least MIN_YEARS of them; and the episodes, runs of consecutive steps with z at
 	or beyond THRESHOLD of the same sign, with their duration (steps), peak, intensity (sum of z) and mean z. See
@@ -3005,7 +3022,7 @@ def anomalies(region, variable=None, sensor=None, start=None, end=None, step='mo
 	step, ref, threshold, min_years = anomaly.check(step, start, end, reference, threshold, min_years)
 	coverage.check_least(min_coverage)
 	common_pixels = timeseries.check_common(common_pixels, stat, metric, step)
-	text = anomaly.extended(start, ref)
+	text = anomaly.extended(start, ref, season_used(variable, sensor, season, source.get('ref')))
 	if text:  # a reference before the period: the series from its first day
 		coverage._warn(text, coverage.AnomalyReferenceWarning)
 		start = ref[0].isoformat()

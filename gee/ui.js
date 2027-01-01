@@ -4673,7 +4673,7 @@
 		var s = specOf();
 		var a = mo.anomalyCheck(state.step, s.period[0], s.period[1], anomalyReference(), state.anomalyThreshold);
 		var step = a[0], ref = a[1], threshold = a[2], minYears = a[3];
-		var before = mo.anomalyExtended(s.period[0], ref);
+		var before = mo.anomalyExtended(s.period[0], ref, s.season);
 		if (before) {  // a reference before the period: the series from its first day (services.anomalies)
 			s.period = [mo.anomalyStart(s.period[0], ref), s.period[1]];
 			mo.noteWarning(before);
