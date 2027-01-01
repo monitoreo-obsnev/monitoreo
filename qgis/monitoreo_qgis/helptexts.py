@@ -154,7 +154,8 @@ HELP = {
 		'the municipality, its province and its code of the INE; the results over it cite the IGN.</li></ul>'
 		'<p>For <b>several units</b> at once (e.g. to compare two municipalities), press <b>Add</b> with each one chosen, '
 		'searching again between them: the region is then those listed under <b>Unit</b>, all of one level, each with '
-		'its row in the tables and its line in the charts. <b>Clear</b> goes back to the one chosen in the list. The Earth '
+		'its row in the tables and its line in the charts. <b>Remove</b> takes out the one selected; <b>Clear</b>, all of '
+		'them, and the region is again the one chosen in the list. The Earth '
 		'Engine app opens the parameters of one unit only.</p>'
 		+ manual('QGIS-plugin#2-choose-the-region'),
 	'effis':
@@ -193,7 +194,11 @@ HELP = {
 		'<p>The protected area over which it computes. Each entry tells its name, its designation, its country, its '
 		'area and its WDPA ID.</p>'
 		'<p>Look at the designation: the same name often has several designations (national park, natural park, SAC, '
-		'SPA) with different boundaries.</p>' + manual('Concepts#regions'),
+		'SPA) with different boundaries.</p>'
+		'<p>For <b>several areas</b> at once (e.g. a place and its control), press <b>Add</b> with each one chosen, searching '
+		'again between them: the region is then those listed under <b>Area</b>, each with its row in the tables and its line '
+		'in the charts (those of the same name, with their WDPA ID). <b>Remove</b> takes out the one selected; <b>Clear</b>, '
+		'all of them, and the region is again the one chosen in the list.</p>' + manual('Concepts#regions'),
 	'variable':
 		'<p>Variable and sensor. Each entry tells the variable, the sensor, the pixel size and the Earth Engine '
 		'collection. Sentinel-2 (10 or 20 m, surface reflectance: Level-2A) starts on 2017-03-28; Landsat (30 m), in 1984, '
@@ -556,11 +561,12 @@ HELP = {
 		'<li>The window of each result shows its parameters, and copies or saves them.</li></ul>'
 		'<p>What cannot be applied is <b>not applied</b>, and a message lists it with the reason: a parameter that the '
 		'analysis does not have in this version of MonitorEO, a variable or sensor that is not in its catalog, or a '
-		'value that the panel has no field for (a region it does not take, such as several protected areas; an option '
-		'of Python or R that the panel does not have; a value that its lists do not have). A region drawn in a layer '
+		'value that the panel has no field for (a region it does not take, such as an ecoregion by its code; an option '
+		'of Python or R that the panel does not have; a value that its lists do not have). If it is the region, the panel is '
+		'left without one and the analyses ask for it: they never compute over the one that was there before. A region drawn in a layer '
 		'chooses the layer of <b>Region → Layer</b> (or an earlier <i>Region of the parameters</i>) if it gives the '
-		'same polygons, or else comes back as a temporary layer, <i>Region of the parameters</i>; a protected area or '
-		'administrative unit, by its ID (<b>Search</b> gives its name); the map extent and the points at its center, by '
+		'same polygons, or else comes back as a temporary layer, <i>Region of the parameters</i>; the protected areas or '
+		'administrative units, by their ID (<b>Search</b> gives their names); the map extent and the points at its center, by '
 		'zooming the map, which keeps the shape of its window.</p>'
 		+ manual('QGIS-plugin#parameters-of-an-analysis'),
 	'trend_step':

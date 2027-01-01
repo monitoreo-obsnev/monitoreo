@@ -254,6 +254,10 @@ METRIC_HELP = ('how the images are summarized on each pixel: mean, median, min, 
                'min (BURNDATE)')
 STAT_HELP = ('how the pixels of each feature of the region are summarized: mean, median, min, max, std (standard '
              'deviation), cv (coefficient of variation, in %%) or pN (percentile N, e.g. p90)')
+TEMPORAL_HELP = ('how the images of the period are aggregated into the map: period (--metric over all the images, the default), or '
+                 'annual, monthly or 16-day (--metric in each year, month or 16 days, then --interannual between the years)')
+AREAS_TEMPORAL_HELP = (TEMPORAL_HELP.replace('into the map', 'into one map before the classes')
+                       + '; for a table per year use --step annual')
 INTERANNUAL_HELP = ('with --temporal annual, monthly or 16-day: how the years are summarized, any metric (e.g. cv: how '
                     'much the values change from year to year, in %%)')
 # the options of the data of Earth Engine given by its ID, instead of VARIABLE and --sensor (see monitoreo asset)
@@ -1261,7 +1265,7 @@ def _main(argv):
 	p.add_argument('--end', help='last day (not for the fixed layers)')
 	_season_option(p)
 	p.add_argument('--metric', help=METRIC_HELP + ' (default: median, ' + ONLY_METRIC_HELP + ')')
-	p.add_argument('--temporal', default='period', choices=('period', 'annual', 'monthly', '16-day'))
+	p.add_argument('--temporal', default='period', choices=('period', 'annual', 'monthly', '16-day'), help=TEMPORAL_HELP)
 	p.add_argument('--interannual', default='mean', help=INTERANNUAL_HELP)
 	p.add_argument('--resolution', '--scale', type=float, help='pixel size in metres (default: that of the data; 1 to 10 km over '
 	                                                'more than 100,000 km²)')
@@ -1292,7 +1296,7 @@ def _main(argv):
 	p.add_argument('--end', help='last day (not for the fixed layers)')
 	_season_option(p)
 	p.add_argument('--metric', help=METRIC_HELP + ' (default: median, ' + ONLY_METRIC_HELP + ')')
-	p.add_argument('--temporal', default='period', choices=('period', 'annual', 'monthly', '16-day'))
+	p.add_argument('--temporal', default='period', choices=('period', 'annual', 'monthly', '16-day'), help=TEMPORAL_HELP)
 	p.add_argument('--interannual', default='mean', help=INTERANNUAL_HELP)
 	p.add_argument('--stats', help='the statistics over each feature, separated by commas: mean, median, min, max, std '
 	                               '(standard deviation), cv (coefficient of variation, in %%) and pN (percentile N) '
@@ -1321,7 +1325,7 @@ def _main(argv):
 	p.add_argument('--end', help='last day')
 	_season_option(p)
 	p.add_argument('--metric', help=METRIC_HELP + ' (default: median, ' + ONLY_METRIC_HELP + ')')
-	p.add_argument('--temporal', default='period', choices=('period', 'annual', 'monthly', '16-day'))
+	p.add_argument('--temporal', default='period', choices=('period', 'annual', 'monthly', '16-day'), help=TEMPORAL_HELP)
 	p.add_argument('--interannual', default='mean', help=INTERANNUAL_HELP)
 	p.add_argument('--spacing', type=float, help='length of the segments in metres (default: the line / --points, at '
 	                                             'least a pixel of the data)')
@@ -1393,7 +1397,7 @@ def _main(argv):
 		else:
 			_periods_options(p)
 			p.add_argument('--metric', help=METRIC_HELP + ' (default: median, ' + ONLY_METRIC_HELP + ')')
-			p.add_argument('--temporal', default='period', choices=('period', 'annual', 'monthly', '16-day'))
+			p.add_argument('--temporal', default='period', choices=('period', 'annual', 'monthly', '16-day'), help=TEMPORAL_HELP)
 			p.add_argument('--step', choices=('annual', 'monthly', '16-day'),
 			               help='annual: as in compare, the metric of each year, then the mean of the years of each '
 			                    'period (--temporal annual), e.g. with --metric sum the annual totals; a map has no '
@@ -1442,7 +1446,7 @@ def _main(argv):
 	_season_option(p)
 	p.add_argument('--metric', help=METRIC_HELP + ' (default: median; with --trend, that of each year: mean; '
 	                                + ONLY_METRIC_HELP + ')')
-	p.add_argument('--temporal', default='period', choices=('period', 'annual', 'monthly', '16-day'))
+	p.add_argument('--temporal', default='period', choices=('period', 'annual', 'monthly', '16-day'), help=AREAS_TEMPORAL_HELP)
 	p.add_argument('--interannual', default='mean', help=INTERANNUAL_HELP)
 	p.add_argument('--step', choices=('annual', 'monthly', '16-day'),
 	               help='with --breaks, the classes in each year (or season), month or 16 days of the period, with their first, '
@@ -1471,7 +1475,7 @@ def _main(argv):
 	p.add_argument('--end', help='last day')
 	_season_option(p)
 	p.add_argument('--metric', help=METRIC_HELP + ' (default: median, ' + ONLY_METRIC_HELP + ')')
-	p.add_argument('--temporal', default='period', choices=('period', 'annual', 'monthly', '16-day'))
+	p.add_argument('--temporal', default='period', choices=('period', 'annual', 'monthly', '16-day'), help=TEMPORAL_HELP)
 	p.add_argument('--interannual', default='mean', help=INTERANNUAL_HELP)
 	p.add_argument('--vmin', type=float, help='value of the first colour (default: the low percentile of the map)')
 	p.add_argument('--vmax', type=float, help='value of the last colour (default: the high percentile of the map)')

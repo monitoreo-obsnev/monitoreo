@@ -1777,3 +1777,15 @@ test_that("mo_sf names the features by their column name, as the files of the ot
   expect_equal(named(mo_sf(parcels, "code")), c("a", "b"))
   expect_equal(named(mo_sf(parcels["code"])), c("1", "2"))
 })
+
+test_that("the columns of a table are in the order of its help", {
+  # the rows of a time series come from Earth Engine with their properties in no order
+  rows <- list(list(value = 0.5, n_pixels = 10L, coverage = 1, date = "2017-07-01", n_images = 36L, region = "a", low_coverage = 1L),
+               list(value = NULL, n_pixels = 0L, coverage = 0, date = "2018-07-01", n_images = 0L, region = "a"))
+  ts <- rows_df(rows, series_columns)
+  expect_equal(names(ts), c("region", "date", "value", "n_pixels", "n_images", "coverage", "low_coverage"))
+  expect_equal(ts$date, as.Date(c("2017-07-01", "2018-07-01")))
+  expect_equal(ts$value, c(0.5, NA))
+  expect_equal(names(rows_df(rows[2], c("region", "missing"))), c("region", "value", "n_pixels", "coverage", "date", "n_images"))
+  expect_equal(names(rows_df(list(list(b = 1, a = 2)))), c("b", "a"))  # without FIRST, as they come
+})

@@ -615,17 +615,42 @@ assert dock.region_kind.currentData() == 'country' and dock.country.text() == 'E
 	'annual' and dock.variable.currentData()['variable'] == 'LST'
 
 # what cannot be applied: a message that stays, with the reasons; the rest applied
+pick(dock.region_kind, 'wdpa')
+dock.add_choice(dock.wdpa, 555538283, 'Another area')  # the one that the panel had: never computed instead
 reports = dock.apply_parameters({'monitoreo': '0.0.1', 'analysis': 'time_series', 'parameters': {
-	'region': {'wdpa_id': [555588816, 389011]}, 'variable': 'NDVI', 'sensor': 'Sentinel-2', 'step': 'weekly',
+	'region': {'country': ['ESP', 'PRT']}, 'variable': 'NDVI', 'sensor': 'Sentinel-2', 'step': 'weekly',
 	'scale': 30, 'what': 1, 'start': '2024-01-01', 'end': '2024-06-30'}})
 lvl, text, duration = messages[-1]
 assert lvl == 'Warning' and duration == 0 and 'Not applied: ' in text, messages[-1]
-for words in ('what (1): not a parameter of time_series', 'region ({"wdpa_id": [555588816, 389011]}): the panel '
-              'takes one protected area', 'step ("weekly"): not in its list in the panel', 'scale (30): the panel has '
+for words in ('what (1): not a parameter of time_series', 'region ({"country": ["ESP", "PRT"]}): the panel '
+              'takes one country', 'the region is now empty, choose one', 'step ("weekly"): not in its list in the panel', 'scale (30): the panel has '
               'no option for it', 'saved with MonitorEO 0.0.1'):
 	assert words in text, (words, text)
 assert dock.variable.currentData()['sensor'] == 'Sentinel-2' and dock.start.date().toString('yyyy-MM-dd') == \
 	'2024-01-01' and dock.step.currentData() == 'annual'
+assert dock.region_kind.currentData() is None and dock.region_summary() == 'no region chosen'
+for key in ('series', 'map', 'trend_map'):
+	assert dock.call_of(key) is None and messages[-1][1] == 'choose the region: that of the parameters was not applied', (key, messages[-1])
+dock.copy_parameters('series')
+assert not dock.tasks and not computed
+# several protected areas: applied, each in the list; one alone empties it; a parameter without region keeps the one chosen
+assert dock.apply_parameters({'analysis': 'time_series', 'parameters': {
+	'region': {'wdpa_id': [555523129, 555523190]}, 'variable': 'WAVI', 'sensor': 'Sentinel-2', 'start': '2017-07-01',
+	'end': '2018-09-30', 'step': 'annual'}}) == []
+assert dock.region() == {'wdpa_id': [555523129, 555523190]} and dock.region_kind.currentData() == 'wdpa'
+assert [i for _, i in dock.wdpa_areas] == [555523129, 555523190] and dock.shown(dock.wdpa_added)
+assert dock.region_summary() == 'WDPA 555523129, WDPA 555523190', dock.region_summary()
+call = roundtrip('series', lambda: (dock.set_wdpa_areas([]), dock.wdpa.clear(), pick(dock.region_kind, 'country')))
+assert call[1]['region'] == {'wdpa_id': [555523129, 555523190]}
+dock.put_region(('wdpa', 389011), True, 'region')
+assert dock.region() == {'wdpa_id': 389011} and dock.wdpa_areas == []
+# a file that is not on this computer: no region either
+reports = dock.apply_parameters({'analysis': 'time_series', 'parameters': {
+	'region': {'file': '/no/such/file.gpkg'}, 'variable': 'NDVI', 'sensor': 'Sentinel-2', 'start': '2020-01-01',
+	'end': '2020-12-31'}})
+assert [r['name'] for r in reports] == ['region'] and dock.region_kind.currentData() is None
+pick(dock.region_kind, 'wdpa')
+print('region: several protected areas, and none when that of the parameters is not applied')
 pick(dock.variable, text='SCF · Landsat')  # an option greyed out for the variable: its reason
 reports = dock.apply_parameters({'analysis': 'time_series', 'parameters': {'variable': 'SCF', 'sensor': 'Landsat',
                                                                            'metric': 'max'}})

@@ -23,8 +23,8 @@ import shutil
 
 from qgis.PyQt.QtCore import QPointF, QRectF, QSize, Qt
 from qgis.PyQt.QtGui import QColor, QFont, QFontMetrics, QIcon, QMovie, QPainter, QPainterPath, QPen, QPixmap, QPolygonF
-from qgis.PyQt.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QFileDialog, QHBoxLayout, QLabel,
-                                 QPushButton, QSizePolicy, QSplitter, QTableWidget, QTableWidgetItem, QTextBrowser,
+from qgis.PyQt.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QFileDialog, QFrame, QHBoxLayout, QLabel,
+                                 QPushButton, QScrollArea, QSizePolicy, QSplitter, QTableWidget, QTableWidgetItem, QTextBrowser,
                                  QToolButton, QVBoxLayout, QWidget)
 
 from .i18n import tr
@@ -495,6 +495,66 @@ class Picture(QLabel):
 			self.setPixmap(drawn)
 
 
+TALL = 0.55  # the height of a chart over its width from which it has several panels (those of one have 0.45 to 0.5)
+
+
+class TallPicture(QScrollArea):
+	"""The chart PATH of several panels (the area of each class by year), as wide as its place in the window, up to WIDTH pixels,
+	so that it is always read: what does not fit in the height is seen by scrolling."""
+
+	def __init__(self, path, width):
+		super().__init__()
+		self.chart = Picture(path, width)
+		self.setWidget(self.chart)
+		self.setWidgetResizable(True)
+		self.setFrameShape(QFrame.Shape.NoFrame)
+		self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+		self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOn)  # its width does not depend on it: no flicker
+		self.setObjectName('tall_chart')
+
+	def sizeHint(self):
+		return self.chart.sizeHint()
+
+	def minimumSizeHint(self):
+		return QSize(240, 220)  # about a panel in sight
+
+	def resizeEvent(self, event):
+		wanted = self.chart.wanted
+		width = min(self.viewport().width(), wanted.width())
+		self.chart.setMinimumHeight(round(width * wanted.height() / max(wanted.width(), 1)))
+		super().resizeEvent(event)
+
+
+class Lines(QScrollArea):
+	"""The LABEL of several lines over a chart, LINES of them in sight at most, and the others by scrolling: the chart keeps its
+	room with several regions and classes."""
+	LINES = 5
+
+	def __init__(self, label):
+		super().__init__()
+		self.label = label
+		self.setWidget(label)
+		self.setWidgetResizable(True)
+		self.setFrameShape(QFrame.Shape.NoFrame)
+		self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+		self.setFixedHeight(self.most())  # before the window is shown, or it would open higher than the screen
+
+	def most(self):
+		return self.LINES * self.label.fontMetrics().lineSpacing() + 4
+
+	def resizeEvent(self, event):
+		super().resizeEvent(event)
+		width = self.width() - self.verticalScrollBar().sizeHint().width()  # as if it scrolled: its height does not depend on it
+		self.setFixedHeight(min(self.most(), max(self.label.heightForWidth(width), self.label.fontMetrics().lineSpacing())))
+
+
+def chart_of(path, width):
+	"""The widget of the chart PATH of a result, up to WIDTH pixels wide: a Picture, or a TallPicture if it has several
+	panels."""
+	picture = QPixmap(path)
+	return (TallPicture if picture.height() > TALL * picture.width() else Picture)(path, width)
+
+
 def rows_height(table, rows=ROWS_SHOWN):
 	"""The height with which TABLE shows its header and ROWS of its rows (or all of them, if it has fewer)."""
 	n = max(1, min(rows, table.rowCount()))
@@ -708,7 +768,9 @@ class ResultDialog(QDialog):
 				c for c in TEST_COLUMNS if any(r.get(c[0]) is not None for r in res['rows'])] \
 				if trends else COMPARISON_COLUMNS
 		self.setWindowTitle(f"MonitorEO: {res['label']}")
-		open_size(self, 980, 860)
+		chart, self.chart = chart_of(res['chart'], 940) if res.get('chart') else None, None
+		# with a chart of several panels, as much higher as it is than that of one (as far as the screen lets it)
+		open_size(self, 980, 860 + (max(0, chart.sizeHint().height() - 460) if isinstance(chart, TallPicture) else 0))
 		lay = QVBoxLayout(self)
 		if kind == 'burn':
 			text = f"{res['title']} · pixels of {res['scale']:g} m" + burn_text(res)
@@ -761,7 +823,7 @@ class ResultDialog(QDialog):
 			key.setObjectName('areas_summary')
 			key.setWordWrap(True)
 			key.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-			lay.addWidget(key)
+			lay.addWidget(Lines(key))
 		if kind == 'areas' and res.get('empty_steps'):  # why some rows are empty
 			from monitoreo import classes
 			empty = QLabel('\n'.join(classes.empty_text(res['empty_steps'], len({r['region'] for r in res['rows']}), res.get('season'),
@@ -772,7 +834,6 @@ class ResultDialog(QDialog):
 		notes = notes_box(res)
 		if notes:
 			lay.addWidget(notes)
-		chart, self.chart = Picture(res['chart'], 940) if res.get('chart') else None, None
 		if kind == 'anomalies' and chart is None:  # without matplotlib, drawn with Qt
 			chart = self.chart = AnomaliesWidget(rows, res['threshold'], res['title'], res.get('data_source') or '',
 			                                     res.get('colours') or ('8c510a', '01665e'), season=season_of(res))
@@ -1400,7 +1461,7 @@ class SeriesDialog(QDialog):
 		profile = profile_of(res)  # the seasonal profile by day of the year, a y axis for each variable
 		self.chart = None
 		if res.get('chart'):
-			chart = Picture(res['chart'], 860)
+			chart = chart_of(res['chart'], 860)
 		else:
 			self.chart = ChartWidget(res['rows'], res['title'], ylabel(res) or '', profile=profile,
 			                         other_unit=other_ylabel(res) or '', ylim=res.get('ylim'),

@@ -121,8 +121,8 @@ En **Region** hay estas opciones:
 |---|---|
 | **Layer (selected features or all)** | Una capa de polígonos del proyecto: las entidades seleccionadas o, si no hay, todas. **Name** es el campo con el nombre de cada polígono (el campo `name`, o `NAME`, se elige solo; vacío, sus números); cada uno da su propia serie. |
 | **Map extent** | El rectángulo que se ve en el mapa |
-| **Protected area (WDPA)** | Escribe parte del nombre, pulsa **Search** y elige el área en **Area**, con o sin tildes (si ningún nombre tiene el texto, salen los más parecidos, tras unos segundos); con **Ramsar only**, solo los sitios Ramsar |
-| **Administrative unit** | Escribe parte del nombre, elige **Level 1** (comunidades, regiones...) o **Level 2** (provincias, municipios...) de FAO GAUL 2025 y, si quieres, el país (ISO3), o **Level 3 · Municipalities (Spain)** (los [municipios de España](Conceptos#municipios-de-españa) del IGN: su nombre, con o sin tildes, o su código del INE; se encuentran al momento, sin Earth Engine), pulsa **Search** y elígela en **Unit**. Con varias unidades (p. ej. para comparar dos municipios), pulsa **Add** con cada una elegida, buscando de nuevo entre una y otra: la región son las que aparecen bajo **Unit**, todas del mismo nivel, cada una con su fila en las tablas y su línea en los gráficos; **Clear** vacía la lista. La app de Earth Engine abre los parámetros de una sola unidad |
+| **Protected area (WDPA)** | Escribe parte del nombre, pulsa **Search** y elige el área en **Area**, con o sin tildes (si ningún nombre tiene el texto, salen los más parecidos, tras unos segundos); con **Ramsar only**, solo los sitios Ramsar. Con varias áreas (p. ej. un lugar y su control), pulsa **Add** con cada una elegida, buscando de nuevo entre una y otra: la región son las que aparecen bajo **Area**, cada una con su fila en las tablas y su línea en los gráficos; las del mismo nombre (la WDPA tiene seis *Sierra Nevada*, con otros límites), con su código WDPA. **Remove** quita la seleccionada y **Clear**, todas |
+| **Administrative unit** | Escribe parte del nombre, elige **Level 1** (comunidades, regiones...) o **Level 2** (provincias, municipios...) de FAO GAUL 2025 y, si quieres, el país (ISO3), o **Level 3 · Municipalities (Spain)** (los [municipios de España](Conceptos#municipios-de-españa) del IGN: su nombre, con o sin tildes, o su código del INE; se encuentran al momento, sin Earth Engine), pulsa **Search** y elígela en **Unit**. Con varias unidades (p. ej. para comparar dos municipios), pulsa **Add** con cada una elegida, buscando de nuevo entre una y otra: la región son las que aparecen bajo **Unit**, todas del mismo nivel, cada una con su fila en las tablas y su línea en los gráficos; **Remove** quita la seleccionada y **Clear**, todas. La app de Earth Engine abre los parámetros de una sola unidad |
 | **Country** | El código ISO3 de un país (p. ej. `ESP`): el país entero (es grande: usa MODIS o un píxel grueso) |
 | **Ecoregion at the center of the map** | La ecorregión de RESOLVE 2017 del centro de la vista |
 | **Biome at the center of the map** | El bioma de RESOLVE 2017 (la unión de sus ecorregiones) del centro de la vista, solo su parte en la vista del mapa |
@@ -543,6 +543,9 @@ que no y un diagrama de Sankey (ver [Conceptos](Conceptos#cambios-de-un-mapa-de-
 variable)** da sus propias clases con superficie en la región, cada una con su color: las ecorregiones con su bioma, o
 los biomas (sin **Breaks**). Ver [Conceptos](Conceptos#superficie-por-clase).
 
+Un gráfico de varios paneles, como el de tres clases por año, ocupa todo el ancho de la ventana, que se abre tan alta como deja la
+pantalla: desplázate para ver los demás paneles, o arrastra el separador entre el gráfico y la tabla.
+
 Con la **Trend of the variable**, la ventana dice encima de la tabla cuántas hectáreas daría solo el azar. Si en **Trends** está marcado **or significant
 with FDR q =**, las clases son las significativas con esa tasa de falsos descubrimientos, y dice cuántas de sus hectáreas se espera
 que sean falsas (ver [Conceptos](Conceptos#hectáreas-esperadas-por-azar-en-la-tendencia)).
@@ -647,7 +650,8 @@ un campo, o llevarlo a Python, R, la línea de órdenes, el asistente o la app d
   opciones del análisis) y muestran el grupo del análisis; nunca calculan: pulsa su botón.
 - Lo que no se puede aplicar aparece en un aviso que queda hasta que lo cierras, cada cosa con su razón: un parámetro
   que esta versión no tiene, una variable que no está en el catálogo, un valor que una lista no tiene, una opción en
-  gris para la variable o una región que el panel no tiene (varios espacios protegidos, una ecorregión por su código).
+  gris para la variable o una región que el panel no tiene (una ecorregión por su código).
+  En ese caso el panel se queda sin región y los análisis la piden: no calculan sobre la que había antes.
   Una capa que no está en el proyecto se añade como capa temporal, *Region of the parameters*, y
   también un rectángulo (`bbox`) con otra forma que la ventana del mapa.
 - La ventana de cada resultado lista sus parámetros junto a las referencias, y tiene **Copy parameters** y **Save

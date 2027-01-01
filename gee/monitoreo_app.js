@@ -25449,7 +25449,7 @@ var MonitorEO = (function () {
 	function wdpaGeometries(ids) {
 		var f = ee.Filter.or(ee.Filter.inList('SITE_ID', ids), ee.Filter.inList('WDPAID', ids));
 		return named(ee.FeatureCollection(WDPA).filter(f), 'NAME').map(function (x) {
-			return ee.Feature(x.geometry(), {name: x.get('name')}).simplify(WDPA_MAX_ERROR);
+			return ee.Feature(x.geometry(), {name: x.get('name'), id: x.get('SITE_ID')}).simplify(WDPA_MAX_ERROR);
 		});
 	}
 
@@ -25465,13 +25465,23 @@ var MonitorEO = (function () {
 		return coords.length ? {type: 'MultiPolygon', coordinates: coords} : null;
 	}
 
+	// areas.told_apart: the names of the protected areas ROWS ([{name, id}]), those repeated with their WDPA ID
+	function wdpaToldApart(rows) {
+		return rows.map(function (r) {
+			var same = rows.filter(function (q) { return q.name === r.name; }).length;
+			return same > 1 && r.id !== undefined && r.id !== null ? r.name + ' (WDPA ' + r.id + ')' : r.name;
+		});
+	}
+
 	// ee.FeatureCollection of the evaluated wdpaGeometries
 	function wdpaRegion(info) {
-		var feats = [];
+		var found = [];
 		info.features.forEach(function (f) {
 			var g = geojsonPolygons(f.geometry);
-			if (g) feats.push(ee.Feature(ee.Geometry(g), {name: f.properties.name}));
+			if (g) found.push({geometry: g, name: f.properties.name, id: f.properties.id});
 		});
+		var names = wdpaToldApart(found);
+		var feats = found.map(function (f, i) { return ee.Feature(ee.Geometry(f.geometry), {name: names[i]}); });
 		if (!feats.length) throw new Error('no protected area of WDPA with that ID');
 		return ee.FeatureCollection(feats);
 	}
@@ -31679,7 +31689,7 @@ var MonitorEO = (function () {
 		checkClassStats: checkClassStats, classConditions: classConditions, classZone: classZone,
 		classZoneRows: classZoneRows, emptyZones: emptyZones, classAreaLegend: classAreaLegend, classGroupRows: classGroupRows,
 		utmOf: utmOf, spellings: spellings, namePattern: namePattern, referenceDays: referenceDays,
-		findProtectedAreas: findProtectedAreas, wdpaRow: wdpaRow, wdpaOutlines: wdpaOutlines, coarseOutlines: coarseOutlines, wdpaGeometries: wdpaGeometries, wdpaRegion: wdpaRegion,
+		findProtectedAreas: findProtectedAreas, wdpaRow: wdpaRow, wdpaOutlines: wdpaOutlines, coarseOutlines: coarseOutlines, wdpaGeometries: wdpaGeometries, wdpaRegion: wdpaRegion, wdpaToldApart: wdpaToldApart,
 		ecoregionAt: ecoregionAt, bboxRegion: bboxRegion, findAdminUnits: findAdminUnits, adminRegion: adminRegion,
 		MUNICIPALITIES: MUNICIPALITIES, ADMIN_DATASETS: ADMIN_DATASETS, municipalityPlain: municipalityPlain,
 		findMunicipalities: findMunicipalities, municipalityCodes: municipalityCodes,

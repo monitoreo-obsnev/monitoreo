@@ -444,20 +444,29 @@ def _geojson_polygons(geom):
 	return dict({k: v for k, v in geom.items() if k not in ('type', 'geometries')}, type='MultiPolygon', coordinates=coords)
 
 
+def told_apart(feats):
+	"""The protected areas FEATS ([{name, id, ...}]), those of the same name (the national and the natural park of Sierra Nevada)
+	with their WDPA ID in it, so that each has its own rows and lines: 'Sierra Nevada (WDPA 555588816)'; plain, the name alone."""
+	names = [f['name'] for f in feats]
+	return [dict(f, plain=f['name'], name=f"{f['name']} (WDPA {f['id']})" if names.count(f['name']) > 1 and f.get('id') is not None
+	             else f['name']) for f in feats]
+
+
 def _fetched(key, fc):
 	"""The protected areas FC of WDPA as a collection of their geometries, fetched once (simplified by
 	WDPA_MAX_ERROR m, without lines) and kept in memory: every later request carries the geometries instead of
 	searching them again among the 300 000 areas of WDPA (3 months of MODIS over Sierra Nevada: 126 s, 8 s so)."""
 	if key not in _wdpa:
-		info = fc.map(lambda f: ee.Feature(f.geometry(), {'name': f.get('name')}).simplify(WDPA_MAX_ERROR)).getInfo()
+		info = fc.map(lambda f: ee.Feature(f.geometry(), {'name': f.get('name'), 'id': f.get('SITE_ID')}).simplify(
+			WDPA_MAX_ERROR)).getInfo()
 		feats = []
 		for f in info['features']:
 			geom = _geojson_polygons(f['geometry'])
 			if geom:
-				feats.append({'geometry': geom, 'name': f['properties']['name']})
+				feats.append({'geometry': geom, 'name': f['properties']['name'], 'id': f['properties'].get('id')})
 		if not feats:
 			raise ValueError(f'no protected area of WDPA for {key}: see find_protected_areas')
-		_wdpa[key] = feats
+		_wdpa[key] = feats if 'wdpa_name' in key else told_apart(feats)
 	return ee.FeatureCollection([ee.Feature(ee.Geometry(f['geometry']), {'name': f['name']}) for f in _wdpa[key]])
 
 
@@ -1050,7 +1059,7 @@ def wdpa_names(ids):
 	their polygons are already in memory (_fetched)."""
 	ids = [int(i) for i in (ids if isinstance(ids, (list, tuple)) else [ids])]
 	got = _wdpa.get(json.dumps({'wdpa_id': ids}))
-	found = [f['name'] for f in got] if got else \
+	found = [f.get('plain', f['name']) for f in got] if got else \
 		ee.FeatureCollection(WDPA).filter(_wdpa_filter(ids)).aggregate_array('NAME').getInfo()
 	return list(dict.fromkeys(str(n) for n in found if n))
 
