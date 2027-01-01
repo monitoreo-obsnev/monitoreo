@@ -156,6 +156,71 @@ def test_the_key_line_of_the_water_of_each_year():
 	assert assistant.key_figures({**item, 'result': RESULT}) is None  # a single period has nothing to compare
 
 
+TREND = {'slope': -12.34, 'tau': -0.3, 'p_value': 0.003, 'significant': True, 'p_ar1': 0.01, 'phi': 0.1, 'n': 40, 'first_year': 1985, 'last_year': 2026,
+         'unsure': False}
+
+
+def with_classes(n=4, regions=('Cabañeros',), trend=TREND, left=()):
+	"""An area by class by years of N classes, as of a question since 1985."""
+	out = [{'region': r, 'class': c, 'label': f'0.{c} to 0.{c + 1}', 'first': _at(1985, 1500.0 + c), 'lowest': _at(2012, 90.5), 'highest': _at(1996, 2000.0),
+	        'last': _at(2026, 1200.0), 'changes': {'first_last': _change(1500.0, 1200.0)}, 'trend': trend, 'n_steps': 40, 'left_out': list(left)}
+	       for r in regions for c in range(n)]
+	return {'mode': 'breaks', 'step': 'annual', 'season': ['06-01', '08-31'], 'unit': '', 'rows': [], 'summary': out}
+
+
+def test_several_classes_are_a_table_with_their_trend():
+	"""Nine differences between single years in a paragraph, asked whether the area has changed since 1985."""
+	item = {'id': 1, 'tool': 'area_by_class', 'args': YEARLY, 'result': with_classes(left=['1990'])}
+	assert assistant.key_figures(item) == 'hectares of each class.'
+	table, es = assistant.area_table(item), assistant.area_table(item, 'es')
+	assert table['head'] == ['Class', 'Trend (ha per year)', 'First (ha)', 'Lowest (ha)', 'Highest (ha)', 'Last (ha)']
+	assert [r[0] for r in table['rows']] == ['0.3 to 0.4', '0.2 to 0.3', '0.1 to 0.2', '0.0 to 0.1']  # from the upper one down
+	assert table['rows'][0][1:3] == ['-12.3, significant (p = 0.003)', '1,503.0 (1985)']
+	assert 'Trend from 1985 to 2026' in table['note'] and '1 year not used' in table['note']
+	assert es['head'][1] == 'Tendencia (ha por año)' and es['rows'][0][:3] == ['0,3 a 0,4', '-12,3, significativa (p = 0,003)', '1503,0 (1985)']
+	assert 'Tendencia de 1985 a 2026' in es['note'] and len(es['rows']) == len(table['rows'])
+	# a break: its line, with the trend; several regions: a row for each one
+	one = {**item, 'result': with_classes(2)}
+	assert assistant.area_table(one) is None
+	assert 'Trend of all the years: -12.3 ha per year, significant (p = 0.003).' in assistant.key_figures(one)
+	assert 'Tendencia de todos los años: -12,3 ha por año, significativa (p = 0,003).' in assistant.key_figures(one, 'es')
+	two = assistant.area_table({**item, 'result': with_classes(2, ('A', 'B'))})
+	assert two['head'][0] == 'Region' and [r[0] for r in two['rows']] == ['A', 'B']
+
+
+def test_the_table_says_what_it_does_not_have():
+	item = {'id': 1, 'tool': 'area_by_class', 'args': YEARLY, 'result': with_classes(trend=None)}
+	assert 'Trend' not in str(assistant.area_table(item)['head']) and 'it needs 10 years' in assistant.area_table(item)['note']
+	unsure = with_classes(trend={**TREND, 'p_ar1': 0.3, 'unsure': True})
+	cell = assistant.area_table({**item, 'result': unsure})['rows'][0][1]
+	assert 'but not if each year depends on the one before (MK-AR1, p = 0.3)' in cell and 'unsure' in cell
+	unsure['summary'][0].update({k: None for k in ('first', 'lowest', 'highest', 'last', 'changes', 'trend')})
+	assert len(assistant.area_table({**item, 'result': unsure})['rows']) == 3
+	many = assistant.area_table({**item, 'result': with_classes(20)})
+	assert len(many['rows']) == assistant.MAX_TABLE and '8 more rows' in many['note']
+
+
+def test_the_page_and_the_model_get_the_trend_of_the_hectares():
+	a = assistant.Assistant({**assistant.DEFAULTS})
+	a.results = [{'id': 1, 'tool': 'area_by_class', 'args': YEARLY, 'result': with_classes()}]
+	a.figures = [1]
+	event, = a.figures_of('')
+	assert event['text'] == 'Result 1: hectares of each class.' and event['table']['rows'] and event['table_es']['head'][0] == 'Clase'
+	told = assistant.told_values('area_by_class', with_classes(), 5000)
+	assert 'trend -12.3 ha per year, significant (p = 0.003; 1985-2026, 40 years)' in told
+	assert 'never with the difference between two years' in assistant.AREAS_ASKED
+	page = open(UI, encoding='utf-8').read()
+	assert 'figuresTable(e.table)' in page and 'o.table_es' in page
+
+
+def test_a_narrow_window_folds_its_top_from_the_first_message_on():
+	"""At 390 x 800 the conversation had a strip of 64 pixels (now 554, measured with Playwright)."""
+	page = open(UI, encoding='utf-8').read()
+	rules = page.split('@media (max-width: 999px), (max-height: 640px) {')[1].split('\n}')[0]
+	assert all(x in rules for x in ('.brand img', '#setup', '#where', '.disclaimer:not([open]) summary')) and '#update' in rules
+	assert page.count('fold(true)') == 1 and page.count('fold(false)') == 1 and 'id="menu"' in page
+
+
 def test_the_key_line_has_the_percent_also_from_a_base_close_to_zero():
 	res = by_years()
 	for s in res['summary']:

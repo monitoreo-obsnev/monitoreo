@@ -6178,6 +6178,25 @@ var MonitorEO = (function () {
 		return {ha: d, percent: a.ha ? 100 * d / a.ha : null,
 			unsure: d > 0 ? hidden[0] >= d : d < 0 ? hidden[1] >= -d : Math.max(hidden[0], hidden[1]) > 0};
 	}
+	// classes.hectares_trend: the trend of the hectares of the rows USED of a region and class over the years, or null
+	var AREA_TREND_YEARS = 10;
+	function areaTrend(used, step) {
+		if (step !== 'annual' || used.length < AREA_TREND_YEARS) return null;
+		function of(key) {
+			return trendRows(used.map(function (r) {
+				return {region: '', part: 0, year: Number(r.date.slice(0, 4)), value: r[key]};
+			}), 'annual', undefined, undefined, undefined, undefined, undefined, true)[0];
+		}
+		var t = of('ha'), unsure = false;
+		if (used.some(function (r) { return r.no_data_ha; })) {
+			var share = of('percent');
+			unsure = t.significant !== share.significant || (t.significant && t.slope * share.slope < 0);
+		}
+		var out = {};
+		['slope', 'tau', 'p_value', 'significant', 'p_ar1', 'phi', 'n', 'first_year', 'last_year'].forEach(function (k) { out[k] = t[k]; });
+		out.unsure = unsure;
+		return out;
+	}
 	function areaSummary(rows, step, season) {
 		var groups = {}, order = [];
 		rows.forEach(function (r) {
@@ -6191,7 +6210,7 @@ var MonitorEO = (function () {
 				return {date: r.date, name: stepName(r.date, step, season), ha: r.ha, coverage: r.coverage, no_data_ha: r.no_data_ha};
 			}
 			var item = {region: every[0].region, 'class': every[0]['class'], label: every[0].label, first: null, lowest: null,
-				highest: null, last: null, changes: null, n_steps: used.length,
+				highest: null, last: null, changes: null, trend: areaTrend(used, step), n_steps: used.length,
 				left_out: every.filter(function (r) { return used.indexOf(r) < 0; }).map(function (r) { return r.date; })};
 			if (!used.length) return item;
 			var first = used[0], last = used[used.length - 1];

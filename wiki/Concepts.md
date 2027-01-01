@@ -3074,6 +3074,18 @@ Each step is the temporal metric of its own images (the median by default) cut a
 step. With the trend, the step is that of the trend; a land cover map or a categorical layer have no steps, and the tools say
 so.
 
+By years, and with 10 of them or more with enough data, the key figures also have the **trend** of the hectares of each class: Sen's
+slope, in hectares per year, and the p-value of Mann-Kendall at 0.05. Read it, and not the change from the first year to the last,
+to know whether the area changes: that change depends on whether those two years were dry or wet. Three things to bear in mind:
+
+- It says when it does not hold **if each year depends on the one before** (MK-AR1, `p_ar1`; see [Trends](#seasonal-trends-mann-kendall-and-sen)).
+- It is ***not sure*** (`unsure`) if the % of the area with data gives another conclusion: then the hectares may follow the pixels without
+  data of each year (`no_data_ha`), not the class.
+- What one class gains others lose, so the trends of the classes of a region are not independent evidence. And a trend that is not
+  significant does not prove that nothing changes.
+- With **0 ha in most years**, Sen's slope is 0 even if the last years rise: the line says the direction. There the test is conservative (its
+  variance has no correction for equal values): it may miss a change, so look at the chart.
+
 What to look at before comparing two steps:
 
 - **Hectares without data** (`no_data_ha`): the clouds, shadows and stripes left out in that step. They may be of any class. A

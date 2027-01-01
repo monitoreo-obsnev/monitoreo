@@ -546,7 +546,7 @@ que sean falsas (ver [Conceptos](Conceptos#hectáreas-esperadas-por-azar-en-la-t
 
 Con los **Breaks**, **A table of** (una tabla de) da las hectáreas de cada clase en todo el periodo o en **cada año**, **mes** o
 **16 días** (solo de la **Season**, si está marcada), con un gráfico en el tiempo y, encima, el primer paso, el menor, el mayor
-y el último de cada clase: p. ej. el agua de un embalse cada septiembre con NDWI, corte `0` y *Each year*. Ver
+y el último de cada clase, con la tendencia si son 10 años o más: p. ej. el agua de un embalse cada septiembre con NDWI, corte `0` y *Each year*. Ver
 [Conceptos](Conceptos#superficie-por-clase-en-el-tiempo).
 
 ### 11. Gradientes: franjas de altitud y perfiles

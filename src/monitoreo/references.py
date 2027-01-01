@@ -24,7 +24,7 @@ References:
 import datetime as dt
 import unicodedata
 
-from . import about, areas, catalog, fire, landcover, perimeters, sensors
+from . import about, areas, catalog, classes, fire, landcover, perimeters, sensors
 
 MONITOREO = 'monitoreo'  # the ID of the citation of MonitorEO (monitoreo.about)
 LANDSAT = 'LANDSAT'  # the collection of the catalog with Landsat 5, 7, 8 and 9 (monitoreo.sensors.LANDSAT)
@@ -388,6 +388,16 @@ def _uses_cv(tool, args, recipe=None):
 	return of(args) or where(args)
 
 
+def _steps_by_year(args):
+	"""The whole seasons (or years) in the period of ARGS; 0 with dates that the tool will refuse."""
+	from .composite import windows
+	try:
+		start, end = (dt.date.fromisoformat(str(args[k])[:10]) for k in ('start', 'end'))
+		return sum(a >= start and b <= end + dt.timedelta(days=1) for _, a, b in windows((start, end), args.get('season')))
+	except (KeyError, ValueError, TypeError):
+		return 0
+
+
 def _test_methods(test):
 	"""The references of the trends with the trend test TEST ('mk', 'mk-ar1', 'hamed-rao' or 'tfpw'; see monitoreo.trends)."""
 	test = str(test or 'mk').lower()
@@ -496,6 +506,9 @@ def cite(tool, args=None, date=None, datasets=()):
 				cols += _region(ring[k])
 	if tool == 'area_by_class':
 		ids += _methods('area_by_class') + (_test_methods(args.get('test')) if args.get('trend') else [])
+		if args.get('breaks') is not None and not args.get('trend') and args.get('step') == 'annual' and \
+				_steps_by_year(args) >= classes.TREND_YEARS:
+			ids += _test_methods('mk-ar1')  # the trend of the hectares of each class (classes.hectares_trend)
 		if args.get('trend'):  # the area expected by chance, and why it says little about a single region
 			ids += ['wilks2016']
 	if tool == 'map_figure':

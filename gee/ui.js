@@ -186,6 +186,11 @@
 			areaEmptyFill: '; la opción de Landsat 7 de los filtros de píxeles puede rellenarlo',
 			areaKey: '%s: primero %s, más bajo %s, más alto %s, último %s', areaKeyNone: '%s: ningún paso con datos suficientes',
 			areaFrom1: '%s desde el primero', areaFromLow: '%s desde el más bajo', areaUnsure: 'inseguro: los píxeles sin datos podrían darle la vuelta',
+			areaTrend: 'tendencia %s ha por año, %s (%s; %s-%s, %s años)', areaTrendYes: 'significativa', areaTrendNo: 'no significativa',
+			areaTrendUp: '; sube, aunque muchos años son iguales',
+			areaTrendDown: '; baja, aunque muchos años son iguales',
+			areaTrendAr1: ', pero no si cada año depende del anterior (MK-AR1, %s)',
+			areaTrendUnsure: ', insegura: el % del área con datos da otra conclusión',
 			areaHollow: 'Puntos huecos: el paso ve menos región que los demás (hectáreas de menos), o solo parte de sus días; no lo compares.',
 			noDataHa: 'Hectáreas sin datos', oldAreaStep: 'MonitorEO %s lo guardaba, pero solo lo usaba con la tendencia: sin él, la misma tabla ' +
 				'de todo el periodo', areaNoStep: 'solo con la variable cortada en unos valores (breaks) o su tendencia (trend)',
@@ -714,6 +719,11 @@
 			areaEmptyFill: '; the option Landsat 7 of the pixel filters may fill it',
 			areaKey: '%s: first %s, lowest %s, highest %s, last %s', areaKeyNone: '%s: no step with enough data',
 			areaFrom1: '%s from the first', areaFromLow: '%s from the lowest', areaUnsure: 'not sure: the pixels without data could turn it round',
+			areaTrend: 'trend %s ha per year, %s (%s; %s-%s, %s years)', areaTrendYes: 'significant', areaTrendNo: 'not significant',
+			areaTrendUp: '; it rises, although many years are equal',
+			areaTrendDown: '; it falls, although many years are equal',
+			areaTrendAr1: ', but not if each year depends on the one before (MK-AR1, %s)',
+			areaTrendUnsure: ', not sure: the % of the area with data gives another conclusion',
 			areaHollow: 'Hollow points: the step sees less of the region than the others (too few hectares), or only part of its days; do not compare it.',
 			noDataHa: 'Hectares without data', oldAreaStep: 'MonitorEO %s saved it but used it only with the trend: without it, the same table ' +
 				'of the whole period', areaNoStep: 'only with the variable cut at some values (breaks) or its trend (trend)',
@@ -3701,8 +3711,13 @@
 						(ch.percent === null ? '' : ' (' + sign + num(ch.percent, 3) + ' %)')) +
 						(ch.unsure ? '; ' + t('areaUnsure') : '') + ']';
 				};
+				var pOf = function (p) { return p < 0.001 ? 'p < ' + num(0.001) : 'p = ' + num(p, p > 0.045 && p < 0.055 ? 4 : 2); };
+				var T = k.trend, trend = !T ? '' : '; ' + fmt(t('areaTrend'), (T.slope > 0 ? '+' : '') + num(T.slope, 3),
+					t(T.significant ? 'areaTrendYes' : 'areaTrendNo'), pOf(T.p_value), T.first_year, T.last_year, T.n) +
+					(T.significant && !T.slope && T.tau ? t(T.tau > 0 ? 'areaTrendUp' : 'areaTrendDown') : '') +
+					(T.significant && T.p_ar1 >= 0.05 ? fmt(t('areaTrendAr1'), pOf(T.p_ar1)) : '') + (T.unsure ? t('areaTrendUnsure') : '');
 				return ui.Label(fmt(t('areaKey'), named(k), of(k.first), of(k.lowest) + by('first_lowest', 'areaFrom1'), of(k.highest),
-					of(k.last) + by('first_last', 'areaFrom1') + by('lowest_last', 'areaFromLow')));
+					of(k.last) + by('first_last', 'areaFrom1') + by('lowest_last', 'areaFromLow')) + trend);
 			});
 			var empty = mo.emptySteps(rows, steps, step, s).map(function (g) {  // why some rows are empty
 				var more = g.names.length - AREA_NAMED;

@@ -911,6 +911,11 @@ RULES = [  # (the English text whole, a regular expression; the Spanish one, a t
 	(r'the last year, from (?P<a>\S+), is not whole: it has data up to (?P<b>\S+) at most and is compared with whole (?:seasons|years), .+',
 	 r'el último año, desde \g<a>, no está completo: tiene datos como mucho hasta \g<b> y se compara con años (o temporadas) completos, '
 	 'así que su z puede ser solo la de sus primeros meses: no la tomes por una recuperación ni por una nueva caída'),
+	# monitoreo.assistant.early_end: an open period that stops before its last complete season
+	(r'this result ends on (?P<a>\S+), but its data reach the last complete (?:season|year), which ended on (?P<b>\S+): the years after '
+	 r'(?P<c>\S+) are not in it',
+	 r'este resultado termina el \g<a>, pero sus datos llegan hasta el último año (o temporada) completo, que acabó el \g<b>: los años '
+	 r'posteriores al \g<c> no están en él'),
 	# LandTrendr and the sample of the accuracy
 	(r'LandTrendr on (?P<n>\d+) years: .+ fewer than (?P<m>\d+) its F test .+',
 	 r'LandTrendr con \g<n> años: se diseñó y se probó con series de 20 años o más, y con menos de \g<m> su prueba F rechaza muchos '

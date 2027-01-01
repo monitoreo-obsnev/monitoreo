@@ -3345,6 +3345,10 @@ area_summary <- function(items) {
       out[[paste0(k, "_percent")]] <- as.numeric(one(i$changes[[k]]$percent))
       out[[paste0(k, "_unsure")]] <- as.logical(one(i$changes[[k]]$unsure))
     }
+    # the trend of the hectares over the years (NA with other steps, or with few years)
+    for (k in c("slope", "p_value", "p_ar1")) out[[paste0("trend_", k)]] <- as.numeric(one(i$trend[[k]]))
+    for (k in c("significant", "unsure")) out[[paste0("trend_", k)]] <- as.logical(one(i$trend[[k]]))
+    out$trend_n <- as.integer(one(i$trend$n))
     out$n_steps <- as.integer(i$n_steps)
     out
   }))
@@ -3395,7 +3399,10 @@ area_summary <- function(items) {
 #'   season and summary (a row per region and class: the date, name and hectares of the first, lowest, highest and last
 #'   step, first_last_percent, first_lowest_percent and lowest_last_percent, the changes in \%, with first_last_unsure,
 #'   ..., \code{TRUE} if the pixels without data could turn the change round, first_last_ha, ..., the changes in hectares,
-#'   to read together with the percent, which is \code{NA} from 0 ha, and n_steps, without the steps marked);
+#'   to read together with the percent, which is \code{NA} from 0 ha, and n_steps, without the steps marked; with the step
+#'   \code{"annual"} and 10 years or more, also the trend of the hectares: trend_slope, Sen's slope in ha per year,
+#'   trend_p_value and trend_significant of Mann-Kendall at 0.05, trend_p_ar1 of MK-AR1, trend_n, its years, and trend_unsure,
+#'   \code{TRUE} if the percent of the area with data gives another conclusion);
 #'   \code{mo_plot()} then draws the hectares over time, a panel per class. With \code{trend}, the attribute by_chance (a list;
 #'   its text is printed): the hectares that would be significant if no pixel had a trend, \code{alpha} of those tested, half
 #'   of them decreases and half increases (also the column by_chance_ha), which is a mean and not a limit; or, with

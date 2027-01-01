@@ -939,18 +939,38 @@ def _description(text):
 	return text.replace('  ', ' ').strip()
 
 
-SINCE = re.compile(r'\b(?:desde\s+(?:el\s+)?(?:año\s+)?(?:(?:\d{1,2}\s+de\s+)?[a-záéíóú]+\s+(?:de|del)\s+)?|'
-                   r'since\s+(?:the\s+)?(?:year\s+)?(?:(?:\d{1,2}(?:st|nd|rd|th)?\s+(?:of\s+)?)?[a-z]+\s+'
-                   r'(?:\d{1,2}(?:st|nd|rd|th)?,?\s+)?)?)((?:19|20)\d{2})\b'
-                   r'|\bfrom\s+(?:[a-z]+\s+)?((?:19|20)\d{2})\s+on(?:wards?)?\b', re.I)  # «desde 2018», «since 2018»
+_NOW = (r'(?:hoy(?:\s+en\s+día)?|ahora|la\s+actualidad|el\s+presente|la\s+fecha|este\s+año|nuestros\s+días|el\s+día\s+de\s+hoy|now|'
+        r'today|date|this\s+year|(?:the\s+)?present(?:\s+day)?)')
+SINCE = re.compile(r'\b(?:(?:desde|a\s+partir\s+del?)\s+(?:el\s+)?(?:año\s+)?(?:(?:\d{1,2}\s+de\s+)?[a-záéíóú]+\s+(?:del?\s+)?)?|'
+                   r'since\s+(?:the\s+)?(?:year\s+)?(?:(?:\d{1,2}(?:st|nd|rd|th)?\s+(?:of\s+)?)?[a-z]+\s+(?:of\s+)?'
+                   r'(?:\d{1,2}(?:st|nd|rd|th)?,?\s+)?)?)(?P<since>(?:19|20)\d{2})\b'
+                   r'|\b(?:from|del?)\s+(?:[a-z]+\s+)?(?P<on>(?:19|20)\d{2})\s+(?:on(?:wards?)?|en\s+adelante|(?:a|to)\s+' + _NOW + r')\b',
+                   re.I)  # «desde 2018», «since 2018», «from 2018 on»
 YEAR = re.compile(r'\b(?:19|20)\d{2}\b')
-UNTIL = re.compile(r'\b(?:hasta|until|till|through)\b', re.I)
+UNTIL = re.compile(r'\b(?:hasta|until|till|through|thru)\b', re.I)
+# an end that is now, as none: «desde 1985 hasta hoy», «since 1985 until now»; and the words of UNTIL that give no end
+TO_NOW = re.compile(r'\b(?:(?:hasta|until|till|through|thru|up to|to|a)\s+' + _NOW + r'|hasta\s+(?:qué|que|dónde|cuánto)|'
+                    r'through(?:out)?\s+(?:the\s+|these\s+)?(?:years|time|decades|seasons|summers|winters))\b', re.I)
+# a season across the new year, named with its two years: «el invierno 2000-2001»
+TWO_YEARS = re.compile(r'\b((?:winter|season|invierno|temporada)\s+(?:of\s+|de\s+)?)((?:19|20)\d{2})\s*[-–/]\s*((?:19|20)\d{2})\b', re.I)
+# other words of an end, or of years left out, looked for when the message names more years: «desde 1985, antes de 2022», «since 1985, ending in 2010»
+MORE_END = re.compile(r'\b(?:(?:before|prior to|by|sin|without|menos|not?|ignor\w+|descart\w+|omit\w*|skip\w*|drop\w*)\s+(?:\w+\s+){0,3}(?:19|20)\d{2}|'
+                      r'end(?:s|ed|ing)?|finish\w*|stop\w*|fin|final|para\s+en|(?:acab|termin|finaliz|conclu|lleg)\w+\s+(?:en|con|a)|up to|antes del?|'
+                      r'(?:19|20)\d{2}\s+(?:\w+\s+){0,2}(?:last|últim[oa]))\b', re.I)
+# what tells that the next year is another question, and not the end: «…, and how was it in the drought of 2022?»
+ASIDE = re.compile(r'[?¿;]|\b(?:y|e|and|but|pero|cómo|how|sequías?|droughts?|también|also|especially|sobre\s+todo|incendios?|fires?)\b', re.I)
+# what joins a year to the one before as the end of a period, at the end of the text between them: «…-», «… al verano de», «… to mid August»
+JOINED = re.compile(r'(?:[-–—/]|\b(?:al?|to)\b)(?:[\s,(]+(?:el|la|de|del|año|the|of|year|early|late|mid|middle|finales|mediados|principios|'
+                    r'summer|winter|spring|autumn|fall|verano|invierno|primavera|otoño|' + '|'.join([*(m.lower() for m in trends.MONTHS), *(
+	'enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre'.split())]) +
+                    r'|\d{1,2}(?:st|nd|rd|th)?))*[\s,(]*$', re.I)
 # an end in other words, or years left out, which the big models understand: «since 2000 up to last year», «sin la última temporada»
 OWN_END = re.compile(r'\b(?:up to|before (?:the|last)|except|excluding|without (?:the|counting|including)|leaving out|leave out|'
                      r'last (?:\w+ )?(?:seasons?|winters?|summers?|years?|springs?|autumns?)|'
                      r'salvo|excepto|excluyendo|antes del?|sin (?:el|la|los|las|contar|incluir)|quitando|'
                      r'últim[oa]s? (?:\w+ )?(?:temporadas?|inviernos?|veranos?|años?|primaveras?|otoños?)|'
-                     r'(?:temporada|invierno|verano|año) pasad[oa])\b', re.I)
+                     r'(?:temporada|invierno|verano|año) pasad[oa]|first \w+ (?:years|seasons)|primer[oa]s \w+ (?:años|temporadas)|'
+                     r'(?:anterior|previ[oa])(?:es|s)? a)\b', re.I)
 CHOICE = re.compile(r'^(?:Calcula lo que he pedido|Compute what I asked for)\b')  # the message of a click on an area of a search
 
 
@@ -965,10 +985,10 @@ def last_image(args):
 		return None
 
 
-# the tools whose period «since 2000» leaves open: a step after another up to the end (not the map of a period, a summer
-# against another, nor the anomalies, which go up to today and leave out a last year or season that is not over: coverage.partial_sums)
+# the tools whose period «since 2000» leaves open: a step after another up to the end (not the map of a period nor a summer
+# against another); area_by_class only by steps or of a trend (see open_step)
 OPEN_SERIES = ('time_series', 'trend_table', 'trend_map', 'download_trend', 'timelapse', 'breaks_map',
-               'export_time_series_to_drive')
+               'export_time_series_to_drive', 'anomalies', 'area_by_class')
 YEARLY = ('trend_table', 'trend_map', 'download_trend', 'timelapse', 'breaks_map')  # those by years without a step
 FORGOTTEN = 3  # years: a big model that ends a series earlier than this chose that end (the first half of a record)
 
@@ -987,46 +1007,117 @@ def last_whole(args, season=None, today=None):
 	return max((d.isoformat() for d in ends if d <= until), default=None)
 
 
+def open_step(tool, args):
+	"""The step of a call of TOOL with ARGS that goes on up to the end of its period (OPEN_SERIES), or None: that of the map or
+	the table of a whole period."""
+	if tool not in OPEN_SERIES:
+		return None
+	if tool == 'area_by_class':  # of a whole period, without a step; its trend is by years, as a trend_map
+		return args.get('step') or ('annual' if args.get('trend') else None)
+	return args.get('step') or ('annual' if tool in YEARLY else 'monthly')
+
+
+def open_since(said):
+	"""(text, year, others) of the last message of the user that gives a year (SAID, all of them), if it asks for a period with
+	no end («desde 1985», «since 1985»): the message, its first year, and the other ones that it names, all later and none
+	of them an end («and in the drought of 2022 and 2023?»); else None, as with «desde 1985 hasta 2010», «since 1985 to 2010».
+	A year is an end unless its words tell that it is not (ASIDE): an end of the user may be written in many ways."""
+	text = next((t for t in reversed(said) if YEAR.search(t)), '')
+	plain = TWO_YEARS.sub(lambda m: m[1] + m[2] if int(m[3]) == int(m[2]) + 1 else m[0], TO_NOW.sub(' ', text))
+	since = SINCE.search(text)
+	if not since or UNTIL.search(plain):
+		return None
+	first, years = int(since['since'] or since['on']), list(YEAR.finditer(plain))
+	others = [int(y[0]) for y in years if int(y[0]) != first]
+	if others:
+		if min(others) < first or MORE_END.search(plain):
+			return None
+		for a, b in zip(years, years[1:]):
+			between = plain[a.end():b.start()]
+			if int(a[0]) == first != int(b[0]) and (JOINED.search(between) or not ASIDE.search(between)):
+				return None
+	return text, first, others
+
+
+def _chosen_end(args, said, text):
+	"""Whether the end of the call ARGS may be that of the user in other words (OWN_END in TEXT, their message with the
+	year), or of a later message without years (SAID, all of them)."""
+	asked = [t for t in said if not CHOICE.match(t)]  # a later message may ask for other years, without giving them
+	return bool(OWN_END.search(TO_NOW.sub(' ', text)) or (asked and asked[-1] != text))
+
+
+def _from_since(args, year):
+	"""Whether the call ARGS begins in the YEAR that the user asks for, or where its data begin; None if it cannot be known
+	(unknown data, or a date that the tool will refuse)."""
+	try:
+		first = max(year, int((coverage.record(catalog.find(
+			args['variable'], args.get('sensor'), args.get('collection'))) or '0')[0][:4]))
+		return year - 1 <= int(args['start'][:4]) <= first + 1
+	except (KeyError, ValueError, TypeError):
+		return None
+
+
 def open_end(args, said, today=None, tool=None, cloud=False):
 	"""ARGS of a call of TOOL with the end of its data, when the last message of the user that gives a year (SAID, all of
-	them) asks «desde 2018» («since 2018») with no end and the model gives another one: up to today, or up to the last
+	them) asks «desde 2018» («since 2018») with no end (open_since) and the model gives another one: up to today, or up to the last
 	image of data that have ended. A series by years with a season (or of the snow melt-out day, which has its own) ends
 	with its last complete season: without it, «since 2000» lost the snow of 2025-26, over in May; with the one in progress, its
-	first months count as a whole one. The small models end it at the end of a year, or at today's day of the year asked for.
+	first months count as a whole one (not in the anomalies, which leave it out themselves and say so). The small models end it at
+	the end of a year, or at today's day of the year asked for.
 	The big ones of the cloud (CLOUD) mostly give the end that they want, so theirs changes only in the series that start in that year
 	(OPEN_SERIES), not by days, that end at most FORGOTTEN years ago, if that message is the last one and gives no end in other
-	words (OWN_END); by years without a season, only up to the last whole year."""
+	words (OWN_END); by years without a season, only up to the last whole year. So does that of any model when the message names
+	more years, which may be those of another call: «since 1985, and how was the drought of 2022 and 2023?» lost the summer of
+	2026. There, an end in one of those years is not one that the user asked for, however long ago."""
 	now = today or dt.date.today()
 	today = min(now.isoformat(), last_image(args) or '9999')
 	end, start = args.get('end'), args.get('start')
-	text = next((t for t in reversed(said) if YEAR.search(t)), '')
-	since = SINCE.search(text)
-	if not isinstance(end, str) or not since or len(YEAR.findall(text)) != 1 or UNTIL.search(text):
+	found = open_since(said)
+	if not isinstance(end, str) or not found:
 		return args
-	step = args.get('step') or ('annual' if tool in YEARLY else 'monthly')
-	if cloud:
-		asked = [t for t in said if not CHOICE.match(t)]  # a later message may ask for other years, without giving them
-		if OWN_END.search(text) or (asked and asked[-1] != text):
+	text, year, others = found
+	if str(start)[:4].isdigit() and int(start[:4]) in others:  # the call of one of the other years
+		return args
+	step = open_step(tool, args)
+	careful = cloud or bool(others)
+	if careful:
+		if not step or step == 'daily' or _chosen_end(args, said, text) or not _from_since(args, year):
 			return args
 		try:
-			first = max(int(since[1] or since[2]), int((coverage.record(catalog.find(
-				args['variable'], args.get('sensor'), args.get('collection'))) or '0')[0][:4]))
-			chosen = not int(since[1] or since[2]) - 1 <= int(start[:4]) <= first + 1 or int(end[:4]) < now.year - FORGOTTEN
-		except (KeyError, ValueError, TypeError):  # unknown data, or a date that the tool will refuse
+			last = int(end[:4])
+		except ValueError:  # a date that the tool will refuse
 			return args
-		if tool not in OPEN_SERIES or step == 'daily' or chosen:
+		if last < now.year - FORGOTTEN and last not in others:
 			return args
-	if tool in OPEN_SERIES and step == 'annual':
+	if step == 'annual':
 		season = services.season_used(args.get('variable'), args.get('sensor'), args.get('season'))
-		whole = last_whole(args, season, now) if season or cloud else None
+		whole = last_whole(args, season, now) if season or careful else None
 		if whole and season:
-			begun = [a for _, a, _ in composite.windows((start, max(end, whole)), season) if a.isoformat() > whole]
+			begun = tool != 'anomalies' and [a for _, a, _ in composite.windows((start, max(end, whole)), season) if a.isoformat() > whole]
 			return {**args, 'end': whole} if end < whole or begun else args
-		if cloud:
+		if careful:
 			return {**args, 'end': whole} if whole and end < whole else args
-	if cloud and end >= (now.replace(day=1) - dt.timedelta(days=1)).isoformat():  # its months are whole
+	if careful and end >= (now.replace(day=1) - dt.timedelta(days=1)).isoformat():  # its months are whole
 		return args
 	return {**args, 'end': today} if end < today else args
+
+
+def early_end(args, said, tool, today=None):
+	"""The warning of a result by years of TOOL whose period (ARGS) ends before the last complete season or year of its data
+	although the user asked for one with no end («since 1985»: open_since) and gave none in other words; None otherwise. The
+	end is that of the model, which open_end left."""
+	found = open_since(said)
+	if not found or open_step(tool, args) != 'annual' or not isinstance(args.get('end'), str) or _chosen_end(args, said, found[0]) \
+			or not _from_since(args, found[1]):
+		return None
+	if str(args.get('start'))[:4].isdigit() and int(args['start'][:4]) in found[2]:  # the call of one of the other years
+		return None
+	season = services.season_used(args.get('variable'), args.get('sensor'), args.get('season'))
+	whole = last_whole(args, season, today)
+	if not whole or args['end'][:10] >= whole:
+		return None
+	return (f"this result ends on {args['end'][:10]}, but its data reach the last complete {'season' if season else 'year'}, which ended on "
+	        f'{whole}: the years after {args["end"][:10]} are not in it')
 
 
 def end_note(args, asked):
@@ -2144,28 +2235,118 @@ def series_figures(item, lang='en'):
 	return text[0].upper() + text[1:] if len(found) == 1 else text
 
 
+def _ha(v, es, spec=',.1f'):
+	"""The hectares V with the format SPEC, in Spanish if ES."""
+	text = f'{v:{spec}}'
+	if not float(text.replace(',', '')):  # not «-0.0»
+		text = text.lstrip('+-')
+	return report_es.number(text) if es else text
+
+
+def _area_rows(result):
+	"""The rows of the summary of an area by class by steps (RESULT) for its key figures, by region and from the upper class
+	down: with one break, only the upper class (the other is the rest)."""
+	rows = [s for s in (result.get('summary') if isinstance(result, dict) and result.get('step') else None) or []
+	        if isinstance(s, dict)]
+	regions, codes = list(dict.fromkeys(s.get('region') for s in rows)), sorted({s.get('class') for s in rows}, reverse=True)
+	rows = [s for s in rows if len(codes) != 2 or s.get('class') == codes[0]]
+	return sorted(rows, key=lambda s: (regions.index(s.get('region')), -s.get('class')))
+
+
+def trend_words(t, es, unit=True):
+	"""The trend T of the hectares of a class (classes.hectares_trend) in words, in Spanish if ES: «-3.2 ha per year, not significant
+	(p = 0.31)»; without UNIT, its slope alone."""
+	said = lambda text: report_es.number(text) if es else text  # noqa: E731
+	word = ('significativa' if t['significant'] else 'no significativa') if es else ('significant' if t['significant'] else 'not significant')
+	if classes.flat(t):
+		word += (f" ({'sube' if t['tau'] > 0 else 'baja'}, aunque muchos años son iguales)" if es else
+		         f" ({'it rises' if t['tau'] > 0 else 'it falls'}, although many years are equal)")
+	text = (f"{said(classes.slope_text(t['slope']))}{(' ha por año' if es else ' ha per year') if unit else ''}, {word} "
+	        f"({said(classes.p_text(t['p_value']))})")
+	if t['significant'] and (t.get('p_ar1') or 0) >= classes.TREND_ALPHA:
+		text += (', pero no si cada año depende del anterior (MK-AR1, ' if es else ', but not if each year depends on the one before (MK-AR1, '
+		         ) + said(classes.p_text(t['p_ar1'])) + ')'
+	if t.get('unsure'):
+		text += ', dudosa por los píxeles sin datos' if es else ', unsure for the pixels without data'
+	return text
+
+
+MAX_TABLE = 12  # rows of the table of the key figures of an area by class
+
+
+def area_table(item, lang='en'):
+	"""The table of the key figures of the area by class ITEM by steps with several classes or regions, in LANG ('en' or 'es'), for
+	the page: {'head': [...], 'rows': [[...]], 'note': area_notes}, a row per class (and region): by years, the trend of its hectares,
+	and those of the first, the lowest, the highest and the last step. None with a single row (area_figures says it in a line) or without values."""
+	result, es = item.get('result'), lang == 'es'
+	every = _area_rows(result)
+	rows = [s for s in every if all(isinstance(s.get(k), dict) and isinstance(s[k].get('ha'), (int, float))
+	                                for k in ('first', 'lowest', 'highest', 'last'))]
+	if len(every) < 2 or not rows:
+		return None
+	several, trend = len({s.get('region') for s in every}) > 1, any(s.get('trend') for s in rows)
+	head = (['Zona'] if es else ['Region']) if several else []
+	head += (['Clase'] if es else ['Class']) + ((['Tendencia (ha por año)'] if es else ['Trend (ha per year)']) if trend else [])
+	head += [f'{name} (ha)' for name in (('Primero', 'Mínimo', 'Máximo', 'Último') if es else ('First', 'Lowest', 'Highest', 'Last'))]
+	out = []
+	for s in rows[:MAX_TABLE]:
+		out.append(([str(s['region'])] if several else []) + [report_es.cell(s['label']) if es else str(s['label'])] + (
+			[trend_words(s['trend'], es, unit=False) if s.get('trend') else '–'] if trend else []) + [
+			f"{_ha(s[k]['ha'], es)} ({s[k].get('name') or s[k].get('date')})" for k in ('first', 'lowest', 'highest', 'last')])
+	return {'head': head, 'rows': out, 'note': area_notes(every, result, es).strip()}
+
+
+def area_notes(rows, result, es):
+	"""What goes with the table of the key figures ROWS (_area_rows) of the area by class RESULT, in Spanish if ES: the years of
+	the trend and its test, how many steps are not used and how many rows are not shown."""
+	unit = steps_words(result['step'], result.get('season'), es)
+	tested = [s['trend'] for s in rows if s.get('trend')]
+	text = ''
+	if tested:
+		first, last = min(t['first_year'] for t in tested), max(t['last_year'] for t in tested)
+		text += (f' Tendencia de {first} a {last} (pendiente de Sen y prueba de Mann-Kendall al 0,05): usa todos los años, mientras que la '
+		         'diferencia entre dos depende de si fueron secos o húmedos. Lo que gana una clase lo pierden otras.' if es else
+		         f" Trend from {first} to {last} (Sen's slope and the Mann-Kendall test at 0.05): it uses every year, while the difference "
+		         'between two depends on whether they were dry or wet. What one class gains, others lose.')
+	elif result['step'] == 'annual':
+		text += f' Sin tendencia: hacen falta {classes.TREND_YEARS} años con datos suficientes.' if es else \
+			f' No trend: it needs {classes.TREND_YEARS} years with enough data.'
+	left = {s.get('region'): len(s.get('left_out') or []) for s in rows}
+	most = max(left.values())
+	if len(set(left.values())) == 1:
+		text += left_text(most, unit, es)
+	elif most:
+		text += f" Sin usar (pocos datos o incompletos), como mucho {most} {unit[most > 1]} de una zona." if es else \
+			f' Not used (few data or incomplete): up to {most} {unit[most > 1]} of a region.'
+	empty = list(dict.fromkeys(str(s.get('region')) for s in rows if not s.get('first')))
+	if empty:
+		text += f" Sin datos suficientes: {', '.join(empty)}." if es else f" Without enough data: {', '.join(empty)}."
+	more = sum(bool(s.get('first')) for s in rows) - MAX_TABLE
+	if more > 0:
+		text += f' {more} filas más, en la tabla del resultado.' if es else f' {more} more rows, in the table of the result.'
+	return text
+
+
 def area_figures(item, lang='en'):
 	"""The key line of the area by class ITEM by steps, written by the program from its summary, in LANG ('en' or 'es'): «0 or
 	more: 250.1 ha (2018), lowest 128.3 ha (2023) and last 337.0 ha (2026). From the first to the last, +86.9 ha (+34.7 %);
 	from the first to the lowest, -121.8 ha (-48.7 %); from the lowest to the last, +208.7 ha (+162.7 %).» With one break,
-	of the upper class only (the other is the rest); the steps with little data are left out, and it says how many. Of the
-	classes of a trend, the hectares expected by chance (classes.chance_text). None without them, steps or values."""
+	of the upper class only (the other is the rest); the steps with little data are left out, and it says how many. By years, also
+	the trend of the hectares (classes.hectares_trend). With several classes or regions, only what its table (area_table) has: nine
+	differences in a paragraph could not be read. Of the classes of a trend, the hectares expected by chance (classes.chance_text).
+	None without them, steps or values."""
 	result, es = item.get('result'), lang == 'es'
 	if isinstance(result, dict) and isinstance(result.get('by_chance'), dict):  # of a trend: how much of it chance alone gives
-		return (report_es if lang == 'es' else classes).chance_text(result['by_chance'])
-	rows = [s for s in (result.get('summary') if isinstance(result, dict) and result.get('step') else None) or []
-	        if isinstance(s, dict)]
+		return (report_es if es else classes).chance_text(result['by_chance'])
+	rows = _area_rows(result)
 	if not rows:
 		return None
-	regions, codes = list(dict.fromkeys(s.get('region') for s in rows)), sorted({s.get('class') for s in rows}, reverse=True)
-	rows = [s for s in rows if len(codes) != 2 or s.get('class') == codes[0]]
-	rows.sort(key=lambda s: (regions.index(s.get('region')), -s.get('class')))
+	if area_table(item, lang):
+		return 'hectáreas de cada clase.' if es else 'hectares of each class.'
+	regions = list(dict.fromkeys(s.get('region') for s in rows))
 
 	def number(v, spec=',.1f'):
-		text = f'{v:{spec}}'
-		if not float(text.replace(',', '')):  # not «-0.0»
-			text = text.lstrip('+-')
-		return report_es.number(text) if es else text
+		return _ha(v, es, spec)
 
 	def at(step):
 		return f"{number(step['ha'])} ha ({step.get('name') or step.get('date')})"
@@ -2203,6 +2384,8 @@ def area_figures(item, lang='en'):
 			('first_lowest', 'from the first to the lowest', 'del primero al mínimo'),
 			('lowest_last', 'from the lowest to the last', 'del mínimo al último')) if c.get(k) and (inner or k == 'first_last')]
 		said = '; '.join(f'{sp if es else en}, {change(c[k])}' for k, en, sp in parts)
+		if s.get('trend'):
+			said += f"{'. Tendencia de todos los años' if es else '. Trend of all the years'}: {trend_words(s['trend'], es)}"
 		return text + (f' {said[0].upper()}{said[1:]}.' if said else '') + out
 
 	text = ' '.join(one(s) for s in rows[:MAX_FIGURES])
@@ -2395,7 +2578,8 @@ def told_areas(result, limit):
 		found = sorted((s for s in result.get('summary') or [] if s.get('first')), key=lambda s: -float(s.get('class') or 0))
 		for s in found[:TOLD_SUMMARY]:
 			line = (f"{s['region']}, " if several else '') + f"{s['label']}: " + ', '.join(
-				f"{k} {number(s[k]['ha'])} ({s[k]['name']})" for k in ('first', 'lowest', 'highest', 'last')) + '\n'
+				f"{k} {number(s[k]['ha'])} ({s[k]['name']})" for k in ('first', 'lowest', 'highest', 'last')) + (
+				f"; trend {classes.trend_text(s['trend'])}" if s.get('trend') else '') + '\n'
 			if len(text) + len(line) + len(note) <= limit // 2:
 				text += line
 		text += 'Each step:\n'
@@ -2439,7 +2623,10 @@ def episode_steps(result, args):
 
 # what the model gets with the values of the anomalies: it said only that the years of the drought were in the table
 # after the hectares of an area by class by steps
-AREAS_ASKED = (' Under your answer, the page writes the hectares of the first step, the lowest and the last, and their differences. Answer how '
+AREAS_ASKED = (' Under your answer, the page writes the hectares of the first step, the lowest and the last and, by years, the trend of each '
+               'class. If the user asks whether the area has changed over the years, answer with that trend (its slope and whether it is '
+               'significant; not significant is not a proof that nothing changed), never with the difference between two years, which depends '
+               'on whether they were dry; without a trend, say that there are too few years for one. Answer how '
                'much was lost, when and whether it came back with these hectares (rule 2 does not forbid it: they are figures, '
                'not an interpretation), say the break used, and do not say what caused it.')
 # and after those of a burn severity: that of the lava of La Palma came out as 120 «burned» ha of a field of some 1,200
@@ -3758,7 +3945,7 @@ class Assistant:
 		        'image': images[0] if images else None, 'title': title, 'title_es': self.titled_es(tool, args),
 		        **(kept or limit)}
 		text = pixels_warning(item, self.results, self.region_name)
-		more = [t for t in (text, unfinished(result, args) if tool == 'anomalies' else None) if t]
+		more = [t for t in (text, unfinished(result, args) if tool == 'anomalies' else None, early_end(args, self.said(), tool)) if t]
 		if more and isinstance(result.get('warnings') or [], list):  # in its card, the report and what the model gets
 			result['warnings'] = [*(result.get('warnings') or []), *more]
 		if tool == 'area_by_class' and item['image'] and item['title_es']:  # its chart in Spanish, for the page and the report
@@ -4032,6 +4219,8 @@ class Assistant:
 			if text:
 				events.append({'type': 'figures', 'id': n, 'text': f'Result {n}: {text}',
 				               'text_es': f"Resultado {n}: {key_figures(item, 'es')}"})
+				if item['tool'] == 'area_by_class' and area_table(item):
+					events[-1].update(table=area_table(item), table_es=area_table(item, 'es'))
 		mine = [r for r in self.results if r['id'] in {e['id'] for e in events}]
 		tables = {r['id'] for r in mine if r['tool'] == 'trend_table'}
 		separate = apart(mine)
