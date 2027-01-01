@@ -367,8 +367,27 @@ que se dan son **orientativos**: dependen del lugar, la época y el sensor. Las 
   donde absorbe.
 - **Cómo se lee**: sube con la clorofila. Es un índice relativo, no una concentración: para pasar a mg/m³ hay que
   calibrarlo con muestras de agua.
-- **Cuidado**: solo tiene sentido en píxeles de agua: dibuja el polígono de la masa de agua. El filtro de agua está desactivado por defecto. El fondo de las aguas poco
-  profundas y la vegetación acuática lo alteran. En agua clara y oscura B5 y B4 están cerca de 0 y el índice es ruido, a
+- **Solo el agua**: en tierra el NDCI tiene valor, pero no es clorofila del agua. Si más del 5 % de la región no es agua, el
+  resultado (serie, tendencia, anomalías, comparación, estadísticas o superficies) lleva un **aviso** con ese porcentaje. Para
+  quedarte solo con el agua, dibuja su contorno o pon la condición `where` `[{"variable": "NDWI", "sensor": "Sentinel-2",
+  "min": 0}]`. En el sitio Ramsar del Mar Menor (julio a octubre, 2017-2026) el 12 % no es agua: la media de 2022 es −0,023 con todo
+  y −0,040 solo con el agua, y toda la diferencia entre años es de 0,03. El límite del 5 % es de MonitorEO.
+- **Una sola máscara para todo el periodo**: esa condición usa el NDWI medio del periodo, no el de cada imagen. Una
+  floración densa en la superficie, o el reflejo del sol, puede reflejar más infrarrojo que verde y parecer tierra ese día:
+  en la Albufera de Valencia, el 14 de junio de 2022, el NDWI de la imagen era negativo en el 81 % de los píxeles que son agua en
+  la media del año. Una floración que dure casi todo el periodo sí puede quedar fuera: compruébalo en el mapa.
+- **Colores**: la rampa de la clorofila, de verde claro (menos) a verde oscuro (más); sus cambios, tendencias y anomalías van de
+  azul (menos) a marrón (más), porque más clorofila en una laguna no es una mejora ([Colores de los
+  mapas](#colores-de-los-mapas)).
+- **En el Mar Menor**: el NDCI de MonitorEO no está calibrado allí. Si necesitas mg/m³, hay modelos publicados con Sentinel-2 y
+  muestras de la laguna: [Zhan et al. (2022)](https://doi.org/10.23818/limn.41.18), con (R560 + R705) / (R560 + R665) y un error (RMSE)
+  de 2,6 mg/m³, y [Caballero et al. (2022)](https://doi.org/10.3390/rs14122744), con Sentinel-2 y Landsat 8 en 2021 y un error mediano
+  de 0,41 mg/m³. Corrigen la atmósfera con procesadores para el agua (C2RCC y ACOLITE), no con el de las imágenes de
+  MonitorEO (Sen2Cor), así que sus coeficientes no se pueden aplicar sin más a estas reflectancias.
+- **Cuidado**: el filtro de agua está desactivado por defecto. En los márgenes poco profundos, las praderas marinas, las macroalgas y
+  el fondo suben el NDCI sin que haya más clorofila en el agua: las plantas sumergidas también reflejan en el borde rojo, y
+  esa señal se ve donde hay poca agua encima y casi se pierde a más profundidad ([Dierssen et al.,
+  2019](https://doi.org/10.3390/rs11141664)). En agua clara y oscura B5 y B4 están cerca de 0 y el índice es ruido, a
   menudo muy por debajo de 0, así que los píxeles de cada imagen con B5 + B4 menor que 0,02 (una reflectancia media de
   0,01, más o menos el doble de la [incertidumbre de una reflectancia de superficie](https://doi.org/10.1029/2007JD009662))
   no tienen dato. El umbral es de MonitorEO. En 16 km² del Mar Menor la media de noviembre de 2021 era −0,56 con todos
@@ -2235,6 +2254,8 @@ Un **cambio** (la pendiente de una tendencia, una diferencia entre periodos, una
 de rojo (menos) a verde (más) o, en una **temperatura** (`LST`, `LST_NIGHT`, `TMEAN`, `TMIN`, `TMAX`), de azul (más frío) a rojo
 (más cálido), los colores habituales de los mapas de calentamiento, que también distinguen quienes confunden el rojo y el
 verde. En los aerosoles (`ARSL`), cuyo aumento no es bueno ni malo por sí mismo, va de morado (menos) a naranja (más).
+En la clorofila del agua (`NDCI`, `Chl-a`), cuyo aumento suele ser un problema, va de azul (menos) a marrón (más), sin el verde
+que se lee como una mejora.
 
 La rampa de colores de cada mapa se **estira entre los percentiles 1 y 99 de sus propios valores en la región**: el
 primer color para el 1 % de píxeles más bajo, el último para el 1 % más alto y, entre ellos, la rampa de la variable.
@@ -2277,15 +2298,17 @@ mantiene por defecto sus percentiles 2 y 98, de las tres bandas juntas
   La paleta que da el resultado tiene entre 50 y 256 colores, separados por igual en valor, para que cualquier programa la pinte
   bien; por encima de unas 500 veces el mínimo, los valores más bajos tienen menos contraste del que les daría una escala
   logarítmica exacta (la barra de la leyenda lo muestra tal como es).
-- **El azul de los índices de vegetación es solo para los valores por debajo de 0** (`NDVI`, `EVI`, `MSAVI2`, `LAI`, `CLre` y
-  `CLreB7`): el azul del comienzo de su rampa va del mínimo del mapa a 0, y de 0 (o del mínimo, si es mayor) al máximo la
+- **El azul de los índices de vegetación es solo para los valores por debajo de 0** (`NDVI`, `EVI`, `MSAVI2`, `LAI`, `CLre`,
+  `CLreB7` y `WAVI`): el azul del comienzo de su rampa va del mínimo del mapa a 0, y de 0 (o del mínimo, si es mayor) al máximo la
   rampa va del marrón al verde oscuro. Un mapa sin valores negativos no tiene azul. Antes el azul era el color del valor más bajo
   de cada mapa, fuera cual fuera, y una colada de lava con un NDVI de 0,02 parecía un lago. El azul **no es una máscara de
   agua**: el agua suele tener un NDVI negativo, pero también lo tienen la nieve, las nubes que quedaron y algunas
   superficies oscuras, y el agua turbia o con algas puede tenerlo positivo. Para el agua están el `NDWI` y la
   [superficie por clase](#superficie-por-clase). La desviación típica y el coeficiente de variación de estos índices no
   tienen azul.
-- **La rampa de la clorofila** (`Chl-a`) es *algae* de cmocean, de verde claro a verde muy oscuro ([Thyng et al.,
+- **El `NDWI` de MODIS** (el de Gao, de la humedad de la vegetación) tiene la rampa del `LSWI`: la vegetación más seca es blanca o
+  marrón, no azul.
+- **La rampa de la clorofila** (`Chl-a` y `NDCI`) es *algae* de cmocean, de verde claro a verde muy oscuro ([Thyng et al.,
   2016](https://doi.org/10.5670/oceanog.2016.66)): su claridad baja siempre y a pasos parecidos, así que el orden se lee
   también sin distinguir el rojo del verde, o impreso en gris. La anterior iba de azul a naranja y a verde.
 - **Escalas fijas**: la tau de una tendencia (de −1 a 1) y su p-valor (de 0 a 0,1); los mapas de clases (usos del suelo,

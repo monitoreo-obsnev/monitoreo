@@ -361,8 +361,25 @@ are B2 (blue), B3 (green), B4 (red), B5 (red edge, 705 nm), B7 (red edge, 783 nm
   where it absorbs.
 - **How to read it**: it rises with chlorophyll. It is a relative index, not a concentration: to turn it into mg/m³ it
   has to be calibrated with water samples.
-- **Beware**: it only makes sense on water pixels: draw the polygon of the water body. The water filter is off by default. The bottom of shallow waters and aquatic
-  vegetation alter it. In clear, dark water B5 and B4 are near 0 and the index is noise, often far below 0, so the pixels
+- **Only the water**: on land the NDCI has a value, but it is not chlorophyll of the water. If more than 5 % of the region is not
+  water, the result (series, trend, anomalies, comparison, statistics or areas) has a **warning** with that percentage. To keep
+  only the water, draw its outline or give the condition `where` `[{"variable": "NDWI", "sensor": "Sentinel-2", "min": 0}]`. In
+  the Ramsar site of the Mar Menor (July to October, 2017-2026) 12 % is not water: the mean of 2022 is −0.023 with everything and
+  −0.040 with only the water, and the whole difference between years is 0.03. The limit of 5 % is of MonitorEO.
+- **One mask for the whole period**: that condition uses the mean NDWI of the period, not that of each image. A dense bloom at the
+  surface, or sunglint, can reflect more near infrared than green and look like land on that day: in the Albufera of Valencia, on 14
+  June 2022, the NDWI of the image was negative on 81 % of the pixels that are water in the mean of the year. A bloom that lasts
+  most of the period can still be left out: check it on the map.
+- **Colours**: the ramp of the chlorophyll, from light green (less) to dark green (more); its changes, trends and anomalies go
+  from blue (less) to brown (more), because more chlorophyll in a lagoon is not an improvement ([Map colours](#map-colours)).
+- **In the Mar Menor**: the NDCI of MonitorEO is not calibrated there. If you need mg/m³, there are published models with
+  Sentinel-2 and samples of the lagoon: [Zhan et al. (2022)](https://doi.org/10.23818/limn.41.18), with (R560 + R705) / (R560 + R665) and
+  an error (RMSE) of 2.6 mg/m³, and [Caballero et al. (2022)](https://doi.org/10.3390/rs14122744), with Sentinel-2 and Landsat 8 in 2021
+  and a median error of 0.41 mg/m³. They correct the atmosphere with processors for water (C2RCC and ACOLITE), not with that
+  of the images of MonitorEO (Sen2Cor), so their coefficients cannot simply be applied to these reflectances.
+- **Beware**: the water filter is off by default. In shallow margins, seagrass, macroalgae and the bottom raise the NDCI without
+  more chlorophyll in the water: submerged plants reflect in the red edge too, a signal that is seen under little water and is
+  almost lost deeper ([Dierssen et al., 2019](https://doi.org/10.3390/rs11141664)). In clear, dark water B5 and B4 are near 0 and the index is noise, often far below 0, so the pixels
   of each image where B5 + B4 is below 0.02 (a mean reflectance of 0.01, about twice the
   [uncertainty of a surface reflectance](https://doi.org/10.1029/2007JD009662)) have no data. The threshold is of
   MonitorEO. In 16 km² of the Mar Menor the mean of November 2021 was −0.56 on all the pixels, and only 1 % of them pass
@@ -2197,7 +2214,8 @@ the region instead of a colour ramp, and its GeoTIFF, the codes of the classes, 
 A **change** (the slope of a trend, a difference between periods, a z) has a ramp symmetric around 0: from red (less) to
 green (more), or, for a **temperature** (`LST`, `LST_NIGHT`, `TMEAN`, `TMIN`, `TMAX`), from blue (cooler) to red (warmer), the
 usual colours of the maps of warming, which people who do not tell red from green can read too. For the aerosols (`ARSL`),
-whose increase is neither good nor bad by itself, it goes from purple (less) to orange (more).
+whose increase is neither good nor bad by itself, it goes from purple (less) to orange (more). For the chlorophyll of the water (`NDCI`,
+`Chl-a`), whose increase is often a problem, it goes from blue (less) to brown (more), without the green that reads as an improvement.
 
 The colour ramp of every map is **stretched between the percentiles 1 and 99 of its own values over the region**: the
 first colour for the lowest 1 % of the pixels, the last one for the highest 1 % and, between them, the ramp of the
@@ -2238,14 +2256,16 @@ and 98 by default, of the three bands together ([True colour](#true-colour-rgb-o
   result has 50 to 256 colours, evenly spaced in value, so that any program paints it right; beyond about 500 times the
   minimum, the lowest values have less contrast than an exact logarithmic scale would give them (the bar of the legend
   shows it as it is).
-- **The blue of the vegetation indices is only for the values below 0** (`NDVI`, `EVI`, `MSAVI2`, `LAI`, `CLre` and `CLreB7`):
+- **The blue of the vegetation indices is only for the values below 0** (`NDVI`, `EVI`, `MSAVI2`, `LAI`, `CLre`, `CLreB7` and `WAVI`):
   the blue at the start of their ramp goes from the minimum of the map to 0, and from 0 (or from the minimum, if higher) to the
   maximum the ramp goes from brown to dark green. A map without negative values has no blue. Before, blue was the colour of the
   lowest value of each map, whatever it was, and a lava flow with an NDVI of 0.02 looked like a lake. The blue is **not a water
   mask**: water usually has a negative NDVI, but so do snow, clouds left and some dark surfaces, and turbid water or water with
   algae can have a positive one. For the water there are the `NDWI` and the [area by class](#area-by-class). The standard
   deviation and the coefficient of variation of these indices have no blue.
-- **The ramp of the chlorophyll** (`Chl-a`) is *algae* of cmocean, from light green to a very dark green ([Thyng et al.,
+- **The `NDWI` of MODIS** (that of Gao, of the moisture of the vegetation) has the ramp of the `LSWI`: the driest vegetation is white
+  or brown, not blue.
+- **The ramp of the chlorophyll** (`Chl-a` and `NDCI`) is *algae* of cmocean, from light green to a very dark green ([Thyng et al.,
   2016](https://doi.org/10.5670/oceanog.2016.66)): its lightness always goes down, in similar steps, so that its order is
   read also without telling red from green, or printed in grey. The former one went from blue to orange and to green.
 - **Fixed scales**: the tau of a trend (−1 to 1) and its p-value (0 to 0.1); the maps of classes (land cover,

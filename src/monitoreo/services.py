@@ -214,6 +214,10 @@ def _cited(fn):
 			if water and water not in (out.get('warnings') or []):
 				out['warnings'] = list(out.get('warnings') or []) + [water]
 				warnings.warn(water, coverage.OpenWaterMeanWarning, stacklevel=2)
+			land = land_warning(fn.__name__, a)
+			if land and land not in (out.get('warnings') or []):
+				out['warnings'] = list(out.get('warnings') or []) + [land]
+				warnings.warn(land, coverage.LandInRegionWarning, stacklevel=2)
 			out.update(references.cite(fn.__name__, a))
 			# the sections of the manual (the wiki) that explain its variables, to give next to the results
 			from . import wiki
@@ -273,6 +277,49 @@ def open_water_warning(tool, args):
 		if text:
 			return text
 	return None
+
+
+# the tools whose values, areas or changes are those of every pixel of the region
+OVER_THE_REGION = OF_THE_REGION + ('region_stats', 'area_by_class', 'trend_map', 'compare_map')
+LAND_PIXELS = 20_000  # the pixels, at most, on which the water of a region is measured (bigger ones in a bigger region)
+
+
+def land_warning(tool, args):
+	"""The warning that the region of the call of TOOL with the arguments ARGS has land, which the NDCI counts (coverage.land_warning), if
+	its values are those of every pixel of the region (OVER_THE_REGION); None when its conditions already keep the
+	water. It asks Earth Engine for the fraction of the region with water (_water_share), only for that variable."""
+	if tool not in OVER_THE_REGION or args.get('landcover') or args.get('image') or coverage.keeps_water(args.get('where')):
+		return None
+	for name, sensor, collection, ref, metric in (
+			(args.get('variable'), args.get('sensor'), args.get('collection'), args.get('ref'), args.get('metric')),
+			(args.get('other_variable'), args.get('other_sensor') or args.get('sensor'), args.get('other_collection'), None,
+			 args.get('other_metric') or args.get('metric'))):
+		entry = references._entry(name, sensor, collection, ref) if name or ref else None
+		if not coverage.land_counts(entry, metric):
+			continue
+		try:
+			water = _water_share(args)
+			if water is None:  # no pixel with data
+				return None
+		except Exception:  # the warning is the safe side
+			water = None
+		return coverage.land_warning(entry, water)
+	return None
+
+
+def _water_share(args):
+	"""The fraction of the pixels of the region of the arguments ARGS of a call (those of its where) that the condition
+	coverage.KEEP_WATER keeps in its period and season, on LAND_PIXELS pixels at most; None without any pixel with data."""
+	with coverage.collect(), warnings.catch_warnings():  # the warnings of this NDWI are not about the result
+		warnings.simplefilter('ignore')
+		spec = {'period': [str(args['start']), str(args.get('end') or dt.date.today())], 'season': args.get('season')}
+		[(ndwi, least, _)] = variables.where_specs(dict(spec, where=[coverage.KEEP_WATER]))
+		geom = areas.region(args['region']).geometry()
+		water = variables.image(ndwi, geom, 10).select(0).gte(least).rename('water')
+		if args.get('where') or args.get('exclude_landcover'):
+			water = water.updateMask(variables.mask(dict(spec, where=args.get('where'), exclude_landcover=args.get('exclude_landcover')),
+			                                        geom, 10))
+		return water.reduceRegion(ee.Reducer.mean(), geom, 10, maxPixels=LAND_PIXELS, bestEffort=True, tileScale=4).get('water').getInfo()
 
 
 def sea_warning(args):

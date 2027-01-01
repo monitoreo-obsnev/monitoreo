@@ -1449,7 +1449,7 @@
 	// without images of its data, Landsat not harmonized, see mo.checkPeriod) and under it the data its values come from («Data: ...», as the
 	// charts of the package), those of the computation that is running (runNotes: a click that fails before it
 	// starts, or a newer one, does not change them), and the disclaimer
-	var runNotes = mo.notes();
+	var runNotes = mo.notes(), lateNotes = null;
 	function show(widgets, bare) {
 		busy = false;
 		oneMap();
@@ -1462,6 +1462,8 @@
 		results.add(resultsNav);  // the buttons of a narrow window (layout), empty in a wide one
 		var notes = runNotes;
 		if (!bare && notes.warnings.length) results.add(ui.Label('⚠ ' + notes.warnings.join('\n⚠ '), WARNING));
+		lateNotes = bare ? null : ui.Panel();  // the warning that comes after the result (noteLand)
+		if (lateNotes) results.add(lateNotes);
 		widgets.forEach(function (w) { results.add(w); });
 		if (!bare) manualLinks().forEach(function (w) { results.add(w); });  // what each variable is, in the wiki
 		var source = bare ? null : mo.sourceText(notes);
@@ -2902,6 +2904,31 @@
 		if (text) mo.noteWarning(text);
 	}
 
+	// The warning that the region has land, which the NDCI counts (mo.landWarning): that of the entry of the panel, or of the
+	// right axis OTHER, with METRIC. The fraction with water is a request of its own beside the computation ID, which does not wait for
+	// it: the warning goes with the others, or under them if the result is already shown
+	function noteLand(id, metric, other) {
+		var of = null, e = entry();
+		mo.withNotes(mo.noNotes(), function () {  // not about the result: those of its specs are already noted
+			[null, other].forEach(function (x, k) {
+				if (of || (k ? !x || x.custom : !e || e.custom)) return;
+				var s = specOf(null, metric);
+				if (k) s.ref = x.ref;
+				if (mo.landCounts(s, metric)) of = {e: k ? x : e, s: s};
+			});
+		});
+		if (!of) return;
+		ee.Dictionary({water: ee.List([mo.waterShare(of.s, state.region.geometry())])}).evaluate(function (v, error) {
+			if (id !== run) return;
+			var water = error || !v ? undefined : v.water[0];
+			if (water === null) return;  // no pixel with data
+			var text = mo.landWarning(of.e, water);
+			if (!text) return;
+			if (lateNotes) lateNotes.add(ui.Label('⚠ ' + text, WARNING));
+			else mo.withNotes(runNotes, function () { mo.noteWarning(text); });
+		});
+	}
+
 	// The warning that the mean or the median of the open-water NDWI over the region (that of the entry E, or of the right axis
 	// OTHER), with METRIC in each step, is not the surface of its water (mo.openWaterWarning), with those of the computation that is starting
 	function noteOpenWater(e, metric, other) {
@@ -3202,6 +3229,7 @@
 		var cr = colourRange();  // its errors before Earth Engine
 		var given = [cr.vmin !== null, cr.vmax !== null];
 		var id = start();
+		if (state.compareOn && !e.static) noteLand(id, state.mapMetric);
 		var compare = state.compareOn && !e.static;
 		var zMap = compare && state.zOn;
 		var band = e.static ? img() : compare ? img.select(zMap ? 'z' : 'difference') : img;
@@ -3489,6 +3517,7 @@
 		// the climate: on finer pixels, as regionStats (mo.finePixel)
 		var pixel = kind === 'landcover' ? scale : mo.reductionPixel(entry(), scale, state.info.area);
 		var id = start();
+		if (kind !== 'landcover') noteLand(id, kind === 'trend' ? state.trendMetric : state.mapMetric);
 		var covered = kind === 'breaks' || kind === 'trend';  // also the area without data (services.area_by_class)
 		var where = covered ? mo.whereMask(specOf(null, state.mapMetric), geom, scale) : null;
 		if (before) before(id, hectares);  // the warnings of the trend, and the years that its pixels need
@@ -3576,6 +3605,7 @@
 		var left = mo.partialSums(s, steps, metric, false, null, step);  // the totals with a part of their days
 		var name = title(e, [metricName(metric) + ' · ' + t('ac_' + step).toLowerCase(), s.period.join('/')]);
 		var id = start();
+		noteLand(id, metric);
 		mo.stepCounts(s, geom, steps).evaluate(guardedAsync(id, function (counts) {
 			var n = {};
 			steps.forEach(function (st, i) { n[st[0]] = counts[i]; });
@@ -3799,6 +3829,7 @@
 		var name = fmt(t('zoneTitle'), m.name, z.index);
 		var counted = state.mapMetric === 'count';  // the images counted: not the values of the data
 		var id = start();
+		noteLand(id, state.mapMetric);
 		mo.zoneStats(m.image, zone, state.region, scale, state.info.crs, e, state.info.area).evaluate(guardedAsync(id, function (fc) {
 			var rows = mo.withDataPixels(mo.zoneRows(fc.features, legend), e, scale, state.info.area);
 			if (!counted) noteFewPixels(rows, e, scale);
@@ -3845,6 +3876,7 @@
 		}
 		var counted = state.mapMetric === 'count';  // the images counted: not the values of the data
 		var id = start();
+		noteLand(id, state.mapMetric);
 		mo.zoneStats(m.image, zone, state.region, scale, state.info.crs, e, state.info.area,
 			cover && mo.zoneTiles(cover[0], scale)).evaluate(coverErrors(guardedAsync(id, function (fc) {
 			var rows = mo.withDataPixels(mo.classZoneRows(fc.features, z, state.lang), e, scale, state.info.area);
@@ -3876,6 +3908,7 @@
 		var name = fmt(t('regionStatsTitle'), m.name);
 		var counted = state.mapMetric === 'count';  // the images counted: not the values of the data
 		var id = start();
+		noteLand(id, state.mapMetric);
 		mo.regionStats(m.image, state.region, scale, state.info.crs, e, state.info.area, m.s).evaluate(guardedAsync(id, function (fc) {
 			var rows = mo.withDataPixels(mo.regionStatsRows(fc.features), e, scale, state.info.area);
 			function shown() {
@@ -4411,6 +4444,7 @@
 		var name = title(e, [metricName(metric) + ' ' + t('s_' + step).toLowerCase(), metricName(stat).toLowerCase(),
 			fmt(t('ofTheYears'), metricName(between).toLowerCase())], names.join(' ' + t('and') + ' '));
 		var id = start();
+		noteLand(id, metric, oe);
 		function fetch(spec, done) {  // the days with images of each variable, daily
 			function go(steps) {
 				fetchSeries(spec, metric, steps, id, function (rows, scale) {
@@ -4590,6 +4624,7 @@
 			metricName(state.stat).toLowerCase()]), ref[0] + ' / ' + ref[1], num(threshold));
 		var wins = step === '16-day' ? mo.windows(s.period, s.season) : [];
 		var id = start(), left = [];
+		noteLand(id, state.stepMetric);
 		function go(steps) {
 			var common = null;
 			if (mo.checkCommon(state.commonPixels, state.stat, step)) {
@@ -4750,6 +4785,7 @@
 		var name = title(e, [metricName(state.stepMetric) + ' ' + t('s_' + state.step).toLowerCase(),
 			metricName(state.stat).toLowerCase()]);
 		var id = start(), left = [];  // the steps with data in only a part of their days, and the years cut
+		noteLand(id, state.stepMetric);
 		function go(s, steps, regions, ring) {
 			fetchSeries(s, state.stepMetric, steps, id, function (rows, scale) {
 				rows = markedRows(s, rows, steps, left, false);  // partial, in the rows of an incomplete total
@@ -4999,6 +5035,7 @@
 		});
 		var name = title(e, [names[0] + ' / ' + names[1], metricName(state.stepMetric).toLowerCase()]);
 		var id = start();
+		noteLand(id, state.stepMetric);
 		seasonalSeries(a, step, state.stepMetric, id, function (ra, scale, sa) {
 			seasonalSeries(b, step, state.stepMetric, id, function (rb, other, sb) {
 				// both periods at once: the best step of the region may be of the other one
@@ -5173,6 +5210,7 @@
 		var first = mo.windows(s.period, s.season)[0][0];
 		var name = title(e, [t('trends'), metricName(state.trendMetric).toLowerCase()].concat(testName()));
 		var id = start();
+		noteLand(id, state.trendMetric);
 		var zoned = state.trendZones;
 		if (zoned) {
 			name = state.zoneCover ? fmt(t('zoneCoverTitle'), name, mo.landcoverMap(state.zoneCover).name + ' ' + state.zoneYear) :
@@ -5331,6 +5369,7 @@
 		var trend = trendOf(2);  // its errors and warnings
 		var cr = colourRange();  // tau and p_value keep their fixed ramps
 		var id = start();
+		noteLand(id, state.trendMetric);
 		var alpha = !q && state.significant ? 0.05 : null;
 		// the false discovery rate of Benjamini-Hochberg: first its threshold p*, from the p-values of the region
 		// every pixel of the data, or in a bigger region those under FDR_POINTS random points: never bigger pixels
@@ -5658,6 +5697,7 @@
 		var name = title(e, [t('recovery').toLowerCase(), fmt(t('recEventIs'), c[1])]);
 		var scale = mo.autoScale(mo.entryOf(s), state.info.area);
 		var id = start();
+		noteLand(id, state.stepMetric);
 		var left = mo.partialSums(s, steps, state.stepMetric, true, null, c[0]);  // the incomplete totals, left out
 		var isCommon = mo.checkCommon(state.commonPixels, state.stat, c[0]);
 		function go(s, regions, label) {
