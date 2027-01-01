@@ -261,9 +261,9 @@ def test_several_units_in_the_region(plugin):
 	dock = plugin.dock
 	panel = _panel(dock, level=3, country='ESP')
 	panel.admin.currentText = lambda: panel.admin.itemText(panel.admin.index)
-	panel.admin_names, panel.admin_added = _Line(), types.SimpleNamespace(setVisible=lambda on: shown.append(on))
-	panel.refresh_titles = lambda: None
 	shown = []
+	panel.admin_added = types.SimpleNamespace(put=shown.append)
+	panel.refresh_titles = lambda: None
 	panel.set_admin_units = lambda units: dock.MonitorEODock.set_admin_units(panel, units)
 	add = lambda: dock.MonitorEODock.add_admin(panel)  # noqa: E731
 	add()
@@ -273,7 +273,7 @@ def test_several_units_in_the_region(plugin):
 		dock.MonitorEODock.search_admin(panel)
 		add()
 	assert dock.MonitorEODock.region(panel) == {'admin3': ['04902', '04088']}
-	assert panel.admin_names.text().endswith('El Ejido (Almería), Tabernas (Almería)') and shown[-1] is True
+	assert shown[-1] == ['El Ejido (Almería)', 'Tabernas (Almería)']
 	add()
 	assert 'already' in panel.messages[-1][1] and len(panel.admin_units) == 2
 	panel.admin.addItem('Granada, Andalucía, Spain (GAUL 1234)', (2, 1234))
@@ -281,7 +281,7 @@ def test_several_units_in_the_region(plugin):
 	add()
 	assert 'same level' in panel.messages[-1][1] and len(panel.admin_units) == 2
 	panel.set_admin_units([])
-	assert dock.MonitorEODock.region(panel) == {'admin2': 1234} and shown[-1] is False
+	assert dock.MonitorEODock.region(panel) == {'admin2': 1234} and shown[-1] == []
 	add()
 	assert dock.MonitorEODock.region(panel) == {'admin2': 1234}  # one added: a single code
 

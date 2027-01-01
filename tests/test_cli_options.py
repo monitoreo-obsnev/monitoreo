@@ -231,3 +231,13 @@ def test_the_command_of_the_map_of_an_episode_has_no_step(calls, monkeypatch):
 	monkeypatch.setattr(cli, '_anomalies', lambda args, *rest: seen.append(args.map_options))
 	cli.main(['anomalies', 'NDVI', '--sensor', 'Modis', *DATES, '--region', REGION, '--step', '16-day'])
 	assert seen and '--step' not in seen[0], seen
+
+
+@pytest.mark.parametrize('command', ['image', 'stats', 'transect', 'compare-map', 'areas', 'figure'])
+def test_the_help_explains_temporal(command, capsys):
+	"""--temporal is how the images are aggregated, not the step of a table: the help of areas says which one gives it."""
+	with pytest.raises(SystemExit):
+		cli.main([command, '--help'])
+	text = ' '.join(capsys.readouterr().out.split())
+	assert 'how the images of the period are aggregated into' in text and '--interannual between the years' in text
+	assert ('for a table per year use --step annual' in text) == (command == 'areas')

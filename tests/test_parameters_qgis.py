@@ -752,6 +752,8 @@ def test_the_regions_of_the_panel(plugin):
 		assert layer['features'][0]['geometry']['coordinates'] == [[[1, 2], [3, 2], [3, 4], [1, 4], [1, 2]]]
 	assert kind({'boxes': {'Coca': [1, 2]}})[0] is None and 'Coca' in kind({'boxes': {'Coca': [1, 2]}})[1]
 	assert kind({'wdpa_id': 555588816}) == kind({'wdpa_id': [555588816]}) == ('wdpa', 555588816)
+	assert kind({'wdpa_id': [555523129, '555523190', 555523129]}) == ('wdpa', [555523129, 555523190])  # several: each once
+	assert kind({'wdpa_id': []})[0] is None and kind({'wdpa_id': 'Sierra Nevada'})[0] is None
 	assert kind({'admin2': 141938}) == ('admin', (2, 141938)) and kind({'country': 'esp'}) == ('country', 'ESP')
 	# a municipality of Spain (level 3): its code of the INE, with its zeros, checked in the index of the package
 	assert kind({'admin3': '18134'}) == kind({'admin3': [18134]}) == ('admin', (3, '18134'))
@@ -779,7 +781,7 @@ def test_the_regions_of_the_panel(plugin):
 	# a vector file (e2e P5): the layer of the project that reads it, or the file added as a layer
 	assert kind({'file': 'zonas.gpkg', 'name_field': 'zona'}) == ('file', ('zonas.gpkg', 'zona', None))
 	assert kind({'file': 'zonas.gpkg', 'layer': 'zonas'}) == ('file', ('zonas.gpkg', None, 'zonas'))
-	for region, words in (({'wdpa_id': [1, 2]}, 'one protected area'), ({'ecoregion_id': 793}, 'no region ecoregion_id'),
+	for region, words in (({'country': ['ESP', 'PRT']}, 'one country'), ({'ecoregion_id': 793}, 'no region ecoregion_id'),
 	                      ({'point': [0, 0], 'buffer': 100}, 'no region point'), ({'biome_id': 12}, 'no region biome'),
 	                      ({'country': 'ESP', 'within': {'bbox': [0, 0, 1, 1]}}, 'within only for the biome'),
 	                      ({'geojson': 'nonsense'}, 'not GeoJSON'), ({}, 'not a region'),
@@ -791,7 +793,7 @@ def test_the_regions_of_the_panel(plugin):
 def test_what_the_panel_cannot_apply_is_reported_with_the_reason(plugin):
 	dock = plugin.dock
 	source = {'monitoreo': '0.0.1', 'analysis': 'time_series', 'parameters': {
-		'region': {'wdpa_id': [555588816, 389011]}, 'variable': 'NDVI', 'sensor': 'Sentinel-2', 'start': '2020-01-01',
+		'region': {'country': ['ESP', 'PRT']}, 'variable': 'NDVI', 'sensor': 'Sentinel-2', 'start': '2020-01-01',
 		'end': '2020-12-31', 'step': 'weekly', 'metric': 'mean', 'stat': 'p95', 'scale': 30, 'ylim': [0, 1],
 		'quality': {'clouds': True, 'scene_clouds': 20, 'cloud_score': 0.5, 'shadows': True},
 		'where': [{'variable': 'ELEVATION', 'sensor': 'Copernicus', 'min': 1500},
@@ -804,7 +806,7 @@ def test_what_the_panel_cannot_apply_is_reported_with_the_reason(plugin):
 	assert {p['name'] for p in checked['not_applied']} == {'csv', 'what'} and 'note' in checked
 	key, fields, reports = dock.panel_fields(checked['analysis'], checked['parameters'])
 	why = {r['name']: r['reason'] for r in reports}
-	assert key == 'series' and 'region' not in fields and 'one protected area' in why['region']
+	assert key == 'series' and 'region' not in fields and 'one country' in why['region']
 	assert 'not in its list in the panel' in why['step'] and 'step' not in fields  # its field keeps its value
 	assert 'stat' not in why and fields['stat']['value'] == 'p95'
 	assert why['scale'] == 'the panel has no option for it' and why['ylim'] == 'the panel has no option for it'
