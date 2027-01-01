@@ -128,6 +128,8 @@ monitoreo parks "Doñana" --ramsar
 monitoreo units Granada --level 2 --country ESP
 ```
 
+`parks` también admite un ID de WDPA (`monitoreo parks 555524031`) y dice qué espacio es.
+
 `parks` y `units` buscan en mayúsculas o minúsculas y con o sin tildes (`monitoreo parks donana`). Cuando ningún nombre
 contiene el texto (una errata: `monitoreo units Monachill --level 3`), listan los nombres más parecidos y avisan de que son
 sugerencias; si tampoco los hay, lo dicen. Un sensor Terra o Aqua para una
@@ -427,6 +429,9 @@ paso, aquí el agua de un embalse cada septiembre, y su primer paso, el menor, e
 [Conceptos](Conceptos#superficie-por-clase-en-el-tiempo)). Sin `--step`, las de todo el periodo. `--step` con un mapa de usos del
 suelo o una capa categórica es un error. Una línea bajo la tabla dice por
 qué un paso no tiene hectáreas («2012: no images in the season; --landsat7-fill may fill it»).
+
+Los cortes se separan con comas (`--breaks 0,0.05,0.1`) o con espacios (`--breaks 0 0.05 0.1`), no de las dos formas a la vez.
+Con comas decimales, con punto y coma y entre comillas (`--breaks "0;0,05;0,1"`).
 
 El corte 0 del NDWI es para agua abierta. Para los cultivos inundados, usa el LSWI en las semanas de la inundación (mira
 [la inundación de los arrozales](Conceptos#la-inundación-de-los-arrozales)).

@@ -1854,7 +1854,7 @@
 				rows = markedRows(ls.spec, rows, ls.steps, ls.left, false);
 				out.add(ui.Label(fmt(t('querySeries'), ls.name), SMALL));
 				if (!rows.some(function (r) { return r.value !== null; })) return out.add(ui.Label(t('queryNoData'), SMALL));
-				out.add(seriesChart(rows, ls.entry, ls.name, ls.metric, 'mean', ls.season));
+				out.add(seriesChart(rows, ls.entry, ls.name, ls.metric, 'mean', ls.season, ls.annual));
 				hollowNote(rows, mo.isDays(ls.metric)).forEach(function (w) { out.add(w); });
 				out.add(ui.Label(fmt(t('scaleNote'), num(ls.scale)), SMALL));
 			}, function () {}, null);
@@ -3629,7 +3629,7 @@
 			var has = function (k) { return rows.some(function (r) { return r[k] && (k === 'partial' || !r.partial); }); };
 			var named = function (r) { return (one ? '' : r.region + ': ') + r.label; };
 			var charts = legend.slice(0, AREA_CHARTS).map(function (c, i) {
-				return areaStepChart(rows.filter(function (r) { return r['class'] === c[0]; }), names, c[1], '#' + colours[i], season);
+				return areaStepChart(rows.filter(function (r) { return r['class'] === c[0]; }), names, c[1], '#' + colours[i], season, step === 'annual');
 			});
 			var keys = mo.areaSummary(rows, step, s.season).map(function (k) {
 				if (!k.first) return ui.Label(fmt(t('areaKeyNone'), named(k)));
@@ -3665,7 +3665,7 @@
 
 	// The hectares of a class (LABEL, with its COLOUR) through time, ROWS: a line per region of NAMES, or with a single one a dark
 	// line over the colour of the class, which may be almost white; hollow points in the steps marked low_coverage or partial
-	function areaStepChart(rows, names, label, colour, season) {
+	function areaStepChart(rows, names, label, colour, season, annual) {
 		var one = names.length === 1, dates = [], at = {}, low = rows.some(function (r) { return r.partial || r.low_coverage; });
 		rows.forEach(function (r) {
 			if (dates.indexOf(r.date) < 0) dates.push(r.date);
@@ -3689,7 +3689,7 @@
 			});
 			return {c: c};
 		});
-		var hAxis = dateAxis(dates, data, season);
+		var hAxis = dateAxis(dates, data, season, annual);
 		return ui.Chart({cols: cols, rows: data}, one ? 'AreaChart' : 'LineChart', {title: label, height: 170,
 			vAxis: {title: 'ha', viewWindow: {min: 0}}, hAxis: hAxis, lineWidth: 1.5, pointSize: hAxis.viewWindow ? 6 : low ? 4 : 3,
 			interpolateNulls: false, legend: {position: one ? 'none' : 'right'}, colors: one ? [colour] : SERIES_COLOURS,
@@ -4137,18 +4137,19 @@
 	// ends are texts, which Earth Engine leaves as they are and the chart reads (a number is an error); the label is in
 	// milliseconds, of which Earth Engine makes a Date: of a text it makes an invalid one, and the chart fails (v0.3.144).
 	// With SEASON (mo.seasonOf: annual steps of a season that crosses the new year), the labels are the names of the seasons
-	// ('2022-23'), of one in every few, and not the years of the calendar, whose first of January is inside each season
+	// ('2022-23'), of one in every few, and not the years of the calendar, whose first of January is inside each season; and
+	// with ANNUAL (the other annual steps), the years, each under its point (a season of July to October is on 1 July)
 	var MOST_SEASONS = 12;
-	function dateAxis(dates, data, season) {
-		function tick(d) { return {v: Date.parse(d + 'T12:00:00Z'), f: stepText(d, season)}; }
+	function dateAxis(dates, data, season, annual) {
+		function tick(d, name) { return {v: Date.parse(d + 'T12:00:00Z'), f: name || stepText(d, season)}; }
 		var valued = [];
 		data.forEach(function (r, i) {
 			if (r.c.slice(1).some(function (c) { return typeof c.v === 'number' && isFinite(c.v); })) valued.push(dates[i]);
 		});
 		if (valued.length !== 1) {
-			return season ? {ticks: dates.filter(function (d, i) {
+			return season || annual ? {ticks: dates.filter(function (d, i) {
 				return i % Math.ceil(dates.length / MOST_SEASONS) === 0;
-			}).map(tick)} : {};
+			}).map(function (d) { return tick(d, season ? null : d.slice(0, 4)); })} : {};
 		}
 		var days = dates.map(function (d) { return Date.parse(d + 'T00:00:00Z') / 864e5; });
 		var step = 32;
@@ -4171,7 +4172,7 @@
 
 	// The chart of the time series ROWS of the entry E: a line per region or, for the snow cover days (metric days, as
 	// services.time_series gives bars), a bar per step from 0, those of the regions side by side
-	function seriesChart(rows, e, name, metric, stat, season) {  // METRIC, STAT: those of the panel unless given; SEASON: dateAxis
+	function seriesChart(rows, e, name, metric, stat, season, annual) {  // METRIC, STAT: those of the panel unless given; SEASON, ANNUAL: dateAxis
 		metric = metric || state.stepMetric;
 		stat = stat || state.stat;
 		var bars = mo.isDays(metric);
@@ -4200,7 +4201,7 @@
 			return {c: c};
 		});
 		var legend = {position: regions.length > 1 ? 'right' : 'none'};
-		var hAxis = dateAxis(dates, data, season);
+		var hAxis = dateAxis(dates, data, season, annual);
 		if (bars) {
 			return ui.Chart({cols: cols, rows: data}, 'ColumnChart', coloured({title: name,
 				vAxis: {title: axisTitle(e, metric, stat), viewWindow: {min: 0}}, legend: legend,
@@ -4570,7 +4571,7 @@
 						observations_all: overAll(r.value, r.coverage),
 						coverage: r.coverage === undefined ? null : r.coverage, n_pixels: r.n_pixels};
 				});
-				var season = mo.seasonOf(state.step, s.season), w = [countChart(rows, name, season)];
+				var season = mo.seasonOf(state.step, s.season), w = [countChart(rows, name, season, state.step === 'annual')];
 				regionsOf(rows).forEach(function (g) {
 					var part = rows.filter(function (r) { return r.region === g; });
 					var obs = part.map(function (r) { return r.observations || 0; }).sort(function (a, b) { return a - b; });
@@ -4654,7 +4655,7 @@
 					out.rows.forEach(function (r) { r.region = g; rows.push(r); });
 					out.episodes.forEach(function (x) { x.region = g; episodes.push(x); });
 					var m = out.summary;
-					w.push(anomalyChart(out.rows, g, threshold, mo.signs(e), mo.seasonOf(step, s.season)));
+					w.push(anomalyChart(out.rows, g, threshold, mo.signs(e), mo.seasonOf(step, s.season), step === 'annual'));
 					w.push(ui.Label(fmt(t('anomalySummary'), g, m.steps_with_z, m.negative_steps, num(threshold),
 						m.positive_steps, num(threshold), m.episodes, m.negative_episodes, m.positive_episodes), SMALL));
 				});
@@ -4716,7 +4717,7 @@
 
 	// The chart of the anomalies of a feature: the z of each step as bars of COLOURS (below 0, above: mo.signs), hollow
 	// those of mo.hollow, with the lines of ± the threshold (as charts.anomalies_png)
-	function anomalyChart(rows, region, threshold, colours, season) {
+	function anomalyChart(rows, region, threshold, colours, season, annual) {
 		var data = {cols: [{id: 'd', label: t(season ? 'season_' : 'date'), type: 'date'}, {id: 'z', label: 'z', type: 'number'},
 			{id: 's', type: 'string', role: 'style'}, {id: 'p', label: '+' + num(threshold), type: 'number'},
 			{id: 'n', label: '−' + num(threshold), type: 'number'}],
@@ -4730,12 +4731,12 @@
 		return ui.Chart(data, 'ComboChart', {title: region, seriesType: 'bars', bar: {groupWidth: '80%'}, legend: {position: 'none'},
 			series: {1: {type: 'line', color: '#777', lineDashStyle: [4, 4]}, 2: {type: 'line', color: '#777',
 				lineDashStyle: [4, 4]}}, vAxis: {title: 'z'},
-			hAxis: dateAxis(rows.map(function (r) { return r.date; }), data.rows, season)});
+			hAxis: dateAxis(rows.map(function (r) { return r.date; }), data.rows, season, annual)});
 	}
 
 	// The chart of image_count: the valid observations of each step as bars (those of the regions side by side) and, of
 	// one region, its coverage as a line on the right axis (0 to 1)
-	function countChart(rows, name, season) {
+	function countChart(rows, name, season, annual) {
 		var regions = regionsOf(rows);
 		// composites (16 days, monthly of MODIS...): one observation per pixel at most, so the bars are the coverage
 		var composite = rows.every(function (r) { return r.observations === null || r.observations <= 1; });
@@ -4756,7 +4757,7 @@
 				return {v: v === undefined ? null : v};
 			}), one ? [{v: (values[regions[0] + '|' + d] || {}).coverage}] : [])};
 		});
-		var options = {title: name, seriesType: 'bars', bar: {groupWidth: '80%'}, hAxis: dateAxis(dates, data, season),
+		var options = {title: name, seriesType: 'bars', bar: {groupWidth: '80%'}, hAxis: dateAxis(dates, data, season, annual),
 			vAxes: {0: {title: axis, viewWindow: composite ? {min: 0, max: 1} : {min: 0}}},
 			legend: {position: regions.length === 1 ? 'bottom' : 'right'}};
 		if (one) {
@@ -4801,10 +4802,10 @@
 				var season = mo.seasonOf(state.step, s.season), bars = !doy && mo.isDays(state.stepMetric);  // the snow cover days: bars, and their table
 				// the series of the region, for Query pixel at a pixel (not a line per year nor that of a ring)
 				lastSeries = doy || ring ? null : {spec: s, steps: steps, metric: state.stepMetric, scale: scale, entry: e,
-					left: left, season: season, name: title(e, [metricName(state.stepMetric) + ' ' + t('s_' + state.step).toLowerCase()]) + ', ' +
+					left: left, season: season, annual: state.step === 'annual', name: title(e, [metricName(state.stepMetric) + ' ' + t('s_' + state.step).toLowerCase()]) + ', ' +
 						steps[0][0] + '/' + steps[steps.length - 1][1]};
 				show((doy ? regionsOf(rows).map(function (g) { return doyChart(rows, e, name, g); }) :  // each feature
-					[seriesChart(rows, e, name, null, null, season)]).concat(hollowNote(rows, bars), bars ? [seriesTable(rows, season)] : [],
+					[seriesChart(rows, e, name, null, null, season, state.step === 'annual')]).concat(hollowNote(rows, bars), bars ? [seriesTable(rows, season)] : [],
 					bars && state.step === 'daily' ? [ui.Label(t('scdDailyNote'), SMALL)] : [], ring ? [ring] : [], warnings, [
 					ui.Label(fmt(t('scaleNote'), num(scale)) + ' ' + t('chartHelp'), SMALL),
 					csvWidget(rows, columns, name, e)]));
@@ -5768,7 +5769,7 @@
 				return {v: typeof v === 'number' && isFinite(v) ? v : null};
 			}))};
 		});
-		var hAxis = dateAxis(s.dates, data, season);  // a series too short may have a single value
+		var hAxis = dateAxis(s.dates, data, season, annual);  // a series too short may have a single value
 		return ui.Chart({cols: cols, rows: data}, 'LineChart', {title: name, series: series, hAxis: hAxis,
 			pointSize: hAxis.viewWindow ? 6 : 0,
 			vAxis: {title: label === t('recDifference') ? t('recDifference') : axisTitle(e, state.stepMetric, state.stat)},

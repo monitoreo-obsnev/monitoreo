@@ -222,6 +222,10 @@ of `burn_severity`), `png` (the PNG of its chart to download: see [Two languages
 below). Of the report one can also give `question`, `keywords`, `license`, `thumbnail` (the catalog image; by default,
 the first map), `lang` and `labels`.
 
+**Name of the area.** Without `region`, the report takes the name of the protected area, the administrative unit or the
+country from its tables, and the WDPA ID from the calls. A report with maps alone has no table: if Earth Engine is not
+connected, its area is «Protected area WDPA» and the number, so give its `region`.
+
 **Names of the regions in the charts.** The series, zones and legends of the charts are named after the regions of the
 calls, as their CSVs have them (e.g. `pinar_denso`, `afectada_solana_sant_maurici`, `control`). `labels` gives the
 names the viewer shows instead, in the language of the report, without changing the data files (each chart of

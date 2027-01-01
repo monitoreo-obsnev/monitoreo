@@ -1714,7 +1714,7 @@ def time_series(region, variable=None, sensor=None, start=None, end=None, step='
 				               source=coverage.source())
 			else:
 				charts.time_series_png(rows, chart, title=title, ylabel=out['ylabel'] or None, source=coverage.source(),
-				                       bars=out['bars'], season=composite.season_of(step, spec.get('season')))
+				                       bars=out['bars'], season=composite.season_of(step, spec.get('season')), step=step)
 			out['chart'] = chart
 		except ImportError:  # no matplotlib: the table and the CSV are still there
 			pass
@@ -1810,7 +1810,8 @@ def image_count(region, variable=None, sensor=None, start=None, end=None, step='
 			drawn = [dict(r, value=r['coverage' if sparse else 'observations']) for r in out_rows]
 			ylabel = 'Pixels with a valid value (fraction)' if sparse else 'Valid observations per pixel with data'
 			charts.time_series_png(drawn, chart, title=title, ylabel=ylabel,
-			                       source=coverage.source(), bars=True, season=composite.season_of(step, spec.get('season')))
+			                       source=coverage.source(), bars=True, season=composite.season_of(step, spec.get('season')),
+			                       step=step)
 			out['chart'] = chart
 		except ImportError:  # no matplotlib: the table and the CSV are still there
 			pass
@@ -3041,7 +3042,7 @@ def anomalies(region, variable=None, sensor=None, start=None, end=None, step='mo
 	if chart and any(r['z'] is not None for r in out['rows']):
 		try:
 			charts.anomalies_png(out['rows'], threshold, chart, title, source=coverage.source(), colours=colours,
-			                     season=composite.season_of(step, spec.get('season')))
+			                     season=composite.season_of(step, spec.get('season')), step=step)
 			out['chart'] = chart
 		except ImportError:  # no matplotlib: the tables and the CSV are still there
 			pass
@@ -3136,7 +3137,7 @@ def _recovery_pairs(rows, names, pairs, spec, step, ev, reference_years, equilib
 	if chart:
 		try:
 			charts.recovery_pairs_png(raw, ev, chart, title, _ylabel(spec, stat) or None, source=coverage.source(),
-			                          season=composite.season_of(step, spec.get('season')))
+			                          season=composite.season_of(step, spec.get('season')), step=step)
 			out['chart'] = chart
 		except ImportError:  # no matplotlib: the table and the CSV are still there
 			pass

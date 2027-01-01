@@ -1,6 +1,7 @@
 """Fixtures of every test: no test reads the study areas nor the documents that the developer added to their own
 assistant (~/MonitorEO/capas, ~/MonitorEO/documentos), which would change the instructions or the conversation of the
-model and break the tests that compare them; no test writes in the logs of the developer; no test reads the STAC records of the Earth Engine data catalog on
+model and break the tests that compare them; no test writes in the logs of the developer, nor its reports in their folder
+(~/MonitorEO/informes); no test reads the STAC records of the Earth Engine data catalog on
 the internet (monitoreo.assets): those a test needs, it gives them; and every test begins as the package alone, with
 no tool of MonitorEO said (services.set_app), which a test of a tool (the command line, the MCP server) would leave
 for the next ones; and no test that is not marked ee computes in Earth Engine (nor connects to it): one that would,
@@ -24,6 +25,16 @@ def own_logs(tmp_path, monkeypatch):
 	from monitoreo import assistant, logs
 	monkeypatch.setattr(assistant, 'LOG', str(tmp_path / 'assistant.log'))
 	monkeypatch.setattr(logs, 'folder', lambda: str(tmp_path))
+
+
+@pytest.fixture(autouse=True)
+def own_reports(request, tmp_path, monkeypatch):
+	"""The reports (monitoreo.report.write without a path) in a folder of the test, not in ~/MonitorEO/informes, and the ID
+	of the user of the shared account not in ~/.config (except in the tests marked ee, which compute with it)."""
+	from monitoreo import report, services
+	monkeypatch.setattr(report, 'FOLDER', str(tmp_path / 'informes'))
+	if 'ee' not in request.keywords:  # the ID of the user of the shared account, made the first time it is asked for
+		monkeypatch.setattr(services, 'USER_FILE', str(tmp_path / 'user_id'))
 
 
 @pytest.fixture(autouse=True)

@@ -336,7 +336,7 @@ def test_the_assistant(tmp_path, monkeypatch):
 	assert title.endswith(f' · {MEDITERRANEAN} (biome 12 of RESOLVE Ecoregions 2017) within Granada, Andalucía, Spain '
 	                      '(administrative unit, FAO GAUL 2025)'), title
 	assert a.region_name({'region': {'wdpa_id': 389011, 'within': {'country': 'ESP'}}}) == (
-		'Sierra Nevada within Spain (country, FAO GAUL 2025)')
+		'Sierra Nevada (WDPA 389011) within Spain (country, FAO GAUL 2025)')
 	a.messages.append({'role': 'user', 'content': 'NDVI del bioma mediterráneo en Sierra Nevada'})
 	assert a.unknown_units({'region': {'biome_id': 12, 'within': {'admin2': 12345}}}) == ['admin2 12345']
 	assert a.unknown_units({'region': {'biome_id': 12, 'within': {'admin2': 141938}}}) == []

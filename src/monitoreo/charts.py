@@ -109,13 +109,14 @@ def _hollow_keys(drawn):
 
 
 def time_series_png(rows, path=None, title=None, ylabel=None, width=10, height=4.5, dpi=150, source=None, bars=False,
-                    season=None):
+                    season=None, step=None):
 	"""PNG (bytes) of the time series ROWS ([{region, date, value, ...}]): a line per region, with gaps where a step
 	has no value and hollow points for the values of a part of the region (timeseries.hollow, rows with
 	coverage). With BARS (the snow cover days, metric days), a bar per step from 0, those of the regions side by
 	side, and none where a step has no value. Hollow diamonds (hollow bars), the steps with only a part of their days
-	(timeseries.partial). With the SEASON of an annual series that crosses the new year (composite.season_of), each step
-	has its name, '2022-23'. It is also written to PATH if given."""
+	(timeseries.partial). With the STEP 'annual', the label of each year is under its point, whatever its day (a season of
+	July to October is on 1 July, not on the 1 January of the axis of dates); with the SEASON of an annual series that
+	crosses the new year (composite.season_of), each step has its name, '2022-23'. It is also written to PATH if given."""
 	from matplotlib.figure import Figure
 
 	fig = Figure(figsize=(width, height), dpi=dpi)
@@ -124,16 +125,16 @@ def time_series_png(rows, path=None, title=None, ylabel=None, width=10, height=4
 	for r in rows:
 		if r['region'] not in regions:
 			regions.append(r['region'])
-	step = bar_width([dt.date.fromisoformat(r['date']) for r in rows]) / max(len(regions), 1) if bars else 0
+	wide = bar_width([dt.date.fromisoformat(r['date']) for r in rows]) / max(len(regions), 1) if bars else 0
 	low = set()  # the labels of the hollow points
 	partial = False  # whether there are hollow bars
 	for i, name in enumerate(regions):
 		pts = sorted((dt.date.fromisoformat(r['date']), r.get('value')) for r in rows if r['region'] == name)
 		if bars:  # each bar at its date, moved so that those of the regions sit side by side around it
-			shift = dt.timedelta(days=step * (i - (len(regions) - 1) / 2))
+			shift = dt.timedelta(days=wide * (i - (len(regions) - 1) / 2))
 			pts = [(dt.datetime.combine(d, dt.time()) + shift, v) for d, v in pts if v is not None]
 			cut = {r['date'] for r in rows if r['region'] == name and timeseries.partial(r)}
-			drawn = ax.bar([p[0] for p in pts], [p[1] for p in pts], width=step, label=name, color=f'C{i % 10}')
+			drawn = ax.bar([p[0] for p in pts], [p[1] for p in pts], width=wide, label=name, color=f'C{i % 10}')
 			for (d, _), bar in zip(pts, drawn):
 				if (d - shift).date().isoformat() in cut:
 					bar.set(facecolor='white', edgecolor=f'C{i % 10}', linewidth=0.9)
@@ -144,8 +145,8 @@ def time_series_png(rows, path=None, title=None, ylabel=None, width=10, height=4
 		line = ax.plot(x, y, marker='o', markersize=3, linewidth=1.2, label=name)[0]
 		low |= _hollow(ax, [r for r in rows if r['region'] == name], lambda r: dt.date.fromisoformat(r['date']),
 		               line.get_color(), 4)
-	if bars or season:
-		_step_labels(ax, sorted({dt.date.fromisoformat(r['date']) for r in rows}), season=season)
+	if bars or season or step == 'annual':
+		_step_labels(ax, sorted({dt.date.fromisoformat(r['date']) for r in rows}), season=season, step=step)
 	if title:
 		ax.set_title(textwrap.fill(title, 90), fontsize=11)
 	if ylabel:
@@ -158,22 +159,25 @@ def time_series_png(rows, path=None, title=None, ylabel=None, width=10, height=4
 		ax.legend(handles=(handles if len(regions) > 1 else []) + _hollow_keys(low) +
 		          ([Patch(facecolor='white', edgecolor='#555555', label=PARTIAL_LABEL)] if partial else []),
 		          fontsize=8, frameon=False)
-	fig.autofmt_xdate()
+	if season or step != 'annual':  # the years alone are short: level, each centred under its point
+		fig.autofmt_xdate()
 	fig.tight_layout(rect=(0, _with_source(fig, source), 1, 1))
 	return _png(fig, path)
 
 
-def _step_labels(ax, dates, most=None, season=None):
-	"""Under the bars of the steps DATES, the label of each step (of one in every few, so that there are at most MOST,
+def _step_labels(ax, dates, most=None, season=None, step=None):
+	"""Under the points or the bars of the steps DATES, the label of each step (of one in every few, so that there are at most MOST,
 	by default as many as fit for the length of the label):
 	its year ('2022-23' with the SEASON of an annual series, see composite.season_of), its month or its day, as the steps
-	are."""
+	are (STEP 'annual', or the gaps between them: a first year that the period cuts is nearer to the second one)."""
 	if not dates:
 		return
 	gap = min(((b - a).days for a, b in zip(dates, dates[1:])), default=1)
-	step = 'annual' if season or gap >= 360 else 'monthly' if gap >= 28 else 'daily'
-	most = most or {'annual': 16 if season else 24, 'monthly': 16}.get(step, 12)  # the longer the label, the fewer
+	step = 'annual' if season or step == 'annual' or gap >= 360 else 'monthly' if gap >= 28 else 'daily'
+	most = most or {'annual': 16 if season else 18, 'monthly': 16}.get(step, 12)  # the longer the label, the fewer
 	shown = dates[::-(-len(dates) // most)]
+	if step == 'annual' and len(shown) > 2 and (most + 1) * (shown[1] - shown[0]) < shown[-1] - shown[0]:
+		shown = shown[1:]  # a first year cut by the period, without room for its label before the next one
 	ax.set_xticks([dt.datetime.combine(d, dt.time()) for d in shown],
 	              [d.strftime('%Y-%m') if step == 'monthly' else composite.step_name(d, step, season) for d in shown])
 
@@ -744,8 +748,8 @@ def recovery_png(affected, difference, event, path=None, title=None, ylabel=None
 		draw(axes[1], difference, '#555555', f'{names[0]} − {names[1]}', raw=False)
 		axes[1].axhline(0, color='#bbbbbb', lw=0.8)
 		axes[1].set_ylabel('difference')
-	if season:
-		_step_labels(axes[-1], sorted((affected.get('_series') or {}).get('dates') or []), season=season)
+	if annual or season:
+		_step_labels(axes[-1], sorted((affected.get('_series') or {}).get('dates') or []), season=season, step='annual')
 	for ax in axes:
 		ax.grid(alpha=0.3)
 	keys = {}  # one legend for both charts: the lines of the first, those only in the second, then the marks of both
@@ -759,12 +763,12 @@ def recovery_png(affected, difference, event, path=None, title=None, ylabel=None
 
 
 def anomalies_png(rows, threshold, path=None, title=None, dpi=150, source=None, max_regions=4,
-                  colours=('8c510a', '01665e'), season=None):
+                  colours=('8c510a', '01665e'), season=None, step=None):
 	"""PNG (bytes) of the standardized anomalies ROWS ([{region, date, z}], monitoreo.anomalies): the z of each step as
 	bars of COLOURS ('rrggbb': those below 0 and those above, see trends.signs), a panel per region (at most
 	MAX_REGIONS), with the lines of ± THRESHOLD; hollow, those of the steps with data on a part of the region (timeseries.hollow).
-	With the SEASON of an annual series that crosses the new year (composite.season_of), each step has its name,
-	'2022-23'. Written to PATH if given."""
+	With the STEP 'annual', the label of each year is under its bar; with the SEASON of an annual series that crosses the
+	new year (composite.season_of), each step has its name, '2022-23'. Written to PATH if given."""
 	from matplotlib.figure import Figure
 
 	names = list(dict.fromkeys(r['region'] for r in rows))[:max_regions]
@@ -787,8 +791,8 @@ def anomalies_png(rows, threshold, path=None, title=None, dpi=150, source=None, 
 		ax.set_ylabel('z')
 		ax.set_title(str(name), fontsize=9, loc='left')
 		ax.grid(alpha=0.3)
-	if season:
-		_step_labels(axes[-1], sorted({dt.date.fromisoformat(r['date']) for r in rows}), season=season)
+	if season or step == 'annual':
+		_step_labels(axes[-1], sorted({dt.date.fromisoformat(r['date']) for r in rows}), season=season, step=step)
 	if low:
 		from matplotlib.patches import Patch
 		axes[0].legend(handles=[Patch(facecolor='white', edgecolor='#555555', label=HOLLOW_LABEL)], fontsize=7,
@@ -799,10 +803,12 @@ def anomalies_png(rows, threshold, path=None, title=None, dpi=150, source=None, 
 	return _png(fig, path)
 
 
-def recovery_pairs_png(pairs, event, path=None, title=None, ylabel=None, dpi=150, source=None, season=None):
+def recovery_pairs_png(pairs, event, path=None, title=None, ylabel=None, dpi=150, source=None, season=None,
+                       step=None):
 	"""PNG (bytes) of the recovery of several pairs (recovery_metrics with pairs): the deseasonalized difference
 	affected - control of each pair (PAIRS: [(label, metrics of the difference, with its '_series')]), a line each, and
-	the date of the EVENT. SEASON: as recovery_png. Written to PATH if given."""
+	the date of the EVENT. SEASON: as recovery_png; STEP: 'annual', a label under each
+	year. Written to PATH if given."""
 	from matplotlib.figure import Figure
 
 	fig = Figure(figsize=(10, 4.8), dpi=dpi)
@@ -814,8 +820,9 @@ def recovery_pairs_png(pairs, event, path=None, title=None, ylabel=None, dpi=150
 			ax.plot(s['dates'], values, lw=1.1, label=_short(label, 90))
 	ax.axhline(0, color='#bbbbbb', lw=0.8)
 	ax.axvline(event, color='black', lw=1.5)
-	if season:
-		_step_labels(ax, sorted({d for _, m in pairs for d in ((m or {}).get('_series') or {}).get('dates') or []}), season=season)
+	if season or step == 'annual':
+		_step_labels(ax, sorted({d for _, m in pairs for d in ((m or {}).get('_series') or {}).get('dates') or []}), season=season,
+		             step=step)
 	ax.set_ylabel(f'difference, {ylabel}' if ylabel else 'difference')
 	if title:
 		ax.set_title(textwrap.fill(title, 90), fontsize=11)

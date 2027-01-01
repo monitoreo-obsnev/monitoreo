@@ -225,6 +225,10 @@ clase, y al pulsar un píxel su valor y su clase), `chart_title` y `chart_captio
 abajo). Del informe se pueden dar también `question`, `keywords`, `license`, `thumbnail` (la imagen del catálogo; por
 defecto, el primer mapa), `lang` y `labels`.
 
+**Nombre de la zona.** Sin `region`, el informe toma el nombre del espacio protegido, la unidad administrativa o el país de sus
+tablas, y el ID de WDPA de las llamadas. Un informe solo con mapas no tiene tablas: si Earth Engine no está conectado, su zona es
+«Espacio protegido WDPA» y el número, así que dale su `region`.
+
 **Nombres de las regiones en los gráficos.** Las series, zonas y leyendas de los gráficos llevan el nombre de las
 regiones de las llamadas, como los tienen sus CSV (p. ej. `pinar_denso`, `afectada_solana_sant_maurici`, `control`).
 `labels` da los nombres que muestra el visor en su lugar, en el idioma del informe, sin cambiar los ficheros de datos

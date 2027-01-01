@@ -247,9 +247,14 @@ MO.chart = (() => {
 		(season && before(monthDay(String(date).slice(5, 10)), monthDay(season[0])) ? 1 : 0);
 	const stepName = (date, result) => annualSeason(result) ? yearName(seasonYear(date, crossing(result)), crossing(result)) :
 		String(date).slice(0, {annual: 4, monthly: 7}[result.step] || 10);
+	const YEAR_ROOM = 16;  // pixels at each side of the years, half a label: the first one does not touch the y axis
 	const SEASON = L('Season', 'Temporada');
 	// the names of the years of an axis, in the language of Vega: YEAR, the expression of the year
 	const nameExpr = (year) => `${year} + '-' + slice(toString(${year} + 1), 2)`;
+	// the axis of the annual steps that start on the days STARTS (in milliseconds, sorted): a label under the point of one of
+	// every EVERY of them, its year or its SEASON; not on the 1 January of the calendar, as a season of July is in July
+	const yearsAxis = (starts, every, season) => ({values: starts.filter((t, i) => i % every === 0), labelFlush: false,
+		labelExpr: season ? nameExpr('utcyear(datum.value)') : "utcFormat(datum.value, '%Y')"});
 
 	// The images and the valid observations of each step of one region (image_count, services.image_count): its valid
 	// observations per pixel as bars from 0 and the fraction of the region with at least one (coverage) as a line on a
@@ -344,12 +349,11 @@ MO.chart = (() => {
 		const color = {field: 'serie', type: 'nominal', scale: {domain, range: palette()},
 			legend: domain.length > 1 ? {columns: narrow ? 1 : Math.min(domain.length, 2)} : null};
 		const yTitle = axisTitle(result);
-		// an annual series: a tick each year (each 5 years in a long one), not two per year with the same label
+		// an annual series: a label under the point of each year (of one in 5 in a long one)
 		const nYears = new Set(data.map((d) => String(d.date).slice(0, 4))).size;
 		const starts = [...new Set(data.map((d) => d.t))].sort((a, b) => a - b);
-		const yearTicks = season ? {values: starts.filter((t, i) => i % (nYears > 20 ? 5 : 1) === 0), labelExpr: nameExpr('utcyear(datum.value)')} :
-			annual ? {format: '%Y', tickCount: {interval: 'year', step: nYears > 20 ? 5 : 1}} : {};
-		const x = (brush) => ({field: 't', type: 'temporal', title: null, scale: Object.assign({type: 'utc'},
+		const yearTicks = annual ? yearsAxis(starts, nYears > 20 ? 5 : 1, season) : {};
+		const x = (brush) => ({field: 't', type: 'temporal', title: null, scale: Object.assign({type: 'utc'}, annual ? {padding: YEAR_ROOM} : {},
 			brush ? {domain: {param: 'brush', encoding: 'x'}} : {}), axis: Object.assign({labelOverlap: true}, yearTicks)});
 		// a margin above and below, so that the highest and the lowest years are not drawn on the edge of the chart
 		const y = {field: 'value', type: 'quantitative', title: yTitle, scale: {zero: false, padding: 12}};
@@ -668,11 +672,10 @@ MO.chart = (() => {
 		const data = rows.map((r) => ({...r, t: at(r), step: stepName(r.date, result)}));
 		const starts = [...new Set(data.map((d) => d.t))].sort((a, b) => a - b);
 		const every = Math.ceil(starts.length / (narrow ? 6 : 14));
-		const ticks = annual ? {values: starts.filter((t, i) => i % every === 0),
-			labelExpr: season ? nameExpr('utcyear(datum.value)') : "utcFormat(datum.value, '%Y')"} : {};
+		const ticks = annual ? yearsAxis(starts, every, season) : {};
 		const panels = (result.classes || []).slice(0, 8).map((c, i, all) => {
 			const own = data.filter((r) => String(r.class) === String(c.class));
-			const x = {field: 't', type: 'temporal', title: null, scale: {type: 'utc', domain: [starts[0], starts[starts.length - 1]]},
+			const x = {field: 't', type: 'temporal', title: null, scale: {type: 'utc', domain: [starts[0], starts[starts.length - 1]], ...(annual ? {padding: YEAR_ROOM} : {})},
 				axis: Object.assign({labelOverlap: true, labels: i === all.length - 1}, ticks)};
 			const y = {field: 'ha', type: 'quantitative', title: COLUMNS.ha, scale: {zero: true}};
 			const colour = MO.css('--ink-2');
@@ -860,9 +863,10 @@ MO.chart = (() => {
 		const series = [`${titles[0]} ${L('(left axis)', '(eje izquierdo)')}`, `${titles[1]} ${L('(right axis)', '(eje derecho)')}`];
 		const data = rows.filter((r) => names.includes(r.variable) && Number.isFinite(r.value))
 			.map((r) => ({...r, t: utc(r.date), serie: series[names.indexOf(r.variable)]}));
+		const starts = [...new Set(data.map((d) => d.t))].sort((a, b) => a - b);
 		const nYears = new Set(data.map((d) => String(d.date).slice(0, 4))).size;
-		const x = {field: 't', type: 'temporal', title: null, scale: {type: 'utc'},
-			axis: {format: '%Y', tickCount: {interval: 'year', step: nYears > 20 ? 5 : 1}, grid: false, labelOverlap: true}};
+		const x = {field: 't', type: 'temporal', title: null, scale: {type: 'utc', padding: YEAR_ROOM},
+			axis: {...yearsAxis(starts, nYears > 20 ? 5 : 1), grid: false, labelOverlap: true}};
 		const color = {field: 'serie', type: 'nominal', scale: {domain: series, range: colours.slice(0, 2)},
 			legend: {columns: narrow ? 1 : 2}};
 		const tooltip = [{field: 't', type: 'temporal', timeUnit: 'utcyear', title: COLUMNS.year, format: '%Y'},

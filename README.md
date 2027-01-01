@@ -105,6 +105,11 @@ Python and R packages installed from `main` have it too. It goes away with the n
 Earth Engine app, which gives it its version and date.
 
 ### Unreleased
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Results viewer** (fix): In the charts with an annual step, the label of each year is under its point. With a season such as July to October, the points fell between the labels of two years and the first year had none.
+- **Command line**: `--breaks 0 0.05 0.1`, with spaces, does the same as `--breaks 0,0.05,0.1`. It gave «unrecognized arguments».
+- **Assistant** (fix): The titles and the report give the name of a protected area that the user gave by its WDPA ID, with its number: «Mar Menor (...) (WDPA 555524031)». They only had the number. The areas found by their name have their number too.
+- **Results viewer** (fix): Without `region` in its YAML, a report takes the name of the protected area, the administrative unit or the country from its tables. It said «Region».
+- **Python package, Command line, MCP server, R package, QGIS plugin, Earth Engine app**: The search of protected areas also takes a WDPA ID, and says which area it is.
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app**: The NDCI of a region warns when more than 5 % of it is not water, with the percentage and the condition that keeps only the water (`where` NDWI of Sentinel-2 >= 0, one mask for the whole period, so that a dense bloom is not taken for land): land counted as chlorophyll could change which year is the highest.
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app, Results viewer** (fix): The NDCI has the colours of the Chl-a, from light to dark green; clear water was orange and the lowest values blue. The changes, trends and anomalies of the NDCI and the Chl-a go from blue (less) to brown (more), no longer from red to green: more chlorophyll in a lagoon is not better.
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app, Results viewer** (fix): In the maps of the WAVI, blue is only for the values below 0; and the driest vegetation of the NDWI of MODIS is no longer blue: it has the colours of the LSWI.
