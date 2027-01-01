@@ -108,14 +108,14 @@ def hatch(img, region, stripes=True):
 
 
 def map_figure(png, bounds, vis, unit='', title='', credits=(), path=None, dpi=300, width=7.0, classes=None, log=False,
-               region_png=None, no_data='no data', percent=None):
+               region_png=None, no_data='no data', percent=None, of='region'):
 	"""Write to PATH (.png, .pdf or .svg) the figure of the map PNG (bytes of a thumbnail of Earth Engine of BOUNDS,
 	[w, s, e, n], in EPSG:4326) coloured with VIS ({'min', 'max', 'palette'}), with its grid, scale bar, north arrow,
 	colour ramp with UNIT, TITLE and CREDITS (lines); with CLASSES ([{'value', 'label', 'color'}], those of a categorical
 	layer), the legend of the classes instead of the colour ramp (at most LEGEND_CLASSES, then how many more). With LOG, the
 	palette of VIS is that of maps.log_colours and the colour ramp has a logarithmic axis. With REGION_PNG (the thumbnail of
 	maps.filled of the region, as PNG), its pixels without data are hatched in grey, and the legend says so: NO_DATA (the words
-	of the legend; 'no value' has no stripes) and PERCENT (of the region; None: not said). Returns PATH."""
+	of the legend; 'no value' has no stripes) and PERCENT (OF the region, or of the pixels that its conditions keep; None: not said). Returns PATH."""
 	from matplotlib.backends.backend_agg import FigureCanvasAgg
 	from matplotlib.colorbar import ColorbarBase
 	from matplotlib.colors import LinearSegmentedColormap, LogNorm, Normalize
@@ -133,7 +133,7 @@ def map_figure(png, bounds, vis, unit='', title='', credits=(), path=None, dpi=3
 		gap = no_data == 'no data'
 		img, some = hatch(img, imread(io.BytesIO(region_png), format='png'), gap)
 		if some or percent:  # also a few pixels that the thumbnail does not show
-			share = f' ({coverage.no_data_percent(percent)} of the region)' if percent else ''
+			share = f' ({coverage.no_data_percent(percent)} of the {of})' if percent else ''
 			empty = [Patch(facecolor='#' + NO_DATA, edgecolor='#' + NO_DATA_STRIPE, linewidth=0.4, hatch='//////' if gap else None,
 			               label=no_data + share)]
 	ratio = (n - s) * aspect / max(e - w, 1e-9)  # height / width of the map on the page

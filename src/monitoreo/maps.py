@@ -307,6 +307,8 @@ def vis_params(image, region_geom, entry=None, scale=None, vmin=None, vmax=None,
 				                                  bestEffort=True, maxPixels=int(1e6), tileScale=4).getInfo() or {}
 			except ee.EEException:
 				st = {}
+				if counted is not None:  # no other request for them
+					counted['failed'] = True
 		if counted is not None:
 			counted.update({k: st[k] for k in ('value_count', 'all_count') if st.get(k) is not None})
 		lo, hi = st.get('value_lo'), st.get('value_hi')
@@ -440,17 +442,21 @@ def tile_url(image, vis):
 	return ee.Image(image).getMapId(vis)['tile_fetcher'].url_format
 
 
-def with_outline(image, vis, regions, color='000000', width=2, grey=False):
-	"""IMAGE coloured with VIS and the outline of REGIONS drawn on top (an RGB image); with GREY, over the region in the colour
-	NO_DATA, which its pixels without data show."""
+def with_outline(image, vis, regions, color='000000', width=2, grey=None):
+	"""IMAGE coloured with VIS and the outline of REGIONS drawn on top (an RGB image); with GREY (the image of filled), over it:
+	the pixels of the region without data show its colour."""
 	outline = ee.Image().byte().paint(regions, 1, width).visualize(palette=[color])
 	drawn = ee.Image(image).visualize(**vis)
-	return (filled(regions).blend(drawn) if grey else drawn).blend(outline)
+	return (drawn if grey is None else grey.blend(drawn)).blend(outline)
 
 
-def filled(regions):
-	"""REGIONS in the colour NO_DATA (an RGB image), transparent outside them."""
-	return ee.Image.constant(0).clipToCollection(regions).visualize(palette=[NO_DATA])
+def filled(regions, kept=None, scale=None, bounds=None, dimensions=PREVIEW_PIXELS):
+	"""REGIONS in the colour NO_DATA (an RGB image), transparent outside them and where KEPT (the mask of the conditions of a map:
+	monitoreo.variable.mask) leaves the pixels out on purpose: they do not lack data. KEPT on the pixels of the map (see coarse)."""
+	image = ee.Image.constant(0)
+	if kept is not None:
+		image = coarse(image.updateMask(kept), scale, bounds, dimensions)
+	return image.clipToCollection(regions).visualize(palette=[NO_DATA])
 
 
 def coarse(image, scale, bounds, dimensions=PREVIEW_PIXELS):

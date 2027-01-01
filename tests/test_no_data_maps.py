@@ -32,7 +32,14 @@ CASES = [  # (arguments of make_spec, share, compared, the English text, the Spa
 	 'Menos del 0,1 % de la región no tiene datos en el mapa: ninguna imagen tiene ahí un valor.'),
 	(('TMEAN', 'ERA5-Land'), {}, 0.9999, 'z',
 	 'More than 99% of the region has no data in the map: no image has a value there, or too few years of the reference do.',
-	 'Más del 99 % de la región no tiene datos en el mapa: ninguna imagen tiene ahí un valor, o los tienen muy pocos años de la referencia.'),
+	 'Más del 99 % de la región no tiene datos en el mapa: ninguna imagen tiene ahí un valor, o lo tienen muy pocos años de la referencia.'),
+	(('NDVI', 'Sentinel-2'), {'exclude_landcover': [40], 'metric': 'sum'}, 0.02, 'trend',
+	 '2.0% of the pixels that the conditions keep have no data in the map: the pixel filters (clouds, water, snow) removed them from '
+	 'every image, or from too many for a whole sum, or no image has a value there, or too few years do. Compare with the map without '
+	 'the filters.',
+	 'El 2,0 % de los píxeles que dejan las condiciones no tiene datos en el mapa: los filtros por píxel (nubes, agua, nieve) quitaron '
+	 'esos píxeles de todas las imágenes, o de demasiadas para una suma completa, o ninguna imagen tiene ahí un valor, o lo tienen muy '
+	 'pocos años. Compáralo con el mapa sin los filtros.'),
 	(('BURNDATE', 'Modis'), {}, 0.5, None, '50% of the region has no value in the map.',
 	 'El 50 % de la región no tiene ningún valor en el mapa.'),
 ]
@@ -40,8 +47,8 @@ CASES = [  # (arguments of make_spec, share, compared, the English text, the Spa
 
 def _spec(names, options):
 	static = names[0] == 'ELEVATION'
-	return services.make_spec(*names, *((None, None) if static else SUMMER), metric='min' if names[0] == 'BURNDATE' else 'mean',
-	                          **options)
+	return services.make_spec(*names, *((None, None) if static else SUMMER), **dict(
+		{'metric': 'min' if names[0] == 'BURNDATE' else 'mean'}, **options))
 
 
 @pytest.mark.parametrize('names, options, share, compared, english, spanish', CASES)
@@ -63,6 +70,58 @@ def test_the_share():
 	assert maps.no_data_share({'all_count': 10}) == 1  # no pixel with data
 	assert maps.no_data_share({}) is None and maps.no_data_share(None) is None and maps.no_data_share({'all_count': 0}) is None
 	assert maps.no_data_share({'value_count': 11, 'all_count': 10}) == 0
+
+
+def test_a_count_that_failed_is_not_asked_again(monkeypatch):
+	import ee
+
+	class Image:
+		def __getattr__(self, name):
+			return lambda *a, **k: self
+
+		def getInfo(self):
+			raise ee.EEException('Computation timed out.')
+	image, asked = Image(), []
+	monkeypatch.setattr(maps.ee, 'Image', lambda *a: image)
+	monkeypatch.setattr(maps.ee, 'Reducer', image)
+	monkeypatch.setattr(maps, '_with_all', lambda img, kept: image)
+	monkeypatch.setattr(maps, '_reducer', lambda *a: image)
+	monkeypatch.setattr(maps, 'count_pixels', lambda *a: asked.append(a) or {})
+	counted = {}
+	maps.vis_params(image, None, {'pm': ['000000', 'ffffff'], 'minp': 0, 'maxp': 1}, 30, counted=counted)
+	assert counted == {'failed': True}
+	assert services._no_data(LANDSAT, image, None, 30, counted) == {} and not asked
+
+
+def test_the_pixels_left_out_by_the_conditions_are_not_grey(monkeypatch):
+	"""The grey of the preview is made with the mask of the conditions of the map (services._kept)."""
+	seen = []
+	monkeypatch.setattr(services, '_kept', lambda spec, regions, res: (spec, res))
+	monkeypatch.setattr(maps, 'filled', lambda regions, kept=None, *a: seen.append(kept) or 'grey')
+	monkeypatch.setattr(maps, 'coarse', lambda img, *a: img)
+	monkeypatch.setattr(maps, 'with_outline', lambda img, vis, regions, grey=None: seen.append(grey))
+	monkeypatch.setattr(maps, 'thumbnail', lambda *a, **k: b'')
+
+	class Any:
+		def __getattr__(self, name):
+			return lambda *a: self
+	services._preview({'bounds': [0, 0, 1, 1]}, Any(), {}, Any(), 30, 'map.png', grey=LANDSAT)
+	services._preview({'bounds': [0, 0, 1, 1]}, Any(), {}, Any(), 30, 'map.png')
+	assert seen == [(LANDSAT, 30), 'grey', None]
+
+
+@pytest.mark.ee
+def test_the_share_and_the_grey_with_a_condition(tmp_path):
+	"""A fixed layer has data in every pixel that a condition keeps: nothing to say, and no grey in its preview nor figure."""
+	from matplotlib.image import imread
+	region, where = {'bbox': [-2.85, 36.74, -2.79, 36.79]}, [{'variable': 'SLOPE', 'max': 3}]
+	path = str(tmp_path / 'map.png')
+	res = services.map_layer(region, 'ELEVATION', 'Copernicus', where=where, thumbnail=path)
+	assert res['no_data']['text'] is None
+	rgb = np.round(imread(path)[..., :3] * 255).astype(int)
+	assert (rgb == 0xd9).all(-1).mean() < 0.001
+	said = services.download_image(region, 'ELEVATION', 'Copernicus', where=where, path=str(tmp_path / 'map.tif'))['no_data']
+	assert said['percent'] < 0.1 and said['of'] == 'kept'
 
 
 def test_every_tool_says_it():
@@ -171,12 +230,12 @@ def test_the_core_of_the_app_says_the_same():
 	for name in ('catalog.js', 'core.js'):
 		with open(os.path.join(GEE, name), encoding='utf-8') as f:
 			sources += f.read() + '\n'
-	cases = [{'index': n[0], 'sensor': n[1], 'quality': o.get('quality'), 'where': bool(o.get('where')), 'share': s, 'compared': c}
+	cases = [{'index': n[0], 'sensor': n[1], 'quality': o.get('quality'), 'where': bool(o.get('where') or o.get('exclude_landcover')), 'metric': o.get('metric', 'mean'), 'share': s, 'compared': c}
 	         for n, o, s, c, _, _ in CASES]
 	code = sources + """
 	var out = JSON.parse(require('fs').readFileSync(0, 'utf8')).map(function (c) {
 		var e = MonitorEO.findEntry(c.index, c.sensor);
-		var s = {ref: e.ref, quality: c.quality || {}, where: c.where ? [{}] : null, metric: 'mean'};
+		var s = {ref: e.ref, quality: c.quality || {}, where: c.where ? [{}] : null, metric: c.metric};
 		var said = MonitorEO.noData(s, {value_count: 10000 * (1 - c.share), all_count: 10000}, c.compared);
 		return [MonitorEO.noDataText(said, 'en'), MonitorEO.noDataText(said, 'es')];
 	});

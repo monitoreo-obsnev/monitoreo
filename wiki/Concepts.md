@@ -919,15 +919,18 @@ mo.map_layer({'wdpa_id': 389011}, 'SMOD', 'Sentinel-2', '2017-01-01', '2025-12-3
   | El Ejido (mostly greenhouses) | 0.332 | 0.242 | 0.218 | 0.235 |
   | Tabernas (mostly semi-desert) | 0.160 | 0.151 | 0.126 | 0.133 |
 
-  The big difference is that of the greenhouses in summer. Their trends differ too: in El Ejido, Landsat has no trend (−0.0002
+  The big difference is that of the greenhouses in summer, and it does not come from seeing different pixels: in the summer of 2020,
+  on the pixels that both see, it was 0.33 and 0.25. Their trends differ too: in El Ejido, Landsat has no trend (−0.0002
   per year; p = 0.72) and MODIS falls by 0.0006 per year (p = 0.02). A part of that disagreement comes from the aerosols filter,
-  which only Landsat 8 and 9 have: without it, Landsat falls too (−0.0008 per year; p = 0.05). That makes neither series the
+  which only Landsat 8 and 9 have: without it, Landsat tends to fall too (−0.0008 per year; p = 0.05). That makes neither series the
   true one: give both, say the sensor and the filters, and do not conclude from one alone. The cause of the difference in level
   is not tested here; a candidate is that MODIS models how the surface reflects in each direction, and Landsat takes for albedo
   what it reflects towards the satellite.
 - **With greenhouses, the season decides what you measure.** In the Campo de Dalías the farmers usually whitewash the roofs with
   slaked lime in summer and remove it at the end of August, and the albedo of the area goes from 0.35 in summer to 0.20 in winter
-  ([Campra et al., 2008](https://doi.org/10.1029/2008JD009912), with MODIS, 2001–2005). A change of the summer albedo can come from
+  ([Campra et al., 2008](https://doi.org/10.1029/2008JD009912), with the conversion of Liang on the reflectances of MODIS, 2001–2005, only
+  in the plain of the greenhouses). The albedo product of MODIS, that of MonitorEO, hardly changes with the season in the table above,
+  and why is not known here. A change of the summer albedo can come from
   the dates or the practice of the whitewashing, not from the area of greenhouses. In El Ejido, the MODIS of November and December
   rises (0.0020 per year; p = 0.02 with the autocorrelation) while that of the summer falls. Choose a season that does not cross
   the end of August, always compare the same one, and say which one it is.
@@ -2262,7 +2265,7 @@ The **pixels of the region without data** have no colour: in a figure (`map_figu
 their percentage of the region in the legend, and in a preview they are grey. In the tiles, in QGIS and in the Earth Engine app
 the background map shows there. The result says that percentage and its possible cause (`no_data`): the filters removed those
 pixels from every image, or no image has a value there. For a variable where having no value is a result (a pixel that did not
-burn), the legend says «no value» and the grey has no stripes. The pixels that the conditions (`where`) leave out are not counted, nor are those of the maps
+burn), the legend says «no value» and the grey has no stripes. The pixels that the conditions (`where`) leave out are not counted nor painted grey, nor are those of the maps
 of only the significant pixels, where what is missing is not a gap of the data.
 
 The colour ramp of every map is **stretched between the percentiles 1 and 99 of its own values over the region**: the

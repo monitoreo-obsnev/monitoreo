@@ -135,7 +135,7 @@ def test_the_map_without_its_preview(monkeypatch, tmp_path):
 		return img
 
 	monkeypatch.setattr(maps, 'coarse', coarse)
-	monkeypatch.setattr(maps, 'with_outline', lambda img, vis, regions, grey=False: img)
+	monkeypatch.setattr(maps, 'with_outline', lambda img, vis, regions, grey=None: img)
 
 	def refused(img, region, vis=None, dimensions=768, path=None):
 		raise ee.EEException('Earth Engine could not make the PNG preview: Computation timed out.')

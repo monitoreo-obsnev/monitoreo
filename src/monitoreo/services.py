@@ -3201,7 +3201,7 @@ def map_layer(region, variable=None, sensor=None, start=None, end=None, metric='
 		out = {'url': maps.tile_url(img, vis), 'min': None, 'max': None, 'palette': None, 'classes': legend,
 		       'name': _named(spec, metric), 'unit': _unit(spec), 'bounds': _bounds(regions), 'thumbnail': None,
 		       **({} if quick else _no_data(spec, img, regions, res))}
-		return _preview(out, whole, vis, regions, res, thumbnail, clip, grey=True)
+		return _preview(out, whole, vis, regions, res, thumbnail, clip, grey=spec)
 	entry, counted = ramp_entry(spec), {}
 	# the data of Earth Engine outside the catalog have no range in it, nor the standard deviation and the coefficient
 	# of variation in that of the variable: always from the map
@@ -3210,7 +3210,7 @@ def map_layer(region, variable=None, sensor=None, start=None, end=None, metric='
 	                               describe=True, counted=counted, kept=_kept(spec, regions, res))
 	out = dict(vis, url=maps.tile_url(img, vis), stretch=stretch, name=_named(spec, metric), unit=_unit(spec),
 	           bounds=_bounds(regions), thumbnail=None, **({} if quick else _no_data(spec, img, regions, res, counted)))
-	return _preview(out, whole, vis, regions, res, thumbnail, clip, grey=True)
+	return _preview(out, whole, vis, regions, res, thumbnail, clip, grey=spec)
 
 
 @_cited
@@ -3247,7 +3247,11 @@ def map_figure(region, variable=None, sensor=None, start=None, end=None, metric=
 	img = maps.coarse(whole, res, bounds, dimensions).clipToCollection(regions)  # see maps.coarse
 	frame = ee.Geometry.Rectangle(bounds, 'EPSG:4326', False)
 	png = maps.thumbnail(maps.with_outline(img, vis, regions), frame, None, dimensions, crs='EPSG:4326')
-	region_png = maps.thumbnail(maps.filled(regions), frame, None, dimensions, crs='EPSG:4326')  # where the map has no data
+	try:  # where the map has no data
+		region_png = maps.thumbnail(maps.filled(regions, _kept(spec, regions, res), res, bounds, dimensions), frame, None,
+		                            dimensions, crs='EPSG:4326')
+	except (ee.EEException, OSError):  # the map is there anyway, without its hatch
+		region_png = None
 	from . import about
 	from .publish import unit_text
 	cited = references.cite('map_figure', dict(source, variable=variable, sensor=sensor, start=start, end=end,
@@ -3260,7 +3264,8 @@ def map_figure(region, variable=None, sensor=None, start=None, end=None, metric=
 	figures.map_figure(png, bounds, vis, unit_text(_unit(spec)), title or name, credits, path, dpi, width, legend,
 	                   log=bool((stretch or {}).get('log')), region_png=region_png,
 	                   no_data='no value' if coverage.masks_are_data(spec) else 'no data',
-	                   percent=(no_data.get('no_data') or {}).get('percent'))
+	                   percent=(no_data.get('no_data') or {}).get('percent'),
+	                   of='pixels kept' if _kept(spec, regions, res) is not None else 'region')
 	if legend is not None:
 		return dict(file=path, min=None, max=None, palette=None, classes=legend, name=name, unit=_unit(spec),
 		            bounds=bounds, scale=res, dpi=int(dpi), **no_data)
@@ -3278,7 +3283,7 @@ def _no_data(spec, image, regions, res, counted=None, compared=None):
 	"""{'no_data': coverage.no_data} of the pixels of REGIONS without data in the map IMAGE of SPEC (one band), COUNTED already
 	(maps.vis_params) or not; {} if Earth Engine cannot count them."""
 	share = maps.no_data_share(counted)
-	if share is None:
+	if share is None and not (counted or {}).get('failed'):
 		share = maps.no_data_share(maps.count_pixels(image, regions.geometry(), res, _kept(spec, regions, res)))
 	return {} if share is None else {'no_data': coverage.no_data(spec, share, compared)}
 
@@ -3348,11 +3353,11 @@ def rgb_map(region, variable=None, sensor=None, start=None, end=None, metric='me
 	return _preview(out, whole, vis, regions, res, thumbnail, clip)
 
 
-def _preview(out, img, vis, regions, res, path, clip=True, grey=False):
+def _preview(out, img, vis, regions, res, path, clip=True, grey=None):
 	"""The result OUT of a map ({'url', 'bounds'...}) with its PNG preview: IMG (not clipped yet) coloured with VIS,
 	computed on the pixels of the data (RES metres) when they are bigger than those of the preview (see maps.coarse),
-	then clipped to REGIONS (with CLIP) on the pixels of the preview, with their outline, written to PATH (if given); with GREY,
-	the pixels of REGIONS without data in grey, not transparent (white on a page, as the highest values of some ramps).
+	then clipped to REGIONS (with CLIP) on the pixels of the preview, with their outline, written to PATH (if given); with GREY
+	(the specification of the map), the pixels of REGIONS without data in grey, not transparent (white on a page, as the highest values of some ramps).
 	The preview is only a picture of the map: if Earth Engine cannot make it, the map is there anyway (its tiles),
 	with the reason in thumbnail_error (and thumbnail None)."""
 	if not path:
@@ -3360,6 +3365,7 @@ def _preview(out, img, vis, regions, res, path, clip=True, grey=False):
 	try:
 		img = maps.coarse(img, res, out.get('bounds'))
 		img = img.clipToCollection(regions) if clip else img
+		grey = None if grey is None else maps.filled(regions, _kept(grey, regions, res), res, out.get('bounds'))
 		maps.thumbnail(maps.with_outline(img, vis, regions, grey=grey), regions.geometry().bounds(), None, path=path)
 		out['thumbnail'] = path
 	except (ee.EEException, OSError) as e:  # Earth Engine, or the network
@@ -3428,8 +3434,10 @@ def thumbnail(region, variable=None, sensor=None, start=None, end=None, metric='
 	else:
 		vis = maps.vis_params(whole.clipToCollection(regions), regions.geometry(), ramp_entry(spec), res, vmin, vmax,
 		                      palette, percentiles=percentiles)
-	img = maps.coarse(whole, res, _bounds(regions), dimensions).clipToCollection(regions)  # see maps.coarse
-	return maps.thumbnail(maps.with_outline(img, vis, regions), regions.geometry().bounds(), None, dimensions, path)
+	bounds = _bounds(regions)
+	img = maps.coarse(whole, res, bounds, dimensions).clipToCollection(regions)  # see maps.coarse
+	grey = maps.filled(regions, _kept(spec, regions, res), res, bounds, dimensions)  # the pixels without data
+	return maps.thumbnail(maps.with_outline(img, vis, regions, grey=grey), regions.geometry().bounds(), None, dimensions, path)
 
 
 @_cited
@@ -4878,7 +4886,7 @@ def trend_map(region, variable=None, sensor=None, start=None, end=None, step='an
 		deseasonalize=deseasonalize, min_years=min_years)
 	few = _few_years(unlimited, regions, native, min_years, years, quick, sample=_p_sample(regions, native)) if (
 		min_years > trends.MIN_YEARS) else {}
-	fdr_info, nothing, every = None, None, img
+	fdr_info, nothing, every, counted = None, None, img, {}
 	if fdr:
 		img, fdr_info = trends.fdr_mask(img, regions.geometry(), native, fdr, sample=_p_sample(regions, native))
 		name = f'{name}, {trends.fdr_note(fdr_info)}'
@@ -4905,7 +4913,7 @@ def trend_map(region, variable=None, sensor=None, start=None, end=None, step='an
 	elif vis is None or (output in ('slope', 'z', 'n') and (vmin is None or vmax is None)):
 		entry = maps.neutral(ramp_entry(spec) or {})  # its ends may be given below: a linear scale
 		auto, stretch = maps.vis_params(band.rename('value'), regions.geometry(), entry, native,
-		                                percentiles=pct, describe=True)
+		                                percentiles=pct, describe=True, counted=counted, kept=_kept(spec, regions, native))
 		vis = trends.vis(output, auto['min'], auto['max'], ramp) or auto
 		if output in ('slope', 'z') and stretch.get('method') == 'percentiles':
 			stretch = maps.stretch_of(None, pct, False, False, symmetric=True)
@@ -4931,7 +4939,10 @@ def trend_map(region, variable=None, sensor=None, start=None, end=None, step='an
 	           thumbnail=None, **({'fdr': fdr_info} if fdr_info else {}), **few,
 	           unit=(f'{unit} / year' if unit else '') if output == 'slope' else unit if output == 'intercept' else '')
 	out.update(_no_colours(nothing))
-	return _preview(out, whole, vis, regions, native, thumbnail)
+	every_pixel = not (fdr or alpha)  # with them, the pixels that are not significant have no colour either
+	if every_pixel and not quick:
+		out.update(_no_data(spec, band, regions, native, counted, 'trend'))
+	return _preview(out, whole, vis, regions, native, thumbnail, grey=spec if every_pixel else None)
 
 
 def _p_sample(regions, native):
@@ -4971,7 +4982,7 @@ def download_trend(region, variable=None, sensor=None, start=None, end=None, ste
 	Returns {'file', 'bands', 'grid', 'resolution', 'native_resolution', 'name', 'unit' (of the slope), 'min', 'max'
 	(the colours of the slope: symmetric around 0, up to the largest in absolute value of its PERCENTILES, default
 	[1, 99], or VMIN and VMAX), 'palette', 'stretch'} and, with FDR, 'fdr' ({q, p_star, m, significant}, also in the
-	metadata of the GeoTIFF). Without any significant pixel, a warning, no colours (min, max and stretch None) and
+	metadata of the GeoTIFF), or without ALPHA nor FDR, no_data (see map_layer). Without any significant pixel, a warning, no colours (min, max and stretch None) and
 	none_significant, as trend_map."""
 	areas.need_gdal()  # before Earth Engine
 	pct = maps.check_percentiles(percentiles)
@@ -5010,7 +5021,8 @@ def download_trend(region, variable=None, sensor=None, start=None, end=None, ste
 	vis = dict(trends.vis('slope', palette=diverging(spec)), **colours)
 	out = dict(vis, stretch=stretch, file=path, bands=list(trends.OUTPUTS), grid=grid.describe(), resolution=res,
 	           native_resolution=native, name=name, unit=f'{_unit(spec)} / year' if _unit(spec) else '',
-	           **({'fdr': fdr_info} if fdr_info else {}), **few)
+	           **({'fdr': fdr_info} if fdr_info else {}), **few,
+	           **({} if fdr or alpha else _file_no_data(spec, path, grid, regions, res, 'trend')))
 	return {**out, **_no_colours(nothing)}
 
 
@@ -5361,7 +5373,7 @@ def compare_map(region, variable=None, sensor=None, start=None, end=None, other_
 	out.update(_no_colours(nothing, 'difference'))
 	if not fdr:  # with it, the pixels that are not significant have no colour either
 		out.update(_no_data(spec, diff, regions, native, counted, 'z' if z else 'periods'))
-	return _preview(out, whole, vis, regions, native, thumbnail, grey=not fdr)
+	return _preview(out, whole, vis, regions, native, thumbnail, grey=None if fdr else spec)
 
 
 @_cited

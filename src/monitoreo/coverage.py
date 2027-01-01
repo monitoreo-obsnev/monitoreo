@@ -1399,12 +1399,12 @@ def no_data(spec, share, compared=None):
 	"""What a map of SPEC says of the SHARE (0 to 1) of the pixels of its region without data, which it does not paint: {'percent'
 	(0 to 100), 'of' ('region', or 'kept': the pixels that where and exclude_landcover keep), 'why' (None without any: 'value', the
 	data have no value there as a result, see masks_are_data; 'filters', its pixel FILTERS or the images; 'images'), 'filters'
-	(their names), 'compared' (None, 'periods' in the difference of two, 'z' in their standardized anomaly), 'text'}."""
-	from .variable import landcover_conditions
+	(their names), 'compared' (None, 'periods' in the difference of two, 'z' in their standardized anomaly, 'trend'), 'sum' (of the
+	images: a pixel without most of them has none, see composite.WHOLE_SUM), 'text'}."""
 	on = [f.replace('_', ' ') for f in removable(spec)]
 	why = None if share <= 0 else 'value' if masks_are_data(spec) else 'filters' if on else 'images'
-	out = {'percent': round(100 * share, 3), 'of': 'kept' if spec.get('where') or landcover_conditions(spec) else 'region',
-	       'why': why, 'filters': on, 'compared': compared}
+	out = {'percent': round(100 * share, 3), 'of': 'kept' if spec.get('where') or spec.get('exclude_landcover') else 'region',
+	       'why': why, 'filters': on, 'compared': compared, 'sum': spec.get('metric') == 'sum'}
 	return dict(out, text=no_data_text(out))
 
 
@@ -1430,10 +1430,10 @@ def no_data_text(said):
 		return f'{part} no value in the map.'
 	text = f"{part} no data in {'one of the two periods, or in both' if said.get('compared') == 'periods' else 'the map'}: "
 	many = 's' if len(said['filters']) > 1 else ''
-	few = ', or too few years of the reference do' if said.get('compared') == 'z' else ''
+	few = {'z': ', or too few years of the reference do', 'trend': ', or too few years do'}.get(said.get('compared'), '')
 	if said['why'] == 'images':
 		return f'{text}no image has a value there{few}.'
-	return (f"{text}the pixel filter{many} ({', '.join(said['filters'])}) removed {them} from every image, or no image has a value "
+	return (f"{text}the pixel filter{many} ({', '.join(said['filters'])}) removed {them} from every image, or {'from too many for a whole sum, or ' if said.get('sum') else ''}no image has a value "
 	        f"there{few}. Compare with the map without the filter{many}.")
 
 

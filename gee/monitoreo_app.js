@@ -30532,41 +30532,41 @@ var MonitorEO = (function () {
 
 	// maps.no_data_share and coverage.no_data: the pixels of the region without data in a map of the spec S, from the evaluated
 	// STATS (percentiles, COUNTED): {percent, of: 'region' or 'kept', why: null, 'value', 'filters' or 'images', filters,
-	// compared: null, 'periods' or 'z'}, or null if they were not counted
+	// compared: null, 'periods', 'z' or 'trend', sum}, or null if they were not counted
 	function noData(s, stats, compared) {
 		var has = stats && (stats.value_count === undefined ? stats.value : stats.value_count);
 		var every = stats && (stats.all_count === undefined ? stats.all : stats.all_count);
 		if (!every) return null;
 		var percent = Math.max(0, 100 * (1 - (has || 0) / every)), on = removable(s).map(function (f) { return f.replace('_', ' '); });
-		return {percent: percent, of: s.where && s.where.length ? 'kept' : 'region', compared: compared || null, filters: on,
+		return {percent: percent, of: s.where && s.where.length ? 'kept' : 'region', compared: compared || null, filters: on, sum: s.metric === 'sum',
 			why: percent <= 0 ? null : masksAreData(s) ? 'value' : on.length ? 'filters' : 'images'};
 	}
 
 	// coverage.no_data_text and report_es.no_data: the sentence of SAID (noData) in LANG ('en' or 'es'), or '' without any
 	function noDataText(said, lang) {
 		if (!said || !said.why) return '';
-		var p = said.percent, kept = said.of === 'kept', many = said.filters.length > 1, z = said.compared === 'z';
+		var p = said.percent, kept = said.of === 'kept', many = said.filters.length > 1, z = said.compared === 'z', trend = said.compared === 'trend';
 		var n = p < 9.95 ? p.toFixed(1) : p.toFixed(0), periods = said.compared === 'periods', out, few;
 		if (lang === 'es') {
 			out = (p < 0.1 ? 'Menos del 0,1' : p >= 99.5 && p < 100 ? 'M\u00e1s del 99' : 'El ' + n.replace('.', ',')) + ' % de ' +
 				(kept ? 'los p\u00edxeles que dejan las condiciones' : 'la regi\u00f3n') + ' no tiene';
 			if (said.why === 'value') return out + ' ning\u00fan valor en el mapa.';
 			out += ' datos en ' + (periods ? 'uno de los dos periodos, o en ninguno' : 'el mapa') + ': ';
-			few = z ? ', o los tienen muy pocos a\u00f1os de la referencia' : '';
+			few = z ? ', o lo tienen muy pocos a\u00f1os de la referencia' : trend ? ', o lo tienen muy pocos a\u00f1os' : '';
 			if (said.why === 'images') return out + 'ninguna imagen tiene ah\u00ed un valor' + few + '.';
 			var names = said.filters.map(function (f) { return FILTERS_ES[f] || f; }).join(', ');
 			return out + (many ? 'los filtros por p\u00edxel (' + names + ') quitaron' : 'el filtro por p\u00edxel (' + names + ') quit\u00f3') +
-				' esos p\u00edxeles de todas las im\u00e1genes, o ninguna imagen tiene ah\u00ed un valor' + few + '. Comp\u00e1ralo con el mapa sin ' +
+				' esos p\u00edxeles de todas las im\u00e1genes, o ' + (said.sum ? 'de demasiadas para una suma completa, o ' : '') + 'ninguna imagen tiene ah\u00ed un valor' + few + '. Comp\u00e1ralo con el mapa sin ' +
 				(many ? 'los filtros.' : 'el filtro.');
 		}
 		out = (p < 0.1 ? 'Less than 0.1' : p >= 99.5 && p < 100 ? 'More than 99' : n) + '% of ' +
 			(kept ? 'the pixels that the conditions keep have' : 'the region has');
 		if (said.why === 'value') return out + ' no value in the map.';
 		out += ' no data in ' + (periods ? 'one of the two periods, or in both' : 'the map') + ': ';
-		few = z ? ', or too few years of the reference do' : '';
+		few = z ? ', or too few years of the reference do' : trend ? ', or too few years do' : '';
 		if (said.why === 'images') return out + 'no image has a value there' + few + '.';
 		return out + 'the pixel filter' + (many ? 's' : '') + ' (' + said.filters.join(', ') + ') removed ' + (kept ? 'them' : 'it') +
-			' from every image, or no image has a value there' + few + '. Compare with the map without the filter' + (many ? 's.' : '.');
+			' from every image, or ' + (said.sum ? 'from too many for a whole sum, or ' : '') + 'no image has a value there' + few + '. Compare with the map without the filter' + (many ? 's.' : '.');
 	}
 	var FILTERS_ES = {clouds: 'nubes', water: 'agua', snow: 'nieve', aerosols: 'aerosoles',
 		'view zenith': '\u00e1ngulo cenital de visi\u00f3n'};
@@ -34238,8 +34238,8 @@ var MonitorEO = (function () {
 
 		function ask() {
 			if (layer !== 'rgb') {
-				mo.percentiles(band, geom, scale, indexRange ? cr.pcts : null, true,
-					e.static ? null : mo.whereMask(s, geom, scale)).evaluate(got('index'));
+				mo.percentiles(band, geom, scale, indexRange ? cr.pcts : null, true, mo.whereMask(s, geom, scale))
+					.evaluate(got('index'));
 			}
 			if (rgb) mo.rgbPercentiles(rgb, geom, scale, rgbPcts(cr)).evaluate(got('rgb'));
 		}
@@ -36370,9 +36370,12 @@ var MonitorEO = (function () {
 		var value = unitText(e, state.trendMetric);
 		var unit = output === 'slope' ? (value ? value + ' / ' + (state.lang === 'es' ? 'a\u00f1o' : 'year') : '') :
 			output === 'intercept' ? value : '';
-		function add(vis, stretch) {
+		// STATS: the pixels without data, unless only the significant ones are drawn (services.trend_map)
+		function add(vis, stretch, stats) {
 			map.addLayer(band, vis, name);
 			colourBar(vis, name + (unit ? ' ' + unit : ''), stretchText(stretch, 'map'));
+			var none = alpha || q ? '' : mo.noDataText(mo.noData(s, stats, 'trend'), state.lang);
+			if (none) legend.add(ui.Label(none, {fontSize: '11px', color: '#555', margin: '2px 0 0 0', maxWidth: '220px'}));
 			show([ui.Label(name, {fontWeight: 'bold'}), downloadWidget(img, e, mo.OUTPUTS, name)]);
 		}
 		function empty(info) {
@@ -36407,14 +36410,14 @@ var MonitorEO = (function () {
 			var chosen = withGiven(fixed || mo.visParams(null, entryRamp));
 			return unlessEmpty(function () { add(chosen, mo.stretchOf(cr.pcts, true, true)); });
 		}
-		mo.percentiles(band, geom, rangeScale(e), cr.pcts).evaluate(guardedAsync(id, function (stats) {
+		mo.percentiles(band, geom, rangeScale(e), cr.pcts, true, mo.whereMask(s, geom, rangeScale(e))).evaluate(guardedAsync(id, function (stats) {
 			var ok = hasRange(stats);
 			var auto = mo.visParams(ok ? stats : null, entryRamp);
 			var stretch = mo.stretchOf(cr.pcts, cr.vmin !== null, cr.vmax !== null, !ok);
 			stretch.symmetric = (output === 'slope' || output === 'z') &&
 				(stretch.method === 'percentiles' || stretch.method === 'mixed');
 			function draw() {
-				add(withGiven(mo.trendVis(output, auto.min, auto.max, mo.diverging(e)) || auto), stretch);
+				add(withGiven(mo.trendVis(output, auto.min, auto.max, mo.diverging(e)) || auto), stretch, stats);
 			}
 			if (ok) draw();
 			else unlessEmpty(draw);  // an end given has no other end to be compared with in an empty map

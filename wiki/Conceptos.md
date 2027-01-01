@@ -938,15 +938,18 @@ mo.map_layer({'wdpa_id': 389011}, 'SMOD', 'Sentinel-2', '2017-01-01', '2025-12-3
   | El Ejido (sobre todo invernaderos) | 0,332 | 0,242 | 0,218 | 0,235 |
   | Tabernas (sobre todo semidesierto) | 0,160 | 0,151 | 0,126 | 0,133 |
 
-  La diferencia grande es la de los invernaderos en verano. También difieren sus tendencias: en El Ejido el Landsat no tiene
+  La diferencia grande es la de los invernaderos en verano, y no viene de ver píxeles distintos: en el verano de 2020, en los
+  píxeles que ven los dos, era 0,33 y 0,25. También difieren sus tendencias: en El Ejido el Landsat no tiene
   tendencia (−0,0002 al año; p = 0,72) y el MODIS baja 0,0006 al año (p = 0,02). Una parte de ese desacuerdo es del filtro de
-  aerosoles, que solo tienen Landsat 8 y 9: sin él, el Landsat también baja (−0,0008 al año; p = 0,05). Ninguna de las dos
+  aerosoles, que solo tienen Landsat 8 y 9: sin él, el Landsat también tiende a bajar (−0,0008 al año; p = 0,05). Ninguna de las dos
   series es la verdadera por ello: da las dos, di con qué sensor y qué filtros, y no concluyas de una sola. La causa de la
   diferencia de nivel no está probada aquí; una candidata es que MODIS modela cómo refleja la superficie en cada dirección y
   Landsat toma por albedo lo que refleja hacia el satélite.
 - **Con invernaderos, la temporada decide lo que mides.** En el Campo de Dalías los agricultores suelen blanquear las cubiertas
   con cal en verano y quitarla a finales de agosto, y el albedo de la zona pasa de 0,35 en verano a 0,20 en invierno
-  ([Campra et al., 2008](https://doi.org/10.1029/2008JD009912), con MODIS, 2001–2005). Un cambio del albedo de verano puede ser
+  ([Campra et al., 2008](https://doi.org/10.1029/2008JD009912), con la conversión de Liang sobre las reflectancias de
+  MODIS, 2001–2005, solo en la llanura de los invernaderos). El producto de albedo de MODIS, el de MonitorEO, apenas cambia con la
+  temporada en la tabla de arriba, y no se sabe aquí por qué. Un cambio del albedo de verano puede ser
   de las fechas o de la práctica del encalado, no de la superficie de invernaderos. En El Ejido, el MODIS de noviembre y
   diciembre sube (0,0020 al año; p = 0,02 con la autocorrelación) mientras el de verano baja. Elige una temporada que no cruce el final
   de agosto, compara siempre la misma y di cuál es.
@@ -2303,7 +2306,7 @@ Los **píxeles de la región sin datos** no llevan color: en una figura (`map_fi
 porcentaje de la región en la leyenda, y en una vista previa, en gris. En las teselas, en QGIS y en la app de Earth Engine se ve el
 mapa de fondo. El resultado dice ese porcentaje y su causa posible (`no_data`): los filtros quitaron esos píxeles de todas las
 imágenes, o ninguna imagen tiene ahí un valor. En una variable en la que no tener valor es un resultado (un píxel no quemado), la
-leyenda dice «no value» y el gris va sin rayas. No se cuentan los píxeles que dejan fuera las condiciones (`where`), ni los mapas de solo los píxeles
+leyenda dice «no value» y el gris va sin rayas. No se cuentan ni se pintan de gris los píxeles que dejan fuera las condiciones (`where`), ni los mapas de solo los píxeles
 significativos, donde lo que falta no es un hueco de los datos.
 
 La rampa de colores de cada mapa se **estira entre los percentiles 1 y 99 de sus propios valores en la región**: el

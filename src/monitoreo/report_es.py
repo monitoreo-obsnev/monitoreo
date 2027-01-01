@@ -760,10 +760,10 @@ def no_data(said):
 	if said['why'] == 'value':
 		return f'{part} ningún valor en el mapa.'
 	part += f" datos en {'uno de los dos periodos, o en ninguno' if said.get('compared') == 'periods' else 'el mapa'}: "
-	few = ', o los tienen muy pocos años de la referencia' if said.get('compared') == 'z' else ''
+	few = {'z': ', o lo tienen muy pocos años de la referencia', 'trend': ', o lo tienen muy pocos años'}.get(said.get('compared'), '')
 	if said['why'] == 'images':
 		return f'{part}ninguna imagen tiene ahí un valor{few}.'
-	return (f"{part}{warnings_es._filters(', '.join(said['filters']))} esos píxeles de todas las imágenes, o ninguna imagen tiene ahí "
+	return (f"{part}{warnings_es._filters(', '.join(said['filters']))} esos píxeles de todas las imágenes, o {'de demasiadas para una suma completa, o ' if said.get('sum') else ''}ninguna imagen tiene ahí "
 	        f"un valor{few}. Compáralo con el mapa sin {'los filtros' if len(said['filters']) > 1 else 'el filtro'}.")
 
 
