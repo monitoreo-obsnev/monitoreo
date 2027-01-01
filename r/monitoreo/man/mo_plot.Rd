@@ -8,7 +8,8 @@ mo_plot(ts)
 }
 \arguments{
 \item{ts}{a time series of \code{mo_time_series()}, or a result of \code{mo_recovery_metrics()},
-\code{mo_anomalies()}, \code{mo_image_count()}, \code{mo_area_by_class()} or \code{mo_burn_severity()}.}
+\code{mo_anomalies()}, \code{mo_image_count()}, \code{mo_area_by_class()}, \code{mo_burn_severity()} or
+\code{mo_trend_table()}.}
 }
 \value{
 A ggplot object, or \code{ts} invisibly.
@@ -44,7 +45,10 @@ colour of the class (its attribute classes) and its percent, a panel per region 
 largest changes of each region, from one class to another, in the colour of the class they go to; with \code{breaks} and
 \code{step}, the hectares of each class over time, a panel per class);
 \code{mo_burn_severity()} the hectares of each class with the colours of its legend, a panel per region, or, for
-the RBR, the range of the index in each region (minimum to maximum, thin; p10 to p90, thick; the median, a point).
+the RBR, the range of the index in each region (minimum to maximum, thin; p10 to p90, thick; the median, a point);
+\code{mo_trend_table()} the value of each year (its attribute yearly) as points and the line of its trend (Sen,
+dashed), a panel per part of the year and a colour per region; with one region, each panel has its slope per year and
+its p-value. Any other table is an error that names the argument \code{chart} of the function that made it.
 
 The points of a series and the bars of the anomalies are hollow where less than half of the pixels of the region have
 data (coverage below 0.5) and in the steps that the warning of the series names because they have data on less than
