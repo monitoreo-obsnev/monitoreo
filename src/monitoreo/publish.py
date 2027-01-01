@@ -2165,19 +2165,28 @@ def _region(spec, items, lang='en'):
 				region['wdpa_id'] = w[0] if isinstance(w, list) and len(w) == 1 else w
 				break
 	if not region.get('name'):
-		names = [r for it in items for r in it['result'].get('regions') or _table_names(it)] or \
-			[n for it in items for n in _place_names(it['args'].get('region'), lang)] or \
-			_area_names(region.get('wdpa_id'), lang)
+		names, named, others = [], [], []  # the regions whose name the results say, and the others, each once
+		for it in items:
+			given = it['args'].get('region')
+			found = it['result'].get('regions') or _table_names(it)
+			names += found
+			(named if found else others).append(given)
+		for given in others:
+			if given not in named:
+				named.append(given)
+				names += _place_names(given, lang) or (_area_names(given.get('wdpa_id'), lang) if isinstance(given, dict) else [])
+		names = names or _area_names(region.get('wdpa_id'), lang)
 		region['name'] = ', '.join(dict.fromkeys(names)) or ('Región' if _es(lang) else 'Region')
 	return region
 
 
 def _table_names(item):
 	"""The names of the region of ITEM in the column region of its CSV, for the regions whose features have a name of their
-	own (protected areas, administrative units, countries): [] for the others, whose features may be only numbers."""
+	own (protected areas, administrative units, countries): [] for the others, whose features may be only numbers, and for the
+	table of a recovery, whose regions are the affected one, its control and their difference (column series)."""
 	region, path = item['args'].get('region'), item['result'].get('csv')
 	if not isinstance(region, dict) or not any(region.get(k) for k in ('wdpa_id', 'wdpa_name', 'admin1', 'admin2', 'country')) or \
-			not path or not os.path.exists(path):
+			not path or not os.path.exists(path) or 'series' in _columns(path):
 		return []
 	return list(dict.fromkeys(r['region'] for r in _read_csv(path) if r.get('region')))
 

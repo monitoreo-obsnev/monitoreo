@@ -174,8 +174,10 @@ def _step_labels(ax, dates, most=None, season=None, step=None):
 		return
 	gap = min(((b - a).days for a, b in zip(dates, dates[1:])), default=1)
 	step = 'annual' if season or step == 'annual' or gap >= 360 else 'monthly' if gap >= 28 else 'daily'
-	most = most or {'annual': 16 if season else 24, 'monthly': 16}.get(step, 12)  # the longer the label, the fewer
+	most = most or {'annual': 16 if season else 18, 'monthly': 16}.get(step, 12)  # the longer the label, the fewer
 	shown = dates[::-(-len(dates) // most)]
+	if step == 'annual' and len(shown) > 2 and 2 * (shown[1] - shown[0]) < shown[2] - shown[1]:
+		shown = shown[1:]  # a first year cut near its end (December): its label would be over the next one
 	ax.set_xticks([dt.datetime.combine(d, dt.time()) for d in shown],
 	              [d.strftime('%Y-%m') if step == 'monthly' else composite.step_name(d, step, season) for d in shown])
 

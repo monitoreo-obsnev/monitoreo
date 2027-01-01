@@ -40,6 +40,17 @@ def test_a_first_year_cut_by_the_period_is_a_year(figures):  # noqa: F811
 	assert list(_labels(figures[-1].axes[0]).values()) == ['2000', '2001', '2002']
 
 
+def test_many_years_and_a_first_one_of_days_do_not_overlap(figures):  # noqa: F811
+	days = ['1999-12-20'] + [f'{y}-01-01' for y in range(2000, 2024)]
+	rows = [{'region': 'a', 'date': d, 'value': 1, 'z': 1} for d in days]
+	for given in (rows, rows[:20], rows[1:]):
+		charts.time_series_png(given, step='annual')
+		charts.anomalies_png(given, 1.5, step='annual')
+	for fig in figures:
+		boxes = [t.label1.get_window_extent(fig.canvas.get_renderer()) for t in fig.axes[-1].xaxis.get_major_ticks()]
+		assert all(b.x0 - a.x1 > 4 for a, b in zip(boxes, boxes[1:]))
+
+
 def test_the_recovery_has_the_label_of_each_year(figures):  # noqa: F811
 	dates = [dt.date(y, 7, 1) for y in YEARS]
 	metrics = {'_series': {'dates': dates, 'values': [float(y) for y in YEARS]}}
@@ -123,13 +134,21 @@ def test_the_assistant_names_the_area_given_by_its_number(monkeypatch):
 	assert a.searched == 1  # once
 
 
-@pytest.mark.parametrize('found', [None, []])
-def test_without_its_name_the_number_stays(monkeypatch, found):
+@pytest.mark.parametrize('found, searched', [(None, 2), ([], 1)])  # an error is tried again; an unknown number is not
+def test_without_its_name_the_number_stays(monkeypatch, found, searched):
 	monkeypatch.setattr(assistant, 'signed_in', lambda: True)
 	a = Named({**assistant.DEFAULTS, 'project': 'p'})
 	a.found = found
 	_asked(a, 2)
-	assert a.results[0]['title'].endswith(' · WDPA 389011') and a.searched == 1
+	assert a.results[0]['title'].endswith(' · WDPA 389011') and a.searched == searched
+
+
+def test_a_long_list_of_areas_is_not_looked_for():
+	a = Named({**assistant.DEFAULTS, 'project': 'p'})
+
+	async def run():
+		return [e async for e in a.name_areas({'region': {'wdpa_id': list(range(1, 61))}})]
+	assert asyncio.run(run()) == [] and a.searched == 0
 
 
 def _item(tmp_path, region, name='Mar Menor', **result):
@@ -149,6 +168,19 @@ def test_the_area_of_a_report_without_region(tmp_path, monkeypatch):
 	assert publish._region({}, only_map, 'es')['name'] == 'Espacio protegido WDPA 555524031'
 	monkeypatch.setattr(areas, 'wdpa_names', lambda ids: ['Mar Menor'])
 	assert publish._region({}, only_map)['name'] == 'Mar Menor'
+
+
+def test_the_area_of_a_report_with_several_regions(tmp_path):
+	park = _item(tmp_path, {'wdpa_id': 389011}, 'Sierra Nevada')
+	town = {'args': {'region': {'admin3': '18134'}}, 'result': {}}
+	same_map = {'args': {'region': {'wdpa_id': 389011}}, 'result': {}}
+	name = publish._region({}, [park, town, same_map])['name']
+	assert name.startswith('Sierra Nevada, Monachil') and 'WDPA' not in name
+	path = tmp_path / 'recovery.csv'  # the table of a recovery: its regions are roles
+	path.write_text('series,region,impact\naffected,affected,1\ncontrol,control,0\n', encoding='utf-8')
+	recovery = {'args': {'region': {'wdpa_id': 389011}}, 'result': {'csv': str(path)}}
+	assert publish._region({}, [recovery])['name'] == 'Protected area WDPA 389011'
+	assert publish._region({}, [recovery, park])['name'] == 'Sierra Nevada'
 
 
 def test_the_name_of_an_area_in_memory(monkeypatch):

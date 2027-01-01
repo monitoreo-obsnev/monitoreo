@@ -160,10 +160,13 @@ season_names <- function(d, season) {
   sprintf("%d-%02d", year, (year + 1L) %% 100L)
 }
 
-# The dates D with a label on the axis: one in every few, 12 at most.
+# The dates D with a label on the axis: one in every few, 12 at most; not that of a first step cut near its end, which would
+# be over the next one.
 season_breaks <- function(d) {
   d <- sort(unique(d))
-  d[(seq_along(d) - 1) %% ceiling(length(d) / 12) == 0]
+  d <- d[(seq_along(d) - 1) %% ceiling(length(d) / 12) == 0]
+  gaps <- as.numeric(diff(d))
+  if (length(gaps) > 1 && 2 * gaps[1] < gaps[2]) d[-1] else d
 }
 
 # The axis of the dates D of a chart named by their SEASON (axis_season): a scale of ggplot2, or the axis of a plot of base graphics made
