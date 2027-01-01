@@ -181,7 +181,6 @@
 				'inundados puede quedar por debajo de 0: usa el LSWI en las semanas de la inundación, sin el filtro de agua, junto con el NDVI.',
 			areaEmpty: '%s: sin imágenes', areaEmptySeason: '%s: sin imágenes en la temporada',
 			areaEmptyPixels: '%s: ningún píxel válido en sus imágenes (nubes, filtros de píxeles o máscara)', areaEmptyMore: ' y %s más',
-			areaEmptyAny: '%s: ninguna imagen sobre la región, o ningún píxel válido en ellas (nubes, filtros de píxeles o máscara)',
 			areaEmptyScene: ' que pasen el filtro de nubes de la escena',
 			areaEmptyFill: '; la opción de Landsat 7 de los filtros de píxeles puede rellenarlo',
 			areaKey: '%s: primero %s, más bajo %s, más alto %s, último %s', areaKeyNone: '%s: ningún paso con datos suficientes',
@@ -715,7 +714,6 @@
 				'can stay below 0: use the LSWI in the weeks of the flooding, without the water filter, together with the NDVI.',
 			areaEmpty: '%s: no images', areaEmptySeason: '%s: no images in the season',
 			areaEmptyPixels: '%s: no valid pixel in its images (clouds, the pixel filters or the mask)', areaEmptyMore: ' and %s more',
-			areaEmptyAny: '%s: no image over the region, or no valid pixel in it (clouds, the pixel filters or the mask)',
 			areaEmptyScene: ' that pass the filter of the clouds of the scene',
 			areaEmptyFill: '; the option Landsat 7 of the pixel filters may fill it',
 			areaKey: '%s: first %s, lowest %s, highest %s, last %s', areaKeyNone: '%s: no step with enough data',
@@ -3678,9 +3676,7 @@
 		var name = title(e, [metricName(metric) + ' · ' + t('ac_' + step).toLowerCase(), s.period.join('/')]);
 		var id = start();
 		noteLand(id, metric);
-		mo.stepCounts(s, geom, steps).evaluate(guardedAsync(id, function (counts) {
-			var n = {};
-			steps.forEach(function (st, i) { n[st[0]] = counts[i]; });
+		mo.regionCounts(s, regions, steps, guardedAsync(id, function (n) {
 			mo.classSteps(images, legend.map(function (c) { return c[0]; }), regions, pixel, state.info.crs, function (error, byStep) {
 				if (id !== run) return;
 				if (error) return fail(error);
@@ -3723,7 +3719,7 @@
 			});
 			var empty = mo.emptySteps(rows, steps, step, s).map(function (g) {  // why some rows are empty
 				var more = g.names.length - AREA_NAMED;
-				return ui.Label(fmt(t(!g.none ? g.several ? 'areaEmptyAny' : 'areaEmptyPixels' : s.season && s.season.length ? 'areaEmptySeason' : 'areaEmpty'),
+				return ui.Label(fmt(t(!g.none ? 'areaEmptyPixels' : s.season && s.season.length ? 'areaEmptySeason' : 'areaEmpty'),
 					(g.regions ? g.regions.join(', ') + ', ' : '') + g.names.slice(0, AREA_NAMED).join(', ') +
 					(more > 0 ? fmt(t('areaEmptyMore'), more) : '')) + (g.none && g.scene ? t('areaEmptyScene') : '') + (g.fill ? t('areaEmptyFill') : ''), SMALL);
 			});

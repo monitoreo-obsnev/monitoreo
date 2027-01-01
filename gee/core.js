@@ -2621,15 +2621,38 @@ var MonitorEO = (function () {
 			GAP_ADVICE[String(leftOut || false)]);
 	}
 
-	// variable.step_counts: ee.List of the images of the spec S over REGION in each of STEPS, to evaluate
-	function stepCounts(s, region, steps) {
-		var plain = {};
+	// variable.step_sizes: ee.List of the number of images of the spec S over REGION (ee.Geometry, also that of a feature inside
+	// a map of Earth Engine) in each of STEPS, as the n_images of a series: in their own collection, that of REGION, since that
+	// of several regions together has the images of all of them, and from the dates of its images, asked once
+	var NO_TIME = -1e15;  // milliseconds since 1970, long before every image: Earth Engine has no empty arrays
+	function stepSizes(s, region, steps) {
+		var plain = {}, several = sumDays(s);
 		for (var k in s) plain[k] = s[k];
 		plain.where = null;
-		var col = collection(plain, region), several = sumDays(s);
+		var firsts = steps.map(function (st) { return st[0]; }).sort(), lasts = steps.map(function (st) { return st[1]; }).sort();
+		// images of several days: from those that begin before the step (sharing)
+		var first = several ? iso(addDays(asDate(firsts[0]), 1 - several)) : firsts[0];
+		var col = collection(plain, region).filterDate(first, lasts[lasts.length - 1]);
+		function times(name) { return ee.Array(ee.List([NO_TIME]).cat(col.aggregate_array(name))); }
+		var start = times('system:time_start'), end = several ? times('until') : null;
 		return ee.List(steps.map(function (st) {
-			return (several ? sharing(col, st[0], st[1], several) : col.filterDate(st[0], st[1])).size();
+			var a = ee.Date(st[0]).millis(), b = ee.Date(st[1]).millis();
+			return (several ? end.gt(a) : start.gte(a)).and(start.lt(b)).reduce(ee.Reducer.sum(), [0]).get([0]).toInt();
 		}));
+	}
+
+	// variable.region_counts: stepSizes of each feature of REGIONS (an ee.FeatureCollection) apart, in their order, to evaluate:
+	// DONE([{first day: images}], error)
+	function regionCounts(s, regions, steps, done) {
+		regions.map(function (f) { return ee.Feature(null, {n: stepSizes(s, ee.Feature(f).geometry(), steps)}); })
+			.evaluate(function (fc, error) {
+				if (error) return done(null, error);
+				done(fc.features.map(function (f) {
+					var out = {};
+					steps.forEach(function (st, i) { out[st[0]] = f.properties.n[i]; });
+					return out;
+				}));
+			});
 	}
 
 	// services._gaps, for a map, which has no rows with their images: notes the warning of the STEPS of the spec S with a
@@ -2637,7 +2660,7 @@ var MonitorEO = (function () {
 	// text]]). It asks Earth Engine for the number of images of each one, for the variables of the catalog and the data by
 	// their ID whose calendar is known
 	function gapsOf(s, region, steps, leftOut, done) {
-		knownFill(s, region, steps);  // quality landsat7 'fill': of these steps, on the pixels of where (stepCounts has none)
+		knownFill(s, region, steps);  // quality landsat7 'fill': of these steps, on the pixels of where (stepSizes has none)
 		var noted = NOTES;
 		function end(images) {
 			withNotes(noted, function () {
@@ -2651,7 +2674,7 @@ var MonitorEO = (function () {
 		if ((e.custom || countsOnly(s) || isStatic(s)) && !steps.some(function (st) { return leastImages(s, st[0], st[1]); })) {
 			return end(null);
 		}
-		stepCounts(s, region, steps).evaluate(function (counts, error) {
+		stepSizes(s, region, steps).evaluate(function (counts, error) {
 			var images = {};
 			if (counts) steps.forEach(function (st, i) { images[st[0]] = counts[i]; });
 			end(counts ? images : null);  // the map leaves them out anyway
@@ -2711,12 +2734,16 @@ var MonitorEO = (function () {
 	// seriesTable), which a warning names; with LEFT_OUT (the anomalies, the recovery, the trends and the comparisons),
 	// without their value
 	function markPartial(s, rows, steps, left, leftOut, today) {
-		var starts = {}, images = {};
+		var starts = {}, images = {}, without = {};  // {first day: images}, those of the region with the most
 		(left || []).forEach(function (st) { starts[st[0]] = true; });
 		function day(r) { return String(r.date).slice(0, 10); }
 		function none(v) { return v === null || v === undefined; }
-		rows.forEach(function (r) {  // those of the step with a value, or without any image: the same ones in every region
-			if (!none(r.n_images) && (!none(r.value) || !r.n_images)) images[day(r)] = Math.max(images[day(r)] || 0, r.n_images);
+		rows.forEach(function (r) {  // of the steps with a value, and of the others
+			var those = none(r.value) ? without : images;
+			if (!none(r.n_images)) those[day(r)] = Math.max(those[day(r)] || 0, r.n_images);
+		});
+		Object.keys(without).forEach(function (d) {  // without any image in any region
+			if (!without[d] && !images.hasOwnProperty(d)) images[d] = 0;
 		});
 		var gaps = thin(s, steps.filter(function (st) { return images.hasOwnProperty(st[0]) && !starts[st[0]]; }), images, today);
 		thinWarning(s, gaps, leftOut);
@@ -3999,7 +4026,7 @@ var MonitorEO = (function () {
 					var got = {}, images = {};
 					rows.forEach(function (r) {
 						(got[r.date] = got[r.date] || []).push(r.coverage || 0);
-						images[r.date] = r.n_images || 0;
+						images[r.date] = Math.max(images[r.date] || 0, r.n_images || 0);
 					});
 					var names = namesOf(rows), ends = {}, days = {};
 					of.forEach(function (x) { ends[x[0]] = x[1]; });
@@ -6120,7 +6147,7 @@ var MonitorEO = (function () {
 	}
 
 	// classes.step_rows: the rows of the classes LEGEND ([class, label, {value_from, value_to}]) in each of STEPS, by region, date
-	// and class, of BYSTEP (classSteps) and IMAGES ({first day: images over the region}); the features of the same name numbered
+	// and class, of BYSTEP (classSteps) and IMAGES (regionCounts: [{first day: images}] of each feature); the features of the same name numbered
 	function stepAreaRows(steps, byStep, legend, images) {
 		var out = [];
 		(byStep[0] || []).forEach(function (first, i) {
@@ -6134,7 +6161,7 @@ var MonitorEO = (function () {
 					out.push({region: region, date: st[0], 'class': c[0], label: c[1], value_from: c[2].value_from,
 						value_to: c[2].value_to, ha: h, percent: total ? 100 * h / total : null,
 						coverage: total + none ? total / (total + none) : null, no_data_ha: none,
-						n_images: images && images[st[0]] !== undefined ? images[st[0]] : null});
+						n_images: images && images[i][st[0]] !== undefined ? images[i][st[0]] : null});
 				});
 			});
 		});
@@ -6231,28 +6258,28 @@ var MonitorEO = (function () {
 
 	// classes.empty_steps and empty_text: why some STEPS of the spec S have no hectares in ROWS (stepAreaRows), those of the same
 	// cause and regions together: [{regions (null: all of them), names, none (no images), fill (Landsat 7 may fill them),
-	// several (regions: the images are counted over all of them together), scene (counted after the filter of clouds of the scene)}]
+	// scene (counted after the filter of clouds of the scene)}]
 	function emptySteps(rows, steps, step, s) {
 		var e = entryOf(s), may = {}, where = {}, dates = [], all = [], groups = {}, order = [];
 		if (!e.custom && e.col === 'LANDSAT' && !landsat7(s.quality)) fillable(e, steps).forEach(function (st) { may[st[0]] = true; });
 		rows.forEach(function (r) {
 			if (all.indexOf(r.region) < 0) all.push(r.region);
 			if (r.ha !== null) return;
-			if (!where[r.date]) {
-				dates.push(r.date);
-				where[r.date] = {none: !r.n_images, regions: []};
+			var w = r.date + (r.n_images ? '|0' : '|1');  // (those with images first, as classes.empty_text)
+			if (!where[w]) {
+				dates.push(w);
+				where[w] = {none: !r.n_images, regions: []};
 			}
-			if (where[r.date].regions.indexOf(r.region) < 0) where[r.date].regions.push(r.region);
+			if (where[w].regions.indexOf(r.region) < 0) where[w].regions.push(r.region);
 		});
-		dates.sort().forEach(function (d) {
-			var w = where[d], regions = w.regions.length >= all.length ? null : w.regions;
+		dates.sort().forEach(function (x) {
+			var w = where[x], d = x.split('|')[0], regions = w.regions.length >= all.length ? null : w.regions;
 			var k = JSON.stringify([regions, w.none, !!may[d]]);
 			if (!groups[k]) order.push(k);
 			(groups[k] = groups[k] || {regions: regions, names: [], none: w.none, fill: !!may[d]}).names.push(stepName(d, step, s.season));
 		});
 		var scene = !e.custom && (s.quality || {}).scene_clouds;
 		return order.map(function (k) {
-			groups[k].several = all.length > 1;
 			groups[k].scene = scene !== undefined && scene !== null && scene !== false;
 			return groups[k];
 		});
@@ -6849,9 +6876,6 @@ var MonitorEO = (function () {
 				tileScale: tileScale || 4}, grid));
 		}
 		var several = sumDays(s);  // images of several days: those with some of them in the step
-		var nImages = ee.List(steps.map(function (st) {
-			return (several ? sharing(col, st[0], st[1], several) : col.filterDate(st[0], st[1])).size();
-		}));
 		var every = unfiltered(s, regions.geometry(), scale);
 		if (every) {  // the fraction of the images of its pixels that the sum of each step adds (observed), apart
 			// (with a band more: the output of a single one would be called mean)
@@ -6885,6 +6909,7 @@ var MonitorEO = (function () {
 		}
 		return stats.map(function (f) {
 			f = ee.Feature(f);
+			var sizes = stepSizes(s, f.geometry(), steps);  // the images of this region, not those of all of them
 			return ee.FeatureCollection(steps.map(function (st, i) {
 				var n = pixelsOf(f.get(counted[i])), v = onlyCount ? n : statValue(f, stat, out, prefix[i]);
 				if (common) {  // back to the unit and the level of the variable
@@ -6897,7 +6922,7 @@ var MonitorEO = (function () {
 				}
 				var props = {region: f.get('name'), date: st[0],
 					value: v,
-					n_pixels: n, n_images: nImages.get(i)};
+					n_pixels: n, n_images: sizes.get(i)};
 				if (every) props.observed = f.get('observed' + i);
 				if (covered) {  // the fraction of the pixels of the region with a value (none without its count)
 					var all = ee.Number(f.get('total_count')), valid = f.get(counted[i]);
@@ -11642,7 +11667,7 @@ var MonitorEO = (function () {
 		rdnbr: rdnbr, rdnbrSeverity: rdnbrSeverity, rdnbrTable: rdnbrTable, burnedHa: burnedHa,
 		PERIMETER_MIN_HA: PERIMETER_MIN_HA, burnedMin: burnedMin, burnPerimeter: burnPerimeter, checkKeep: checkKeep,
 		burnOffset: burnOffset, lessOffset: lessOffset, OFFSET_NONE: OFFSET_NONE,
-		stepCounts: stepCounts, ramp: ramp, rampColour: rampColour, transitionChart: transitionChart, STRETCH: STRETCH, checkPercentiles: checkPercentiles, checkRange: checkRange,
+		stepSizes: stepSizes, regionCounts: regionCounts, ramp: ramp, rampColour: rampColour, transitionChart: transitionChart, STRETCH: STRETCH, checkPercentiles: checkPercentiles, checkRange: checkRange,
 		stretchReducer: stretchReducer, stretchOf: stretchOf, frameImages: frameImages, frameRanges: frameRanges,
 		ordered: ordered, frameVis: frameVis, percentiles: percentiles, noData: noData, noDataText: noDataText, visParams: visParams, spread: spread,
 		rampEntry: rampEntry, linearEntry: linearEntry, isLog: isLog, logColours: logColours, legendColours: legendColours,
