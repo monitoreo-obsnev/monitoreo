@@ -909,7 +909,40 @@ mo.map_layer({'wdpa_id': 389011}, 'SMOD', 'Sentinel-2', '2017-01-01', '2025-12-3
     QGIS plugin and the Earth Engine app (0.3.77 of the package) it used weights without a reference, mostly of the
     visible and red-edge bands, which gave less albedo to vegetation: do not compare values from before and after.
 - **Beware**: those of Landsat and Sentinel-2 assume that the surface reflects equally in all directions, and on slopes
-  the illumination changes the value. Do not mix the albedo of different sensors.
+  the illumination changes the value.
+- **Do not mix the albedo of different sensors**, nor join their series. Means of the years with data
+  of both between 2000 and 2026 (26 summers, June to August, and 23 or 24 periods of November and December), in two municipalities of
+  Almería (Spain) with MonitorEO:
+
+  | Municipality | Landsat, summer | MODIS, summer | Landsat, Nov–Dec | MODIS, Nov–Dec |
+  |---|---|---|---|---|
+  | El Ejido (mostly greenhouses) | 0.332 | 0.242 | 0.218 | 0.235 |
+  | Tabernas (mostly semi-desert) | 0.160 | 0.151 | 0.126 | 0.133 |
+
+  The big difference is that of the greenhouses in summer, and it does not come from seeing different pixels: in the summer of 2020,
+  on the pixels that both see, it was 0.33 and 0.25. Their trends differ too: in El Ejido, Landsat has no trend (−0.0002
+  per year; p = 0.72) and MODIS falls by 0.0006 per year (p = 0.02). A part of that disagreement comes from the aerosols filter,
+  which only Landsat 8 and 9 have: without it, Landsat tends to fall too (−0.0008 per year; p = 0.05). That makes neither series the
+  true one: give both, say the sensor and the filters, and do not conclude from one alone. The cause of the difference in level
+  is not tested here; a candidate is that MODIS models how the surface reflects in each direction, and Landsat takes for albedo
+  what it reflects towards the satellite.
+- **With greenhouses, the season decides what you measure.** In the Campo de Dalías the farmers usually whitewash the roofs with
+  slaked lime in summer and remove it at the end of August, and the albedo of the area goes from 0.35 in summer to 0.20 in winter
+  ([Campra et al., 2008](https://doi.org/10.1029/2008JD009912), with the conversion of Liang on the reflectances of MODIS, 2001–2005, only
+  in the plain of the greenhouses). The albedo product of MODIS, that of MonitorEO, hardly changes with the season in the table above,
+  and why is not known here. A change of the summer albedo can come from
+  the dates or the practice of the whitewashing, not from the area of greenhouses. In El Ejido, the MODIS of November and December
+  rises (0.0020 per year; p = 0.02 with the autocorrelation) while that of the summer falls. Choose a season that does not cross
+  the end of August, always compare the same one, and say which one it is.
+- **The aerosols filter leaves gaps in the map.** In the summer of 2026, 3.3 % of El Ejido has no data with the filters, and 1.0 %
+  without that of the aerosols. The pixels that it removes altogether are not the brightest ones there: their mean albedo is 0.15,
+  against 0.32 of the rest (by WorldCover, grass, water, built-up area and bare soil, mostly by the coast and the town). Compare the
+  result with `--no-aerosols` ([Per-pixel filters](#per-pixel-filters)), but without the filter it is not always better: over plastic
+  greenhouses, the reflectance of Landsat 8 was farther off where its band marks high aerosol
+  ([Aguilar et al., 2020](https://doi.org/10.3390/rs12122015)).
+- **Colours**: from dark blue (low) to yellow (high), the ramp *cividis*
+  ([Nuñez et al., 2018](https://doi.org/10.1371/journal.pone.0199239)), which reads the same without telling red from green and does not
+  end in white. More albedo is neither better nor worse, so its changes go from purple (less) to orange (more).
 
 ### ARSL: Aerosol Optical Depth
 
@@ -2224,9 +2257,16 @@ the region instead of a colour ramp, and its GeoTIFF, the codes of the classes, 
 
 A **change** (the slope of a trend, a difference between periods, a z) has a ramp symmetric around 0: from red (less) to
 green (more), or, for a **temperature** (`LST`, `LST_NIGHT`, `TMEAN`, `TMIN`, `TMAX`), from blue (cooler) to red (warmer), the
-usual colours of the maps of warming, which people who do not tell red from green can read too. For the aerosols (`ARSL`),
-whose increase is neither good nor bad by itself, it goes from purple (less) to orange (more). For the chlorophyll of the water (`NDCI`,
+usual colours of the maps of warming, which people who do not tell red from green can read too. For the aerosols (`ARSL`) and the
+albedo (`ALBEDO`), whose increase is neither good nor bad by itself, it goes from purple (less) to orange (more). For the chlorophyll of the water (`NDCI`,
 `Chl-a`), whose increase is often a problem, it goes from blue (less) to brown (more), without the green that reads as an improvement.
+
+The **pixels of the region without data** have no colour: in a figure (`map_figure`) they are hatched in grey, with «no data» and
+their percentage of the region in the legend, and in a preview they are grey. In the tiles, in QGIS and in the Earth Engine app
+the background map shows there. The result says that percentage and its possible cause (`no_data`): the filters removed those
+pixels from every image, or no image has a value there. For a variable where having no value is a result (a pixel that did not
+burn), the legend says «no value» and the grey has no stripes. The pixels that the conditions (`where`) leave out are not counted nor painted grey, nor are those of the maps
+of only the significant pixels, where what is missing is not a gap of the data.
 
 The colour ramp of every map is **stretched between the percentiles 1 and 99 of its own values over the region**: the
 first colour for the lowest 1 % of the pixels, the last one for the highest 1 % and, between them, the ramp of the
@@ -2382,7 +2422,8 @@ the README gives that size (*Pixel size of the computation*), about 160 m for a 
 For a report or a paper, a map becomes a **figure** (PNG, PDF or SVG) as the maps of cartoee of geemap (Wu, 2020): the
 map that Earth Engine makes of the variable, with the outline of the region, on its **longitudes and latitudes** (a
 grid in degrees), a **scale bar** and a **north arrow**, its **colour ramp** with its unit (for a categorical layer,
-the **legend** of its classes in the region: the first 11 and how many more), a title and, at the foot,
+the **legend** of its classes in the region: the first 11 and how many more), the pixels without data hatched in grey with
+their percentage, a title and, at the foot,
 the **credits** of the data and the **citation of MonitorEO**. It is drawn in geographic coordinates with the aspect of
 its mean latitude, so that the shapes and the scale bar are right in the middle of the map. In QGIS, the same is a
 **print layout** of the map of its canvas, which can be edited before exporting it.

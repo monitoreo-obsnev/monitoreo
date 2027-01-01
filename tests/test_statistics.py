@@ -259,12 +259,13 @@ def test_the_maps_of_a_spread_take_their_range_from_the_map(monkeypatch):
 		                    variable, sensor, start, end, metric=metric, temporal=temporal, interannual=interannual),
 		                    types.SimpleNamespace(geometry=lambda: 'geometry'), types.SimpleNamespace(
 			                    clipToCollection=lambda r: 'image'), 250))
+	monkeypatch.setattr(services, '_no_data', lambda *a, **k: {})
 	monkeypatch.setattr(services, '_bounds', lambda regions: [0, 0, 1, 1])
 	monkeypatch.setattr(services, '_preview', lambda out, *a, **k: out)
 	monkeypatch.setattr(maps, 'tile_url', lambda img, vis: 'https://ee/{z}/{x}/{y}')
 
 	def vis(image, geom, entry=None, scale=None, vmin=None, vmax=None, palette=None, compute=True, percentiles=None,
-	        describe=False):
+	        describe=False, counted=None, kept=None):
 		seen.append((compute, entry))
 		out = {'min': 0, 'max': 1, 'palette': maps.ramp(entry)}
 		return (out, maps.stretch_of(None, (1, 99), False, False, catalog=not compute)) if describe else out

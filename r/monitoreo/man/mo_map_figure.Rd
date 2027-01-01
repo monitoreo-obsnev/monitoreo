@@ -180,7 +180,7 @@ the legends and the README). The categorical layers (ECOREGION, BIOME) keep the 
 }
 \value{
 A list (file, min, max, palette, stretch: how the colour ramp was stretched, with its text, name, unit,
-  bounds, scale, dpi, readme, references, credits).
+  bounds, scale, dpi, no_data: the percentage of the region without data and why, readme, references, credits).
 }
 \description{
 The map of \code{mo_map_layer()} with the same arguments in a figure (PNG, PDF or SVG) with its longitudes and

@@ -84,7 +84,7 @@ sobre la ortofoto (`basemap: pnoa`) es su primer mapa sobre la ortofoto del PNOA
   su nombre.
 - **Un gráfico de las anomalías estandarizadas** (`anomalies`, el tipo de análisis Standardized anomalies): una barra
   por paso con su z, marrón por debajo de lo habitual y verde azulado por encima, como en las demás herramientas (una
-  temperatura, azul y rojo; los aerosoles, morado y naranja; la clorofila del agua, azul y marrón), y líneas discontinuas en el umbral de sus
+  temperatura, azul y rojo; los aerosoles y el albedo, morado y naranja; la clorofila del agua, azul y marrón), y líneas discontinuas en el umbral de sus
   episodios (± 1,5 por defecto), con un selector de la región cuando hay varias; con paso anual, una barra ancha por
   año y los años en el eje. La recuperación tras una perturbación
   (`recovery_metrics`, `recovery_map`), el número de imágenes (`image_count`) y las estadísticas de regiones

@@ -3274,7 +3274,7 @@
 		// the percentiles of the colour range (maps.STRETCH by default) of the index, unless both ends are given, and
 		// those of the true colour
 		var indexRange = layer !== 'rgb' && !(given[0] && given[1]);
-		if (indexRange) pending++;
+		if (layer !== 'rgb') pending++;  // also with both ends given: the pixels without data
 		if (rgb) pending++;
 		// the years or months with a gap in a map of their mean, only a warning (services._build)
 		if (!compare && !e.static && s.temporal && s.temporal !== 'period') {
@@ -3291,9 +3291,11 @@
 		}
 
 		function ask() {
-			if (indexRange) mo.percentiles(band, geom, scale, cr.pcts).evaluate(got('index'));
+			if (layer !== 'rgb') {
+				mo.percentiles(band, geom, scale, indexRange ? cr.pcts : null, true, mo.whereMask(s, geom, scale))
+					.evaluate(got('index'));
+			}
 			if (rgb) mo.rgbPercentiles(rgb, geom, scale, rgbPcts(cr)).evaluate(got('rgb'));
-			if (!indexRange && !rgb) draw();
 		}
 
 		function draw() {
@@ -3341,6 +3343,10 @@
 					state.interannual);
 				colourBar(vis, name + (unit ? ' ' + unit : ''), stretchText(stretch, zMap ? 'z' : compare ? 'difference' :
 					'map'), stretch.log);
+				// the pixels that the map does not paint, unless only the significant ones are (services.compare_map)
+				var empty = compare && zMap && fdrQ ? '' : mo.noDataText(mo.noData(s, failed.index ? null : st.index,
+					zMap ? 'z' : compare ? 'periods' : null), state.lang);
+				if (empty) legend.add(ui.Label(empty, {fontSize: '11px', color: '#555', margin: '2px 0 0 0', maxWidth: '220px'}));
 				widgets.push(ui.Label(name, {fontWeight: 'bold'}));
 				if (catalog) widgets.push(ui.Label(t(e.custom ? 'rangeNoteData' : 'rangeNote'), SMALL));
 				widgets.push(downloadWidget(img, e, zMap ? mo.Z_BANDS : compare ? ['difference', 'reference', 'other'] :
@@ -5434,9 +5440,12 @@
 		var value = unitText(e, state.trendMetric);
 		var unit = output === 'slope' ? (value ? value + ' / ' + (state.lang === 'es' ? 'año' : 'year') : '') :
 			output === 'intercept' ? value : '';
-		function add(vis, stretch) {
+		// STATS: the pixels without data, unless only the significant ones are drawn (services.trend_map)
+		function add(vis, stretch, stats) {
 			map.addLayer(band, vis, name);
 			colourBar(vis, name + (unit ? ' ' + unit : ''), stretchText(stretch, 'map'));
+			var none = alpha || q ? '' : mo.noDataText(mo.noData(s, stats, 'trend'), state.lang);
+			if (none) legend.add(ui.Label(none, {fontSize: '11px', color: '#555', margin: '2px 0 0 0', maxWidth: '220px'}));
 			show([ui.Label(name, {fontWeight: 'bold'}), downloadWidget(img, e, mo.OUTPUTS, name)]);
 		}
 		function empty(info) {
@@ -5471,14 +5480,14 @@
 			var chosen = withGiven(fixed || mo.visParams(null, entryRamp));
 			return unlessEmpty(function () { add(chosen, mo.stretchOf(cr.pcts, true, true)); });
 		}
-		mo.percentiles(band, geom, rangeScale(e), cr.pcts).evaluate(guardedAsync(id, function (stats) {
+		mo.percentiles(band, geom, rangeScale(e), cr.pcts, true, mo.whereMask(s, geom, rangeScale(e))).evaluate(guardedAsync(id, function (stats) {
 			var ok = hasRange(stats);
 			var auto = mo.visParams(ok ? stats : null, entryRamp);
 			var stretch = mo.stretchOf(cr.pcts, cr.vmin !== null, cr.vmax !== null, !ok);
 			stretch.symmetric = (output === 'slope' || output === 'z') &&
 				(stretch.method === 'percentiles' || stretch.method === 'mixed');
 			function draw() {
-				add(withGiven(mo.trendVis(output, auto.min, auto.max, mo.diverging(e)) || auto), stretch);
+				add(withGiven(mo.trendVis(output, auto.min, auto.max, mo.diverging(e)) || auto), stretch, stats);
 			}
 			if (ok) draw();
 			else unlessEmpty(draw);  // an end given has no other end to be compared with in an empty map

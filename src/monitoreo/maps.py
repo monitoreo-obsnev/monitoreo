@@ -46,6 +46,7 @@ LOG_RATIO = 10  # a map of a variable with log_ramp has a logarithmic ramp when 
 LOG_COLOURS = (50, 256)  # colours of the palette of a logarithmic ramp, at least and at most (see log_size)
 WATER = ['0000ff', '6baed6']  # the values below blue_below, from the lowest one to that value (see blue_colours)
 BLUE_COLOURS = 101  # colours of a ramp with values below blue_below: the blue ends in the last 2 % of the range below that value
+NO_DATA = 'd9d9d9'  # the pixels of the region without data, under a map (with_outline, animation.frames): never white
 PREVIEW_PIXELS = 768  # width or height of the PNG previews
 PREVIEW_TIMEOUT = 300  # seconds that Earth Engine has to make a PNG preview
 
@@ -258,13 +259,39 @@ def ordered(vmin, vmax, given=(False, False), what='the map'):
 	return vmin, vmax
 
 
+def no_data_share(stats):
+	"""The fraction (0 to 1) of the pixels counted in STATS ('value_count' of 'all_count', see count_pixels) without data, or
+	None without them."""
+	every = (stats or {}).get('all_count')
+	return max(0.0, 1 - ((stats or {}).get('value_count') or 0) / every) if every else None
+
+
+def _with_all(image, kept):
+	"""IMAGE (a single band, 'value') with the band all: the pixels that it may have, those of KEPT (the mask of the conditions of
+	where: monitoreo.variable.mask) or, if None, every one."""
+	every = ee.Image.constant(1)
+	return ee.Image(image).rename('value').addBands((every if kept is None else every.updateMask(kept)).rename('all'))
+
+
+def count_pixels(image, region_geom, scale=None, kept=None):
+	"""{'value_count', 'all_count'}: the pixels of SCALE metres of REGION_GEOM with data in the single band IMAGE, and all of them
+	(those of KEPT, see _with_all), bigger ones if they are too many; {} if Earth Engine cannot count them."""
+	try:
+		got = _with_all(image, kept).reduceRegion(ee.Reducer.count(), region_geom, scale, bestEffort=True,
+		                                          maxPixels=int(1e6), tileScale=4).getInfo() or {}
+		return {f'{k}_count': v for k, v in got.items()}
+	except ee.EEException:
+		return {}
+
+
 def vis_params(image, region_geom, entry=None, scale=None, vmin=None, vmax=None, palette=None, compute=True,
-               percentiles=None, describe=False):
+               percentiles=None, describe=False, counted=None, kept=None):
 	"""Colour ramp of a single band image ('value'): from the PERCENTILES (by default STRETCH, 1 and 99) of the image
 	over REGION_GEOM, or VMIN and VMAX (either of them, the other end from its percentile), with the palette of the
 	catalog entry ENTRY (pm) or PALETTE. Without COMPUTE, or if Earth Engine cannot compute them (big regions and long
 	periods run out of memory), the range of ENTRY. The colours of a variable that spreads over orders of magnitude are
-	on a logarithmic scale in a wide range (see is_log). With DESCRIBE, (the ramp, how it was stretched: see stretch_of)."""
+	on a logarithmic scale in a wide range (see is_log). With DESCRIBE, (the ramp, how it was stretched: see stretch_of).
+	COUNTED (a dict) gets in the same request the pixels with data and all those of the region (KEPT: see count_pixels)."""
 	lo_p, hi_p = check_percentiles(percentiles)
 	catalog = False
 	if vmin is None or vmax is None:
@@ -273,10 +300,17 @@ def vis_params(image, region_geom, entry=None, scale=None, vmin=None, vmax=None,
 			try:
 				# tileScale 4, as the Earth Engine app (gee/core.js): without it, the median of some years of
 				# Sentinel-2 over a few km runs out of memory, and the ramp was that of the catalog
-				st = ee.Image(image).reduceRegion(_reducer(lo_p, hi_p), region_geom, scale,
+				reducer = _reducer(lo_p, hi_p)
+				if counted is not None:
+					image, reducer = _with_all(image, kept), reducer.combine(ee.Reducer.count(), None, True)
+				st = ee.Image(image).reduceRegion(reducer, region_geom, scale,
 				                                  bestEffort=True, maxPixels=int(1e6), tileScale=4).getInfo() or {}
 			except ee.EEException:
 				st = {}
+				if counted is not None:  # no other request for them
+					counted['failed'] = True
+		if counted is not None:
+			counted.update({k: st[k] for k in ('value_count', 'all_count') if st.get(k) is not None})
 		lo, hi = st.get('value_lo'), st.get('value_hi')
 		if lo is None or hi is None:
 			catalog = True
@@ -408,10 +442,21 @@ def tile_url(image, vis):
 	return ee.Image(image).getMapId(vis)['tile_fetcher'].url_format
 
 
-def with_outline(image, vis, regions, color='000000', width=2):
-	"""IMAGE coloured with VIS and the outline of REGIONS drawn on top (an RGB image)."""
+def with_outline(image, vis, regions, color='000000', width=2, grey=None):
+	"""IMAGE coloured with VIS and the outline of REGIONS drawn on top (an RGB image); with GREY (the image of filled), over it:
+	the pixels of the region without data show its colour."""
 	outline = ee.Image().byte().paint(regions, 1, width).visualize(palette=[color])
-	return ee.Image(image).visualize(**vis).blend(outline)
+	drawn = ee.Image(image).visualize(**vis)
+	return (drawn if grey is None else grey.blend(drawn)).blend(outline)
+
+
+def filled(regions, kept=None, scale=None, bounds=None, dimensions=PREVIEW_PIXELS):
+	"""REGIONS in the colour NO_DATA (an RGB image), transparent outside them and where KEPT (the mask of the conditions of a map:
+	monitoreo.variable.mask) leaves the pixels out on purpose: they do not lack data. KEPT on the pixels of the map (see coarse)."""
+	image = ee.Image.constant(0)
+	if kept is not None:
+		image = coarse(image.updateMask(kept), scale, bounds, dimensions)
+	return image.clipToCollection(regions).visualize(palette=[NO_DATA])
 
 
 def coarse(image, scale, bounds, dimensions=PREVIEW_PIXELS):

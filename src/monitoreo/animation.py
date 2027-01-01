@@ -35,7 +35,7 @@ MAX_DIMENSIONS = 1200
 MIN_WIDTH = 200  # width of the frames of a narrower map (pixels), centred on them, so that their texts fit
 FPS = 1  # frames per second: each year (or month) for a second
 WORKERS = 6  # frames computed at the same time
-NO_DATA = 'd9d9d9'  # the pixels of the region without data in a step
+NO_DATA = maps.NO_DATA  # the pixels of the region without data in a step
 OUTSIDE = 'ffffff'  # outside the region
 OUTLINE = '000000'
 MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October',
@@ -89,7 +89,7 @@ def frames(col, regions, steps, metric, vis, res=None, bounds=None, dimensions=D
 	compute the data coarser than the pixels of the frames on their own grid (see maps.coarse). DAYS: see
 	composite.reduce_span."""
 	outside = ee.Image.constant(0).visualize(palette=[OUTSIDE])
-	inside = ee.Image.constant(0).clipToCollection(regions).visualize(palette=[NO_DATA])
+	inside = maps.filled(regions)
 	outline = ee.Image().byte().paint(regions, 1, 2).visualize(palette=[OUTLINE])
 	out = []
 	visses = vis if isinstance(vis, (list, tuple)) else [vis] * len(steps)

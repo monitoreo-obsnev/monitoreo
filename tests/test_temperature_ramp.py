@@ -14,13 +14,13 @@ from monitoreo import catalog, classes, publish, services, trends
 
 GEE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'gee')
 WARM = trends.DIVERGING_TEMPERATURE
-DUST = trends.DIVERGING_AEROSOLS  # neither good nor bad: from purple (less) to orange (more)
+DUST = trends.DIVERGING_NEUTRAL  # neither good nor bad: from purple (less) to orange (more)
 
 
 def test_the_temperatures_of_the_catalog():
 	found = {e['index'] for e in catalog.variables() if trends.diverging(e['index']) is WARM}
 	assert found == set(trends.TEMPERATURES)
-	assert {e['index'] for e in catalog.variables() if trends.diverging(e['index']) is DUST} == set(trends.AEROSOLS)
+	assert {e['index'] for e in catalog.variables() if trends.diverging(e['index']) is DUST} == set(trends.NEUTRAL) == {'ARSL', 'ALBEDO'}
 	for e in catalog.variables():  # every one is in °C
 		assert e['index'] not in found or e['unit'] == '[°C]'
 	assert trends.diverging(unit='degC') is WARM and trends.diverging(unit='mm') is trends.DIVERGING
@@ -43,6 +43,10 @@ def test_the_ramp_of_each_output():
 	aerosols = services.make_spec(collection='MODIS/061/MCD19A2_GRANULES', band='Optical_Depth_055', start='2001-01-01',
 	                              end='2020-12-31')
 	assert services.diverging(aerosols) is DUST
+	for sensor in ('Landsat', 'Modis', 'Sentinel-2'):
+		assert services.diverging(spec('ALBEDO', sensor, '2018-01-01', '2020-12-31')) is DUST
+	albedo = services.make_spec(collection='MODIS/061/MCD43A3', band='Albedo_WSA_shortwave', start='2001-01-01', end='2020-12-31')
+	assert services.diverging(albedo) is DUST
 	less, _, more = [c[2] for c in classes.trend_classes(DUST)]
 	assert (less, more) == trends.signs(DUST) and more not in ('1a9850', 'b2182b') and less != 'd73027'
 

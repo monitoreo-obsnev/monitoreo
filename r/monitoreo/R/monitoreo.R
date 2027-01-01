@@ -1997,7 +1997,7 @@ axis_numbers <- function(x) if (length(x) == 2) as.numeric(unlist(x)) else NULL
 #' The other results of MonitorEO have their own charts, as those of Python: \code{mo_recovery_metrics()} the time
 #' series of each feature with the date of the event (black), the reference interval of the affected area (median ±
 #' MAD, grey) and its times tINF, tREF and tEQ (dashed); \code{mo_anomalies()} the z of each step as bars (below 0
-#' brown, above 0 green; blue and red for a temperature, purple and orange for the aerosols, blue and brown for the chlorophyll of the water) with the lines of ± its threshold, a panel per region; \code{mo_image_count()} the valid
+#' brown, above 0 green; blue and red for a temperature, purple and orange for the aerosols and the albedo, blue and brown for the chlorophyll of the water) with the lines of ± its threshold, a panel per region; \code{mo_image_count()} the valid
 #' observations of each step as bars and the fraction of the region with data (coverage) as a red line on a right axis
 #' from 0 to 1, a panel per region; \code{mo_area_by_class()} the hectares of each class as horizontal bars with the
 #' colour of the class (its attribute classes) and its percent, a panel per region (with \code{other_year}, the 15
@@ -2817,7 +2817,7 @@ plot_profile <- function(ts, title, ylabel, starts, gg, src = NULL) {
 #' \code{mo_asset()}).
 #' @inheritParams mo_params
 #' @return A list (url, min, max, palette, stretch: how the colour ramp was stretched, with its text, name, unit,
-#'   bounds, thumbnail, references, credits).
+#'   bounds, thumbnail, no_data: the percentage of the region without data and why, references, credits).
 #' @section References: The result carries its references (with DOI): those of the formula or algorithm of the variable,
 #'   of its Earth Engine datasets (cited as their pages of the Earth Engine catalog suggest), of the pixel filters, of
 #'   the method, of the region, of Google Earth Engine and of MonitorEO, and the credits that the terms of use of the
@@ -2927,7 +2927,7 @@ mo_timelapse <- function(region, variable = NULL, sensor = NULL, start, end, pat
 #' @param title its title (default: that of the map).
 #' @param dpi resolution of a PNG (72 to 600).
 #' @return A list (file, min, max, palette, stretch: how the colour ramp was stretched, with its text, name, unit,
-#'   bounds, scale, dpi, readme, references, credits).
+#'   bounds, scale, dpi, no_data: the percentage of the region without data and why, readme, references, credits).
 #' @references Wu, Q. (2020). geemap: A Python package for interactive mapping with Google Earth Engine. Journal of
 #'   Open Source Software, 5(51), 2305. \doi{10.21105/joss.02305}
 #' @examples
@@ -3515,7 +3515,7 @@ mo_export_time_series <- function(region, variable = NULL, sensor = NULL, start,
 #' @param clip clip the map to the region.
 #' @return A list (file, grid, resolution, native_resolution, images, name, unit, min, max (the colour ramp, from
 #'   \code{percentiles} of the values of the file or from \code{vmin} and \code{vmax}), palette, stretch: how, with its
-#'   text, references, credits).
+#'   text, no_data: the percentage of the region without data and why, references, credits).
 #' @section References: The result carries its references (with DOI): those of the formula or algorithm of the variable,
 #'   of its Earth Engine datasets (cited as their pages of the Earth Engine catalog suggest), of the pixel filters, of
 #'   the method, of the region, of Google Earth Engine and of MonitorEO, and the credits that the terms of use of the
@@ -4020,7 +4020,7 @@ mo_compare_series <- function(region, variable = NULL, sensor = NULL, start, end
 #'   standard deviation, and the p-value of that prediction (n - 2 degrees of freedom; Draper & Smith 1998,
 #'   \doi{10.1002/9781118625590}). The prediction is an extrapolation, more uncertain the farther the other period.
 #' @return A list (url, min, max, palette, stretch: how the colour ramp was stretched, with its text, name, unit,
-#'   bounds, thumbnail, references, credits).
+#'   bounds, thumbnail, no_data: the percentage of the region without data and why, references, credits).
 #' @section References: The result carries its references (with DOI): those of the formula or algorithm of the variable,
 #'   of its Earth Engine datasets (cited as their pages of the Earth Engine catalog suggest), of the pixel filters, of
 #'   the method, of the region, of Google Earth Engine and of MonitorEO, and the credits that the terms of use of the
@@ -4068,7 +4068,7 @@ mo_compare_map <- function(region, variable = NULL, sensor = NULL, start, end, o
 #'   \code{mo_compare_map()}); the band reference is then the prediction of their line and reference_std the residual
 #'   standard deviation.
 #' @return A list (file, bands, grid, resolution, native_resolution, name, unit, min, max, palette, stretch: how the
-#'   colour ramp was stretched, with its text, references, credits).
+#'   colour ramp was stretched, with its text, no_data: the percentage of the region without data and why, references, credits).
 #' @section References: The result carries its references (with DOI): those of the formula or algorithm of the variable,
 #'   of its Earth Engine datasets (cited as their pages of the Earth Engine catalog suggest), of the pixel filters, of
 #'   the method, of the region, of Google Earth Engine and of MonitorEO, and the credits that the terms of use of the
