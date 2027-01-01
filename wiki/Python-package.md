@@ -495,7 +495,8 @@ a['by_landcover']   # the hectares of each broad land cover in each feature
 c = mo.area_by_class({'wdpa_id': 389011}, landcover='CORINE', year=2006, other_year=2018, chart='sankey.png')
 c['changed_ha'], c['unchanged_ha'], c['by_landcover'][:3]
 mo.area_by_class({'wdpa_id': 389011}, 'ELEVATION', 'Copernicus', breaks=[1500, 2000, 2500, 3000])
-mo.area_by_class({'wdpa_id': 389011}, 'NDVI', 'Modis', '2001-01-01', '2024-12-31', trend=True)
+t = mo.area_by_class({'wdpa_id': 389011}, 'NDVI', 'Modis', '2001-01-01', '2024-12-31', trend=True)
+t['by_chance']['text']  # the hectares that chance alone would give (fdr=0.1: those expected to be false)
 # the ecoregions of the park (without breaks or trend): mode 'classes', each with its biome (group, group_label)
 e = mo.area_by_class({'wdpa_id': 389011}, 'ECOREGION', 'RESOLVE', csv='ecoregions.csv', chart='ecoregions.png')
 e['by_group']       # the hectares of each biome in each feature
@@ -507,6 +508,10 @@ w['summary'][1]['lowest']   # {'date': '2023-09-01', 'name': '2023', 'ha': 127.6
 
 Without `step`, the classes with `breaks` are those of the whole period. See [Concepts](Concepts#area-by-class-through-time) for
 the columns `no_data_ha`, `low_coverage` and `partial`, and for an example with its checks.
+
+With `trend`, `by_chance` has the hectares tested (`tested_ha`) and those that would be significant without any trend (`expected_ha`, half in
+each direction; `by_chance_ha` in the rows). With `fdr` instead of `alpha`, the trends significant at that false discovery rate, its
+threshold in `fdr` and the hectares expected to be false in `by_chance['false_ha']`. See [Concepts](Concepts#hectares-expected-by-chance-in-the-trend).
 
 The classes of a categorical layer are its own, those with area in the region, with their colours; `breaks` and
 `trend` do not go with it.

@@ -116,7 +116,8 @@ From top to bottom:
   (**Index**, **True colour (RGB)** or **Both**: see [True colour](#true-colour)), **Colour range (percentiles)** with
   **Min** and **Max** (see [The colours of the maps](#the-colours-of-the-maps)) and **Add to the map**.
 - **Area by class**: **Classes of** a land cover map (**Map and year**), of the variable cut at some values (**Breaks**,
-  with the options of **Map**) or of its trend (with the options of **Trends**); **Compute the areas** gives a bar
+  with the options of **Map**) or of its trend (with the options of **Trends**, significant with p < 0.05 or at the false discovery rate ticked there or here; a line says
+  [how many hectares chance alone would give](Concepts#hectares-expected-by-chance-in-the-trend)); **Compute the areas** gives a bar
   chart, the hectares and % of each class (those of breaks with the colours that the map has at
   their values, as the other tools), and its CSV; with **Breaks**, **A table of** each year, month or 16 days gives them
   through time, with a chart per class and its first, lowest, highest and last step (see

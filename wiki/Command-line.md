@@ -442,6 +442,10 @@ commas, by semicolons and in quotes (`--breaks "0;0,05;0,1"`).
 The break 0 of the NDWI is for open water. For flooded crops, use the LSWI in the weeks of the flooding (see
 [the flooding of the paddies](Concepts#the-flooding-of-the-paddies)).
 
+With `--trend`, a line under the table says how many hectares chance alone would give (5 % of those tested with `--alpha 0.05`, half in
+each direction). `--fdr 0.1`, instead of `--alpha`, takes the trends significant at that false discovery rate, and the line says how
+many of their hectares are expected to be false (see [Concepts](Concepts#hectares-expected-by-chance-in-the-trend)).
+
 With a categorical layer (`ECOREGION` or `BIOME`, sensor `RESOLVE`) and without `--breaks` or `--trend`, its own
 classes with area in the region, each with its colour in the chart: the ecoregions with their biome (`group_label` in
 the table; `group` and `group_label` in the CSV). `--breaks` or `--trend` with it are an error: its classes are its own.

@@ -119,7 +119,8 @@ De arriba abajo:
   (percentiles)** con **Min** y **Max** (ver [Los colores de los mapas](#los-colores-de-los-mapas)) y **Add to the
   map**.
 - **Area by class**: **Classes of** (clases de) un mapa de usos del suelo (**Map and year**), de la variable cortada en
-  unos valores (**Breaks**, con las opciones de **Map**) o de su tendencia (con las de **Trends**); **Compute the
+  unos valores (**Breaks**, con las opciones de **Map**) o de su tendencia (con las de **Trends**, significativa con p < 0,05 o con la tasa de falsos
+  descubrimientos marcada allí o aquí; una línea dice [cuántas hectáreas daría solo el azar](Conceptos#hectáreas-esperadas-por-azar-en-la-tendencia)); **Compute the
   areas** da un gráfico de barras, las hectáreas y el % de cada clase (las de los cortes con el color que
   tiene el mapa en sus valores, como las otras herramientas), y su CSV; con **Breaks**, **A table of** (una tabla de) cada
   año, mes o 16 días las da en el tiempo, con un gráfico por clase y su primer paso, el menor, el mayor y el último (ver

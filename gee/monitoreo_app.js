@@ -25756,12 +25756,134 @@ var MonitorEO = (function () {
 		return TREND_CLASSES.map(function (c) { return [c[0], c[1], ends[c[0]] || c[2], c[3]]; });
 	}
 
-	// classes.classify_trend: -1 significant decrease, 0 no significant trend, 1 significant increase
-	function classifyTrend(trend, alpha) {
+	// classes.classify_trend: -1 significant decrease, 0 no significant trend, 1 significant increase (p < ALPHA or, with FDR, the
+	// threshold of bhThreshold, p <= p*: none without it)
+	function classifyTrend(trend, alpha, fdr) {
 		trend = ee.Image(trend);
-		var slope = trend.select('slope');
-		return trend.select('p_value').lt(alpha || 0.05).multiply(slope.gt(0).subtract(slope.lt(0))).toInt()
-			.rename('class').updateMask(slope.mask());
+		var slope = trend.select('slope'), p = trend.select('p_value');
+		var significant = !fdr ? p.lt(alpha || 0.05) : fdr.p_star ? p.lte(fdr.p_star) : p.multiply(0);
+		return significant.multiply(slope.gt(0).subtract(slope.lt(0))).toInt().rename('class').updateMask(slope.mask());
+	}
+
+	// classes.by_chance and its line (classes.chance_text, report_es.chance_text): of the ROWS of the classes of a trend (areaRows),
+	// the hectares that would be significant if no pixel had a trend (ALPHA of those tested, half in each direction) or, with FDR
+	// (the threshold of bhThreshold), those of the significant ones expected to be false; null without any trend
+	// classes.mk_size and chance_share: the share of the pixels without a trend with p < ALPHA in TEST, ALPHA or less with few YEARS
+	function mkSize(n, alpha) {
+		var share = [1], pairs = n * (n - 1) / 2, sd = Math.sqrt(n * (n - 1) * (2 * n + 5) / 18), out = 0;
+		for (var k = 2; k <= n; k++) {
+			var wider = [];
+			for (var i = 0; i < share.length + k - 1; i++) wider.push(0);
+			for (i = 0; i < share.length; i++) for (var j = 0; j < k; j++) wider[i + j] += share[i] / k;
+			share = wider;
+		}
+		share.forEach(function (v, m) {
+			if (pairs !== 2 * m && erfc((Math.abs(pairs - 2 * m) - 1) / sd / Math.SQRT2) < alpha) out += v;
+		});
+		return out;
+	}
+	function chanceShare(alpha, test, years) {
+		if (!years || years < 2 || years > 60 || ['mk', 'mk-ar1'].indexOf(test || 'mk') < 0) return alpha;
+		var size = mkSize(years, alpha);
+		return size < 0.8 * alpha ? size : alpha;
+	}
+	function byChance(rows, alpha, test, years, fdr) {
+		var sum = {'-1': 0, '0': 0, '1': 0};
+		rows.forEach(function (r) { sum[r['class']] += r.ha || 0; });
+		var tested = sum['-1'] + sum['0'] + sum['1'], both = sum['-1'] + sum['1'];
+		if (!tested) return null;
+		var out = {tested_ha: tested, decrease_ha: sum['-1'], increase_ha: sum['1'], test: test || 'mk', years: years || null};
+		if (!fdr) {
+			out.alpha = alpha;
+			out.share = chanceShare(alpha, test, years);
+			out.expected_ha = out.share * tested;
+			return out;
+		}
+		out.fdr = fdr.q;
+		out.p_star = fdr.p_star;
+		out.m = fdr.m;
+		out.false_ha = fdr.q * both;
+		if (fdr.min_q !== undefined) out.min_q = fdr.min_q;
+		return out;
+	}
+	function chanceText(info, lang) {
+		var es = lang === 'es';
+		function local(s) { return es ? s.replace('.', ',') : s; }
+		function num(v) {  // in Spanish 1234 and, from 10 000 on, with a thin space (report.number_es)
+			var s = v.toFixed(v >= 100 ? 0 : 1).split('.');
+			var whole = es && s[0].length < 5 ? s[0] : s[0].replace(/\B(?=(\d{3})+(?!\d))/g, es ? '\u202f' : ',');
+			return whole + (s[1] ? (es ? ',' : '.') + s[1] : '');
+		}
+		function plain(v, digits) {  // as %.3g of Python (or of DIGITS), for these values
+			var s = Number(Number(v).toPrecision(digits || 3)), e;
+			if (s && Math.abs(s) < 1e-4) {
+				e = s.toExponential().split('e-');
+				return local(e[0]) + 'e-' + (e[1].length < 2 ? '0' : '') + e[1];
+			}
+			return local(String(s));
+		}
+		var ar1 = info.test === 'mk-ar1', down = num(info.decrease_ha), up = num(info.increase_ha), tested = num(info.tested_ha);
+		if (info.fdr !== undefined) {
+			var q = plain(info.fdr, 6), least = info.min_q ? plain(info.min_q) : null, both = info.decrease_ha + info.increase_ha;
+			if (info.m === 0) {
+				return es ? 'Tasa de falsos descubrimientos q = ' + q + ' (Benjamini-Hochberg): ning\u00fan p\u00edxel con un valor p que comparar.' :
+					'False discovery rate q = ' + q + ' (Benjamini-Hochberg): no pixel with a p-value to compare.';
+			}
+			if (!both) {
+				return es ? 'Ning\u00fan p\u00edxel es significativo con la tasa de falsos descubrimientos q = ' + q + ' (Benjamini-Hochberg)' +
+					(least ? '; la menor q con alguno es ' + least : '') + '. Eso no prueba que no haya tendencia: con pocos a\u00f1os ' +
+					'solo se ven las fuertes.' :
+					'No pixel is significant at the false discovery rate q = ' + q + ' (Benjamini-Hochberg)' +
+					(least ? '; the smallest q with any is ' + least : '') + '. That does not prove that there is no trend: few ' +
+					'years only show the strong ones.';
+			}
+			var p = info.p_star ? ', p \u2264 ' + plain(info.p_star) : '', part = plain(100 * info.fdr), wrong = num(info.false_ha);
+			var fall = info.decrease_ha <= info.increase_ha, less = fall ? info.decrease_ha : info.increase_ha;
+			var few = less > 0 && less < info.false_ha;  // the smaller class can be false as a whole
+			return es ? 'Tasa de falsos descubrimientos q = ' + q + ' (Benjamini-Hochberg' + p + '): en muchas regiones parecidas, de ' +
+				'media ser\u00eda falso como mucho el ' + part + ' % de lo significativo; de las ' + num(both) + ' ha significativas de aqu\u00ed, ' +
+				'unas ' + wrong + ' ha, entre descensos y aumentos. Es una media, no un l\u00edmite: en una sola regi\u00f3n puede ser mucho m\u00e1s' +
+				(ar1 ? ', y es algo m\u00e1s si cada a\u00f1o depende del anterior (mk-ar1 corrige la mayor parte, no todo)' :
+					', y es m\u00e1s si cada a\u00f1o depende del anterior (la prueba mk-ar1 corrige la mayor parte)') + '.' +
+				(few ? ' Las ' + num(less) + ' ha de ' + (fall ? 'descenso' : 'aumento') + ' son menos que esas: todas podr\u00edan ser falsas.' : '') :
+				'False discovery rate q = ' + q + ' (Benjamini-Hochberg' + p + '): over many regions alike, on average at most ' + part +
+				' % of what is significant would be false; of the ' + num(both) + ' ha significant here, about ' + wrong + ' ha, decreases ' +
+				'and increases together. It is a mean, not a limit: in a single region it can be much more' +
+				(ar1 ? ', and it is somewhat more if each year depends on the one before (mk-ar1 corrects most of that, not all)' :
+					', and it is more if each year depends on the one before (the test mk-ar1 corrects most of that)') + '.' +
+				(few ? ' The ' + num(less) + ' ha of ' + (fall ? 'decrease' : 'increase') + ' are fewer than those: all of them could be false.' : '');
+		}
+		var a = plain(info.alpha, 6), share = plain(100 * info.share, 2), every = num(info.expected_ha), half = num(info.expected_ha / 2);
+		var short = info.share < info.alpha ? (es ? ', pues con ' + info.years + ' a\u00f1os la prueba da menos del ' :
+			', as with ' + info.years + ' years the test passes less than ') + plain(100 * info.alpha, 6) + ' %' : '';
+		return es ? 'Esperado por azar: si ning\u00fan p\u00edxel tuviera tendencia, unas ' + every + ' ha (el ' + share + ' % de las ' + tested +
+			' ha analizadas' + short + ') tendr\u00edan igualmente p < ' + a + ', ' + half + ' ha de descenso y ' + half + ' ha de aumento; ' +
+			'aqu\u00ed son ' + down + ' ha y ' + up + ' ha. Es una media, no un l\u00edmite: los p\u00edxeles vecinos cambian juntos, y en una sola ' +
+			'regi\u00f3n el azar puede dar mucho m\u00e1s o mucho menos' +
+			(ar1 ? ', y da algo m\u00e1s si cada a\u00f1o depende del anterior (mk-ar1 corrige la mayor parte, no todo)' :
+				', y da m\u00e1s si cada a\u00f1o depende del anterior (la prueba mk-ar1 corrige la mayor parte)') +
+			'. La tasa de falsos descubrimientos (fdr) limita, de media, la parte falsa de lo significativo.' :
+			'Expected by chance: if no pixel had a trend, about ' + every + ' ha (' + share + ' % of the ' + tested +
+			' ha tested' + short + ') would still have p < ' + a + ', ' + half + ' ha as decreases and ' + half + ' ha as increases; ' +
+			'here they are ' + down + ' ha and ' + up + ' ha. It is a mean, not a limit: neighbouring pixels change together, and in a ' +
+			'single region chance can give much more or much less' +
+			(ar1 ? ', and it gives somewhat more if each year depends on the one before (mk-ar1 corrects most of that, not all)' :
+				', and it gives more if each year depends on the one before (the test mk-ar1 corrects most of that)') +
+			'. The false discovery rate (fdr) limits, on average, the false share of what is significant.';
+	}
+	// classes.add_chance: the ROWS of the classes of a trend with by_chance_ha (null for the class without a significant trend)
+	function addChance(rows, share) {
+		var n = TREND_CLASSES.length, tested = {};
+		rows.forEach(function (r, i) {  // the classes of each feature follow one another
+			var k = Math.floor(i / n);
+			tested[k] = (tested[k] || 0) + (r.ha || 0);
+		});
+		return rows.map(function (r, i) {
+			var ha = tested[Math.floor(i / n)], out = {};
+			Object.keys(r).forEach(function (k) { out[k] = r[k]; });
+			out.by_chance_ha = r['class'] && ha ? share / 2 * ha : null;
+			return out;
+		});
 	}
 
 	// classes.scale_for, from the AREA of the biggest region (m\u00b2)
@@ -31288,7 +31410,7 @@ var MonitorEO = (function () {
 		ecoregionsOfBiome: ecoregionsOfBiome, biomeCodes: biomeCodes, biomeFeature: biomeFeature,
 		biomeRegion: biomeRegion, biomeAt: biomeAt, withinRegion: withinRegion,
 		TREND_CLASSES: TREND_CLASSES, LANDCOVER_COLOURS: LANDCOVER_COLOURS, checkBreaks: checkBreaks,
-		breakClasses: breakClasses, classifyBreaks: classifyBreaks, classifyTrend: classifyTrend, areaScale: areaScale,
+		breakClasses: breakClasses, classifyBreaks: classifyBreaks, classifyTrend: classifyTrend, byChance: byChance, chanceShare: chanceShare, chanceText: chanceText, addChance: addChance, areaScale: areaScale,
 		classHectares: classHectares, areaRows: areaRows, withNoData: withNoData,
 		AREA_STEPS: AREA_STEPS, unusedAreaStep: unusedAreaStep, breakColours: breakColours, classImages: classImages, classSteps: classSteps, cutSteps: cutSteps,
 		cutAreas: cutAreas, stepAreaRows: stepAreaRows, markAreas: markAreas, areaSeries: areaSeries, areaSummary: areaSummary, emptySteps: emptySteps,
@@ -31565,7 +31687,8 @@ var MonitorEO = (function () {
 				'de todo el periodo', areaNoStep: 'solo con la variable cortada en unos valores (breaks) o su tendencia (trend)',
 			computeAreas: 'Calcular las superficies', areaClass: 'Clase', areaPercent: '% de la superficie con clases',
 			areaNote: 'P\u00edxeles de %s m. El % es de la superficie con una clase (no cuentan los p\u00edxeles sin datos).',
-			areaTrendNote: 'Con las opciones de Tendencias (partes del a\u00f1o y m\u00e9trica de cada a\u00f1o); significativa si p < 0,05.',
+			byChanceHa: 'Hect\u00e1reas esperadas por azar',
+			areaTrendNote: 'Con las opciones de Tendencias (partes del a\u00f1o y m\u00e9trica de cada a\u00f1o); significativa si p < 0,05 o, si se marca, con una tasa de falsos descubrimientos.',
 			areaChange: 'Sus cambios hasta', areaChanges: 'Cambios de las clases de %s de %s a %s',
 			areaCaution: 'El mapa puede tomar las superficies oscuras sin vegetaci\u00f3n (p. ej. lava reciente) por agua, \u00e1rboles ' +
 				'o zonas construidas: comprueba los cambios con el NDVI o el color verdadero de las mismas fechas.',
@@ -32092,7 +32215,8 @@ var MonitorEO = (function () {
 				'of the whole period', areaNoStep: 'only with the variable cut at some values (breaks) or its trend (trend)',
 			computeAreas: 'Compute the areas', areaClass: 'Class', areaPercent: '% of the area with classes',
 			areaNote: 'Pixels of %s m. The % is of the area with a class (the pixels without data are not counted).',
-			areaTrendNote: 'With the options of Trends (parts of the year and metric of each year); significant if p < 0.05.',
+			byChanceHa: 'Hectares expected by chance',
+			areaTrendNote: 'With the options of Trends (parts of the year and metric of each year); significant if p < 0.05 or, if ticked, at a false discovery rate.',
 			areaChange: 'Its changes to', areaChanges: 'Changes of the classes of %s from %s to %s',
 			areaCaution: 'The map can take bare dark surfaces (e.g. recent lava) for water, trees or built-up areas: check ' +
 				'the changes with the NDVI or the true colour of the same dates.',
@@ -34851,6 +34975,7 @@ var MonitorEO = (function () {
 	// at the breaks (its map, as Map) or of its trend on each pixel (as Trends): a bar chart, a table and the CSV
 	function areaByClass() {
 		var kind = state.areaKind, regions = state.region, img, legend, extra = {}, name, native, colours, before;
+		var trendFdr = null, trendN = null, chance = null;  // of the trend: its threshold, its years and what chance would give
 		computed('area_by_class');
 		if (regionWaits()) return;
 		if (!state.region || !state.info) return message(t('noRegion'), true);
@@ -34901,20 +35026,41 @@ var MonitorEO = (function () {
 				noteDrift(e);
 				var part = state.trendStep === 'annual' ? 0 : state.trendPart;
 				trendYears(ts, state.trendStep, part);  // its errors before Earth Engine
-				var classed = function (least) {
-					return mo.classifyTrend(mo.trendImage(ts, geom, state.trendStep, part, state.trendMetric, least,
-						state.trendTest), 0.05);
+				var q = mo.checkFdr(state.fdr);  // before Earth Engine
+				var trendOf = function (least) {
+					return mo.trendImage(ts, geom, state.trendStep, part, state.trendMetric, least, state.trendTest);
 				};
-				img = classed(2);  // its errors and warnings
+				img = mo.classifyTrend(trendOf(2), 0.05);  // its errors and warnings
 				before = function (id, then) {
-					trendNotes(ts, state.trendStep, part, false, false, id, function (least) {
-						img = mo.withNotes(mo.noNotes(), function () { return classed(least); });
-						then();
+					trendNotes(ts, state.trendStep, part, false, false, id, function (least, years) {
+						var trend = mo.withNotes(mo.noNotes(), function () { return trendOf(least); });
+						trendN = years;
+						if (!q) {
+							img = mo.classifyTrend(trend, 0.05);
+							return then();
+						}
+						// the threshold of the map of the trend (trendMap): every pixel of the data, or those under random points
+						var sample = rangeScale(e) > native ? mo.FDR_POINTS : null;
+						threshold(native, sample, function (info) {
+							// no centre of a big pixel in a small region: on finer ones (services._class_image)
+							if (!info.m && pixel !== scale) threshold(pixel, null, classed);
+							else classed(info);
+						});
+						function threshold(size, points, done) {
+							mo.fdrHistogram(trend, geom, size, points).evaluate(guardedAsync(id, function (h) {
+								done(mo.bhThreshold(mo.fdrCounts(h), q));
+							}));
+						}
+						function classed(info) {
+							trendFdr = info;
+							img = mo.classifyTrend(trend, null, info);
+							then();
+						}
 					});
 				};
 				legend = mo.TREND_CLASSES.map(function (c) { return [c[0], state.lang === 'es' ? c[3] : c[1], {}]; });
 				colours = mo.trendClasses(e).map(function (c) { return c[2]; });
-				name = title(e, [t('trendMap'), ts.period.join('/')].concat(testName(true)));  // not from the months
+				name = title(e, [t('trendMap'), ts.period.join('/')].concat(testName(true), q ? ['FDR q = ' + q] : []));  // not from the months
 			}
 		}
 		var scale = mo.areaScale(native, state.info.area);
@@ -34942,6 +35088,11 @@ var MonitorEO = (function () {
 					}, 0) * 1e4 / (scale * scale)};
 				}), e, scale);
 			}
+			if (kind === 'trend') {
+				chance = mo.byChance(rows, 0.05, state.trendTest, trendN, trendFdr);
+				if (!trendFdr) rows = mo.addChance(rows, chance ? chance.share : 0.05);
+			}
+			var expected = kind === 'trend' && !trendFdr;  // the column of the hectares expected by chance
 			var regionNames = regionsOf(rows);
 			var shown = rows.filter(function (r) { return r.ha > 0; });
 			var colour = {};
@@ -34953,16 +35104,17 @@ var MonitorEO = (function () {
 			var group = kind === 'classes' ? mo.categoryGroupEntry(entry()) : null;  // the biome of each ecoregion
 			var cols = ['region', 'class', 'label'].concat(kind === 'landcover' ? ['landcover'] :
 				kind === 'breaks' ? ['value_from', 'value_to'] : group ? ['group', 'group_label'] : [])
-				.concat(['ha', 'percent'], covered ? ['coverage'] : []);
+				.concat(['ha', 'percent'], covered ? ['coverage'] : [], expected ? ['by_chance_ha'] : []);
 			show([ui.Label(name, {fontWeight: 'bold'}),
 				ui.Chart(table, 'BarChart', barRows(shown.length, longest, {legend: {position: 'none'},
 					hAxis: {title: t('hectares'), viewWindow: {min: 0}}})),
-				ui.Chart([[t('areaClass'), t('hectares'), t('areaPercent')]].concat(shown.map(function (r) {
-					return [(regionNames.length > 1 ? r.region + ': ' : '') + r.label, num(r.ha, 4),
-						r.percent === null ? '' : num(r.percent, 3)];
-				})), 'Table'),
+				ui.Chart([[t('areaClass'), t('hectares'), t('areaPercent')].concat(expected ? [t('byChanceHa')] : [])].concat(
+					shown.map(function (r) {
+						return [(regionNames.length > 1 ? r.region + ': ' : '') + r.label, num(r.ha, 4),
+							r.percent === null ? '' : num(r.percent, 3)].concat(expected ? [num(r.by_chance_ha, 4)] : []);
+					})), 'Table')].concat(chance ? [ui.Label(mo.chanceText(chance, state.lang), SMALL)] : [], [
 				ui.Label(fmt(t('areaNote'), num(scale)) + (kind === 'trend' ? ' ' + t('areaTrendNote') : ''), SMALL),
-				csvWidget(rows, cols, name, kind === 'landcover' ? null : entry())].concat(group ? [
+				csvWidget(rows, cols, name, kind === 'landcover' ? null : entry())], group ? [
 				ui.Chart([[t('areaClass'), t('hectares'), t('areaPercent')]].concat(
 					mo.classGroupRows(fc.features, legend, group, state.lang).map(function (r) {
 						return [(regionNames.length > 1 ? r.region + ': ' : '') + r.label, num(r.ha, 4),
@@ -35187,6 +35339,7 @@ var MonitorEO = (function () {
 			w.push(ui.Label(t('areaClassesNote'), SMALL));
 		} else {
 			w.push(ui.Label(t('areaTrendNote'), SMALL));
+			fdrWidgets(w);
 		}
 		w.push(button(t('computeAreas'), guarded(areaByClass)));
 		return (state.areaKind === 'trend' && entry().static) || (state.areaKind === 'breaks' && mo.isCategorical(entry())) ?
@@ -36757,7 +36910,7 @@ var MonitorEO = (function () {
 			var liberal = mo.testWarning(state.trendTest, state.lang);
 			mo.withNotes(runNotes, function () { [short, liberal].forEach(function (w) { if (w) mo.noteWarning(w); }); });
 			if (all && !String(state.trendMinYears || '').trim()) tm.least = 2;
-			if (tm.least <= 2) return guardedAsync(id, then)(tm.least);
+			if (tm.least <= 2) return guardedAsync(id, function (least) { then(least, tm.years); })(tm.least);
 			var scale = Number(e.m), sample = rangeScale(e) > scale ? mo.FDR_POINTS : null;
 			mo.fewYears(mo.trendImage(s, geom, step, part, state.trendMetric, 1, state.trendTest, des), state.region, scale,
 				tm.least, sample).evaluate(function (counts, error) {
@@ -36765,7 +36918,7 @@ var MonitorEO = (function () {
 				var info = mo.fewYearsInfo(error ? null : counts, tm.least, scale, sample);  // the map is still there
 				var text = mo.fewYearsText(info, tm.years, state.lang);
 				if (text) mo.withNotes(runNotes, function () { mo.noteWarning(text); });
-				guardedAsync(id, then)(tm.least);
+				guardedAsync(id, function (least) { then(least, tm.years); })(tm.least);
 			});
 		});
 	}
@@ -36881,6 +37034,21 @@ var MonitorEO = (function () {
 		return Boolean(state.deseasonalize) && state.trendStep === 'annual';
 	}
 
+	// the false discovery rate q of Benjamini-Hochberg of the trend map and of the classes of a trend, in the panel W
+	function fdrWidgets(w) {
+		w.push(row(check(t('fdr'), Boolean(state.fdr), function (v) {
+			state.fdr = v ? (String(state.fdrQ || '').trim() || '0.1') : null;  // checked by mo.checkFdr
+			if (v && state.significant) {
+				state.significant = false;
+				render();
+			}
+		}), box(state.fdrQ, function (v) {
+			state.fdrQ = v;
+			if (state.fdr) state.fdr = v;  // checked when it is computed (mo.checkFdr)
+		}, '50px')));
+		w.push(ui.Label(t('fdrNote'), SMALL));
+	}
+
 	function trendWidgets() {
 		var w = [];
 		var steps = stepsOf(mo.TREND_STEPS).map(function (x) { return {value: x, label: t('p_' + x)}; });
@@ -36918,17 +37086,7 @@ var MonitorEO = (function () {
 				render();
 			}
 		}));
-		w.push(row(check(t('fdr'), Boolean(state.fdr), function (v) {
-			state.fdr = v ? (String(state.fdrQ || '').trim() || '0.1') : null;  // checked by mo.checkFdr
-			if (v && state.significant) {
-				state.significant = false;
-				render();
-			}
-		}), box(state.fdrQ, function (v) {
-			state.fdrQ = v;
-			if (state.fdr) state.fdr = v;  // checked when the map is made (mo.checkFdr)
-		}, '50px')));
-		w.push(ui.Label(t('fdrNote'), SMALL));
+		fdrWidgets(w);
 		w.push(ui.Label(t('colourRangeSee'), SMALL));
 		w.push(button(t('trendMap'), guarded(trendMap)));
 		return entry().static ? disable(w) : w;  // a fixed layer without dates: no trends
@@ -37613,7 +37771,7 @@ var MonitorEO = (function () {
 			defaults: MAP_DEFAULTS},
 		area_by_class: {group: 'areas', button: 'computeAreas',
 			takes: ['region', 'landcover', 'year', 'other_year', 'breaks', 'trend', 'step', 'part', 'alpha', 'test',
-				'min_years'].concat(
+				'min_years', 'fdr'].concat(
 				SOURCE, PIXELS, MAP_OPTIONS),
 			defaults: {temporal: 'period', interannual: 'mean', step: 'annual', alpha: 0.05, test: 'mk'}},
 		region_stats: {group: 'gradients', button: 'zoneOrRegion', takes: ['region', 'zones'].concat(SOURCE, PIXELS,
@@ -38015,6 +38173,7 @@ var MonitorEO = (function () {
 			var ring = ringOptions();
 			p.ring = {gap: ring.gap, width: ring.width};
 		}
+		if (kind === 'trend' && state.fdr) p.fdr = mo.checkFdr(state.fdr);  // of its classes
 		if (analysis === 'trend_map') {
 			p.output = state.output;
 			if (state.fdr) p.fdr = mo.checkFdr(state.fdr);  // a number (a decimal comma too); an error if not valid
@@ -38635,6 +38794,17 @@ var MonitorEO = (function () {
 		function significance() {  // the app takes the trends as significant with p < 0.05
 			if (o.alpha !== undefined && Number(o.alpha) !== 0.05) skip('alpha', t('onlyAlpha'));
 		}
+		function fdrOf(alpha) {  // the false discovery rate of the trend, instead of ALPHA
+			state.fdr = null;
+			if (o.fdr === undefined || o.fdr === null) return;
+			try {
+				state.fdr = mo.checkFdr(o.fdr, alpha);
+				state.fdrQ = String(state.fdr);
+				state.significant = false;  // one threshold of the p-values
+			} catch (err) {
+				skip('fdr', err.message || String(err));
+			}
+		}
 		// the colour range: that given, or the defaults of the services (maps.STRETCH and no ends)
 		function colours() {
 			state.pctLo = String(mo.STRETCH[0]);
@@ -38853,16 +39023,7 @@ var MonitorEO = (function () {
 			if (o.alpha === undefined) state.significant = false;
 			else if (Number(o.alpha) === 0.05) state.significant = true;
 			else skip('alpha', t('onlyAlpha'));
-			if (o.fdr === undefined || o.fdr === null) state.fdr = null;
-			else {
-				try {
-					state.fdr = mo.checkFdr(o.fdr, state.significant ? 0.05 : null);
-					state.fdrQ = String(state.fdr);
-				} catch (err) {
-					state.fdr = null;
-					skip('fdr', err.message || String(err));
-				}
-			}
+			fdrOf(state.significant ? 0.05 : null);
 		}
 		if (analysis === 'region_stats' || analysis === 'trend_table') {  // the zones of Gradients
 			var zones = o.zones, whole = zones === undefined || zones === null;  // those of the region
@@ -38945,6 +39106,7 @@ var MonitorEO = (function () {
 				choose('test', options.test, mo.TREND_TESTS, function (v) { state.trendTest = v; }, skip);
 				minYearsOf();
 				significance();
+				fdrOf(o.alpha !== undefined && Number(o.alpha) !== 0.05 ? o.alpha : null);
 			} else {
 				state.areaKind = 'classes';  // those of a categorical layer
 				if (o.step !== undefined) skip('step', t('areaNoStep'));
