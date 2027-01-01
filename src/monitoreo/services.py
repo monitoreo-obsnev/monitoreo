@@ -1643,7 +1643,7 @@ def time_series(region, variable=None, sensor=None, start=None, end=None, step='
 		first_total[0] = total
 		progress(done, 2 * total)
 
-	# the steps with a value of a part of the region: a warning (coverage.seen_in_part), not with min_coverage 0
+	# the steps with a value of a part of the region: a warning (coverage.seen_in_part), not with min_coverage 0; and those with data on few of their days
 	warned = 0 if coverage.check_least(min_coverage)[0] is None else None
 	min_coverage = timeseries.check_min_coverage(min_coverage)
 	# the coverage of each step, also without a minimum: the points of those with data on less than half of the region,

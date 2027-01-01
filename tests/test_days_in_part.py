@@ -83,6 +83,64 @@ def test_the_steps_to_which_it_does_not_apply():
 	assert _run(_spec(), rows, steps) == (rows, [], [])
 
 
+def test_a_step_that_the_period_cuts_does_not_turn_the_check_off():
+	"""The year that is not over, the first summer from August on or the last winter of a period of whole years (found by the review)."""
+	cut, whole = ('2005-08-01', '2005-09-01'), ('2011-06-01', '2011-09-01')
+	assert coverage.sees_days(_spec(), [cut, whole]) and coverage.long_steps([cut, whole]) == [whole]
+	rows, steps = _case()
+	rows = [{'region': 'El Ejido', 'date': cut[0], 'value': .3, 'coverage': .9, 'n_images': 1}] + rows
+	assert '2011 (' in _run(_spec(), rows, [cut] + steps)[2][0]
+
+
+def test_it_says_when_earth_engine_could_not_look(monkeypatch):
+	from monitoreo import timeseries
+
+	def fails(*_):
+		raise RuntimeError('User memory limit exceeded.')
+	monkeypatch.setattr(variable, 'native_scale', fails)
+
+	class Region:
+		def geometry(self):
+			return None
+	with coverage.collect() as notes:
+		assert timeseries.days_seen(_spec(), Region(), _case()[1]) == {}
+	with coverage.collect() as filling:
+		coverage.days_not_seen_warning(_spec(), fill=True)
+	(a,), (b,) = notes.warnings, filling.warnings
+	assert 'each season of ALBEDO (Landsat)' in a and 'n_images' in warnings_es.spanish(a)
+	assert 'repite el análisis' in warnings_es.spanish(b)
+
+
+class _Region:  # an ee.Geometry or ee.FeatureCollection, only for its key
+	def serialize(self):
+		return 'r'
+
+
+@pytest.mark.parametrize('fails', [False, True])
+def test_fill_without_any_step_with_half_of_its_days_or_without_them(monkeypatch, fails):
+	"""No step is filled for a day more where no step has half of its season; and an answer without the days is not kept."""
+	from monitoreo import timeseries
+	asked = []
+
+	def series(spec, regions, step, metric, stat, scale=None, steps=None, coverage=False, days=False, **_):
+		asked.append(len(steps))
+		if fails:
+			monitoreo_coverage.days_not_seen_warning(spec)
+		last = '07-20' if spec['quality'].get('landsat7') is True else '07-19'
+		return [{'region': 'r', 'date': a, 'value': 2, 'coverage': .97, 'n_images': 4,
+		         **({} if fails else {'seen': [f'{a[:4]}-06-20', f'{a[:4]}-{last}']})} for a, _ in steps], 30
+	monitoreo_coverage = coverage
+	monkeypatch.setattr(timeseries, 'series', series)
+	monkeypatch.setattr(variable, '_filled', {})
+	monkeypatch.setattr(variable.ee, 'FeatureCollection', _Region)
+	steps = [(f'{y}-06-01', f'{y}-09-01') for y in (2009, 2010, 2011, 2013)]
+	for _ in range(2):
+		with coverage.collect() as notes:
+			assert variable.filled(dict(_spec(), quality={'landsat7': 'fill'}), _Region(), steps, 'annual') == []
+		assert ["landsat7 'fill' only looked" in w for w in notes.warnings] == ([True] if fails else [])
+	assert asked == ([4, 4] if fails else [4])
+
+
 def test_fill_takes_landsat_7_in_the_summer_with_few_days(monkeypatch):
 	from monitoreo import timeseries
 
@@ -161,12 +219,14 @@ def test_the_earth_engine_app_says_the_same():
 	        "console.log(JSON.stringify({how: given.filters.map(mo.howOff), cases: given.cases.map(function (c) {"
 	        "  const s = mo.spec(Object.assign({ref: given.ref}, given.spec)), noted = mo.noNotes(); let out;"
 	        "  mo.withNotes(noted, function () { out = mo.daysInPart(s, c[0], c[1], 'annual', c[2]); });"
-	        "  return {rows: out.rows, partial: out.partial, warnings: noted.warnings};})}));")
+	        "  return {rows: out.rows, partial: out.partial, warnings: noted.warnings};}),"
+	        "  cut: mo.seesDays(mo.spec(Object.assign({ref: given.ref}, given.spec)), [['2005-08-01', '2005-09-01'], ['2011-06-01', '2011-09-01']])}));")
 	given = {'cases': cases, 'filters': list(coverage.FILTER_OFF),
 	         'ref': variable.entry_of(_spec())['ref'], 'spec': {'period': ['2007-01-01', '2013-12-31'], 'season': ['06-01', '08-31'], 'metric': 'mean'}}
 	run = subprocess.run(['node', '-e', code], input=json.dumps(given), capture_output=True, text=True, cwd=GEE, timeout=60)
 	assert run.returncode == 0, run.stderr
 	got = json.loads(run.stdout)
+	assert got['cut'] is True
 	assert got['how'] == [coverage.how_off(f) for f in coverage.FILTER_OFF]
 	for mine, theirs in zip(got['cases'], steps):
 		assert mine == theirs

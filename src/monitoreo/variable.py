@@ -948,7 +948,7 @@ def filled(spec, region, steps=None, step=None):
 	5, 8 and 9 see, after the pixel filters and on the pixels of where, on less than sensors.LANDSAT7_FILL of what the best
 	step sees (a single step: of the whole) of REGION (an ee.FeatureCollection: of any of its features; or an ee.Geometry), or with images on less than
 	that fraction of their days (between Landsat 5 and 8), or with data on few of the days of a year or a season
-	(coverage.days_in_part), and of which Landsat 7 sees more. It asks Earth Engine for the
+	(coverage.days_in_part, so none where no step has half of its days), and of which Landsat 7 sees more. It asks Earth Engine for the
 	coverage of the steps after 2003 without Landsat 7, and with it only of those that lack some. For the LST, only the steps until
 	2019 (coverage.fillable): Landsat 7 passes earlier since then."""
 	quality = spec.get('quality') or {}
@@ -969,7 +969,7 @@ def filled(spec, region, steps=None, step=None):
 	key = json.dumps([regions.serialize(), steps, alone, bare], default=str, sort_keys=True)
 	if key not in _filled:
 		found = {}
-		with coverage.collect(), warnings.catch_warnings():  # the call gives the warnings of its own result
+		with coverage.collect() as notes, warnings.catch_warnings():  # the call gives the warnings of its own result
 			warnings.simplefilter('ignore')
 
 			def seen(s, of):
@@ -988,8 +988,7 @@ def filled(spec, region, steps=None, step=None):
 			few = set()  # (first day, feature) with data on few of their days (coverage.days_in_part)
 			for k in range(max(map(len, days.values()), default=0)):
 				mine = {d: v[k][2] for d, v in days.items() if v[k]}
-				short, none = coverage.short_spans(mine)
-				few |= {(d, k) for d in (mine if none else short)}
+				few |= {(d, k) for d in coverage.short_spans(mine)[0]}
 			lacking = [s for s in steps if s in gaps or min(without.get(s[0]) or [0]) < share or any(d == s[0] for d, _ in few)]
 			if lacking:
 				more, _, longer = seen(dict(bare, quality=dict(bare['quality'], landsat7=True)), lacking)
@@ -1008,8 +1007,14 @@ def filled(spec, region, steps=None, step=None):
 						if most:
 							(n, of, _), (m, _, _) = min(most)
 							found[s] = f'{n} to {m} of its {of} days'
-		_filled[key] = found
-	found = _filled[key]
+			unseen = [w for w in notes.warnings if w.startswith(coverage.DAYS_NOT_SEEN)]  # told below in its words
+			notes.warnings = [w for w in notes.warnings if w not in unseen]
+		if unseen:
+			coverage.days_not_seen_warning(spec, fill=True)  # not kept: the next time it may answer
+		else:
+			_filled[key] = found
+	else:
+		found = _filled[key]
 	if spec.get('quality') is None:
 		return []
 	spec['quality'][sensors.LANDSAT7_STEPS] = [list(s) for s in sorted(found)]

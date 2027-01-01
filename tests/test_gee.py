@@ -288,6 +288,10 @@ CASES = {
 	# the summer of 2011 of the greenhouses of El Ejido has images only on 19 and 28 June (coverage.days_in_part)
 	'seen_in_part_days': {'kind': 'seen_in_part', 'region': EL_EJIDO, 'metric': 'mean', 'spec': ALBEDO},
 	'seen_in_part_days_filled': {'kind': 'seen_in_part', 'region': EL_EJIDO, 'metric': 'mean', 'spec': dict(ALBEDO, quality={'landsat7': 'fill'})},
+	# the period cuts its first summer, which has few days to look at; and where keeps the season of the variable
+	'gaps_days_cut': {'kind': 'gaps', 'region': EL_EJIDO, 'step': 'annual', 'metric': 'mean', 'spec': dict(ALBEDO, period=['2005-08-01', '2015-12-31'])},
+	'seen_in_part_days_where': {'kind': 'seen_in_part', 'region': EL_EJIDO, 'metric': 'mean', 'spec': dict(
+		ALBEDO, period=['2005-01-01', '2015-12-31'], where=[{'variable': 'NDVI', 'sensor': 'Landsat', 'ref': 24, 'max': 0.3}])},
 	'gaps_days': {'kind': 'gaps', 'region': EL_EJIDO, 'step': 'annual', 'metric': 'mean', 'spec': ALBEDO},
 	'compare_days': {'kind': 'compare', 'region': EL_EJIDO, 'step': 'annual', 'metric': 'mean', 'stat': 'mean', 'warned': True,
 	                 'other': ['2010-01-01', '2015-12-31'], 'spec': dict(ALBEDO, period=['2004-01-01', '2009-12-31'])},

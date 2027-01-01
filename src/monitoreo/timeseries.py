@@ -441,10 +441,11 @@ def days_seen(spec, regions, steps, scale=None):
 	"""When each of STEPS ([(first day, day after the last)]) of SPEC has data over each of REGIONS (an ee.FeatureCollection with
 	'name'), after the pixel filters, in one request: {(name, numbered as in coverage._names_of, first day): [first day, last day]},
 	the median of the first and that of the last day with data of its pixels, on a sample of them (pixels bigger than those of the
-	variable, read from its nearest ones: DAYS_PIXELS). {} when it does not apply (coverage.sees_days), and when Earth Engine cannot
-	compute it: it is only for a warning."""
+	variable, read from its nearest ones: DAYS_PIXELS). Without the steps too short for it (coverage.long_steps); {} when it does not
+	apply (coverage.sees_days), and when Earth Engine cannot compute it, with a warning (coverage.days_not_seen_warning)."""
 	if not _coverage.sees_days(spec, steps):
 		return {}
+	steps = _coverage.long_steps(steps)
 	apart = _coverage._notes.set(_coverage.Notes())  # the images again: their own warnings are already given
 	try:
 		with warnings.catch_warnings():
@@ -461,15 +462,31 @@ def days_seen(spec, regions, steps, scale=None):
 				# (an image without data, so that a step without images has its bands too)
 				none = ee.ImageCollection([ee.Image(0).toInt16().updateMask(0).rename('day')])
 				return col.filterDate(a, b).map(day).merge(none).reduce(ee.Reducer.minMax())
-			img = ee.Image.cat([days(a, b).rename([f'first{i}', f'last{i}']) for i, (a, b) in enumerate(steps)])
-			found = get_info(img.reduceRegions(collection=regions, reducer=ee.Reducer.median(), crs=region_crs(regions), scale=scale,
-			                                   tileScale=4))
-	except Exception:  # e.g. too many images for one request
-		return {}
+			crs = region_crs(regions)
+
+			def ask(some):  # in halves when they are too many for one request
+				img = ee.Image.cat([days(a, b).rename([f'first{i}', f'last{i}']) for i, (a, b) in enumerate(some)])
+				try:
+					got = get_info(img.reduceRegions(collection=regions, reducer=ee.Reducer.median(), crs=crs, scale=scale, tileScale=4))
+				except ee.EEException as e:
+					if len(some) == 1 or not any(s in str(e).lower() for s in SPLIT_ERRORS):
+						raise
+					half = len(some) // 2
+					return {**ask(some[:half]), **ask(some[half:])}
+				return _days_of(got['features'], some)
+			return ask(steps)
+	except Exception:  # only a warning needs them: the result goes on without it
+		pass
 	finally:
 		_coverage._notes.reset(apart)
+	_coverage.days_not_seen_warning(spec)
+	return {}
+
+
+def _days_of(features, steps):
+	"""The answer of days_seen for STEPS, from the FEATURES of Earth Engine."""
 	out, times = {}, {}
-	for f in found['features']:
+	for f in features:
 		p = f['properties']
 		name = str(p.get('name'))
 		times[name] = times.get(name, 0) + 1

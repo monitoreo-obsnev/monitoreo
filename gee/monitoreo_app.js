@@ -23906,7 +23906,7 @@ var MonitorEO = (function () {
 	// aggregation of S, or its years or seasons for a map of the period and a daily series) that Landsat 5, 8 and 9 see,
 	// after the pixel filters, on less than LANDSAT7_FILL of what the best step sees (a single step: of the whole) of REGIONS (an ee.FeatureCollection of N
 	// features, or an ee.Geometry: 1), or with images on less than that fraction of their days (between Landsat 5 and 8), or
-	// with data on few of the days of a year or a season (daysInPart), and of which Landsat 7 sees more. They need Earth Engine: DONE(error) once they are in s.quality.landsat7_steps (its
+	// with data on few of the days of a year or a season (daysInPart; none where no step has half of its days), and of which Landsat 7 sees more. They need Earth Engine: DONE(error) once they are in s.quality.landsat7_steps (its
 	// copies share it), with their warning. OPTS: {area (m2, that of the biggest feature), crs, scale}, asked if not given
 	var FILLED = {};  // {what filled asked Earth Engine: its answer}
 	function needsFill(s) {
@@ -23922,9 +23922,15 @@ var MonitorEO = (function () {
 		return JSON.stringify([region && region.serialize ? String(region.serialize()) : '', steps, e.ref, s.period, s.season,
 			s.metric, s.where || null, q]);
 	}
+	// The answer of filled to KEY, if it has one: one without the days of the steps (found.failed) only for two minutes
+	function answered(key) {
+		var found = FILLED[key];
+		return found && !(found.failed && Date.now() - found.failed > 120000) ? found : null;
+	}
 	function noteFill(s, found) {
 		s.quality.landsat7_steps = found.map(function (x) { return [x[0], x[1]]; });
 		used(s);
+		if (found.failed) daysNotSeen(s, true);
 		filledWarning(s, found);
 		if (found.late) {  // coverage.unfilled_warning
 			noteWarning('The LST does not take the images of Landsat 7 after ' + LANDSAT7_LST + ' (quality landsat7: fill): since then ' +
@@ -23934,7 +23940,7 @@ var MonitorEO = (function () {
 	// The steps (of STEPS, default those of S) already asked for, or an Error with what filled needs (fill), which the panel computes before trying again
 	function knownFill(s, region, steps) {
 		if (!needsFill(s)) return;
-		var found = FILLED[fillKey(s, region, fillSteps(s, steps))];
+		var found = answered(fillKey(s, region, fillSteps(s, steps)));
 		if (found) return noteFill(s, found);
 		var error = new Error('quality landsat7 "fill" needs the coverage of each step first');
 		error.fill = {spec: s, region: region, steps: steps || null};
@@ -23951,11 +23957,13 @@ var MonitorEO = (function () {
 		function end(found) {
 			found.step = kind;
 			found.late = late;
+			if (failed) found.failed = Date.now();
 			FILLED[key] = found;
 			withNotes(noted, function () { noteFill(s, found); });
 			done(null);
 		}
-		if (FILLED[key]) return end(FILLED[key]);
+		var failed = false;
+		if (answered(key)) return end(answered(key));
 		if (!steps.length) return end([]);
 		if (!opts.scale && !opts.area) {
 			return ee.Number(regions.geometry ? regions.geometry().area(100) : regions.area(100)).evaluate(function (area, error) {
@@ -23987,7 +23995,8 @@ var MonitorEO = (function () {
 					var names = namesOf(rows), ends = {}, days = {};
 					of.forEach(function (x) { ends[x[0]] = x[1]; });
 					withNotes(noNotes(), function () {
-						datesWithData(withMetric(spec, s.metric), collected, of, scale, opts.crs, opts.area, function (dates) {
+						datesWithData(withMetric(spec, s.metric), collected, of, scale, opts.crs, opts.area, function (dates, error) {
+							failed = failed || Boolean(error);
 							rows.forEach(function (r, i) {
 								var x = dates[names[i] + '|' + r.date];
 								(days[r.date] = days[r.date] || []).push(x ? daysShare(x, r.date, ends[r.date]) : null);
@@ -24006,8 +24015,7 @@ var MonitorEO = (function () {
 			for (var f = 0; f < (n || 1); f++) {
 				var mine = {};
 				Object.keys(days).forEach(function (d) { if (days[d][f]) mine[d] = days[d][f][2]; });
-				var short = shortSpans(mine);
-				(short[1] ? Object.keys(mine) : short[0]).forEach(function (d) { (few[d] = few[d] || []).push(f); });
+				shortSpans(mine)[0].forEach(function (d) { (few[d] = few[d] || []).push(f); });
 			}
 			var lacking = steps.filter(function (x) {
 				return gaps[x[0]] || few[x[0]] || Math.min.apply(null, bare[x[0]] || [0]) < LANDSAT7_FILL;
@@ -24272,10 +24280,13 @@ var MonitorEO = (function () {
 	// afterwards (partialSums), least: min_coverage}. And in s.seenDates the days with data of each step (datesWithData), for daysInPart
 	function withLowest(s, metric, rows, steps, part, regions, scale, crs, area, done) {
 		s.seenDates = null;
+		var noted = NOTES;
 		lowestOf(s, metric, rows, steps, part, regions, scale, crs, area, function () {
-			datesWithData(withMetric(s, metric), regions, steps, scale, crs, area, function (seen) {
-				s.seenDates = seen;
-				done();
+			withNotes(noted, function () {
+				datesWithData(withMetric(s, metric), regions, steps, scale, crs, area, function (seen) {
+					s.seenDates = seen;
+					done();
+				});
 			});
 		});
 	}
@@ -24365,22 +24376,45 @@ var MonitorEO = (function () {
 	function seesDays(s, steps) {
 		var e = entryOf(s);
 		return Boolean(!e.custom && steps.length && !countsOnly(s) && !isMelt(s.metric) && IRREGULAR.indexOf(e.sensor) >= 0 &&
-			IRREGULAR.indexOf(e.col) < 0 && !e.static && !isYearly(e) && steps.every(function (st) { return dayCount(st[0], st[1]) >= SHORT_SEASON; }));
+			IRREGULAR.indexOf(e.col) < 0 && !e.static && !isYearly(e) && longSteps(steps).length);
+	}
+	// coverage.long_steps: those of STEPS of SHORT_SEASON days or more (the period may cut the first or the last one)
+	function longSteps(steps) {
+		return steps.filter(function (st) { return dayCount(st[0], st[1]) >= SHORT_SEASON; });
+	}
+	// coverage.days_not_seen_warning: FILL, that quality landsat7 'fill' only looked at the region seen
+	function daysNotSeen(s, fill) {
+		var what = s.season && s.season.length ? 'season' : 'year';
+		return noteWarning('Earth Engine could not compute on which days each ' + what + ' of ' + dataName(entryOf(s)) + ' has data, so ' + (fill ?
+			"landsat7 'fill' only looked at how much of the region is seen: repeat the analysis, or try a smaller region or fewer years." :
+			'a ' + what + ' seen only on a few days would not be named here: look at n_images, or try a smaller region or fewer years.'));
 	}
 	function dayCount(a, b) { return Math.round((date(b) - date(a)) / 86400000); }
 
 	// timeseries.days_seen: when each of STEPS of the spec S has data over each of REGIONS, after the pixel filters, to DONE: {name (as
 	// in namesOf) + '|' + first day: [first day, last day]}, the medians of its pixels (a sample of them: DAYS_PIXELS). {} when it
-	// does not apply (seesDays) or Earth Engine cannot compute it. AREA: that of the biggest region, or undefined (a small circle)
+	// does not apply (seesDays) or Earth Engine cannot compute it: then with its warning, and true as the second argument of DONE. AREA: that of the biggest region, or undefined (a small circle)
 	function datesWithData(s, regions, steps, scale, crs, area, done) {
 		if (!seesDays(s, steps)) return done({});
-		var native = Number(entryOf(s).m), found, whole = copied(withMetric(s, 'mean'), {season: null});
+		steps = longSteps(steps);
+		var noted = NOTES, native = Number(entryOf(s).m), whole = copied(withMetric(s, 'mean'), {season: null});
+		function fail() {
+			withNotes(noted, function () { daysNotSeen(s); });
+			done({}, true);
+		}
+		if (s.where) {  // the conditions keep the period and the season of S, as in its values (whereSpecs)
+			whole.where = [].concat(s.where).map(function (c) {
+				var e = c.ref && byRef(c.ref);
+				if (!e || e.static || isCategorical(e)) return c;
+				return copied(c, {period: c.period || s.period, season: c.season !== undefined ? c.season : s.season});
+			});
+		}
 		// (the steps may be of two periods: those of a comparison, bothPeriods)
 		whole.period = [steps.map(function (st) { return st[0]; }).sort()[0], iso(addDays(date(steps.map(function (st) { return st[1]; }).sort().pop()), -1))];
-		try {
-			found = withNotes(noNotes(), function () {  // the images again: their own warnings are already given
+		function request(some) {
+			return withNotes(noNotes(), function () {  // the images again: their own warnings are already given
 				var col = collection(whole, regions.geometry(), native);
-				return ee.Image.cat(steps.map(function (st, i) {
+				return ee.Image.cat(some.map(function (st, i) {
 					// (an image without data, so that a step without images has its bands too)
 					var none = ee.ImageCollection([ee.Image(0).toInt16().updateMask(0).rename('day')]);
 					return col.filterDate(st[0], st[1]).map(function (img) {
@@ -24390,21 +24424,33 @@ var MonitorEO = (function () {
 				})).reduceRegions({collection: regions, reducer: ee.Reducer.median(), crs: crs, tileScale: 4,
 					scale: Math.max(scale || native, Math.sqrt((area || 0) / DAYS_PIXELS))});
 			});
-		} catch (e) {
-			return done({});
 		}
-		found.evaluate(function (fc, error) {
-			var out = {}, features = (!error && fc && fc.features) || [];
-			var names = namesOf(features.map(function (f) { return {region: String(f.properties.name), date: ''}; }));
-			features.forEach(function (f, j) {
-				steps.forEach(function (st, i) {
-					var a = f.properties['first' + i], b = f.properties['last' + i];
-					if (a === undefined || a === null || b === undefined || b === null) return;
-					out[names[j] + '|' + st[0]] = [a, b].map(function (d) { return iso(addDays(date(st[0]), pyRound(d, 0))); });
+		var out = {};
+		function ask(some, attempt, next) {  // in halves when they are too many for one request
+			var found;
+			try { found = request(some); } catch (e) { return fail(); }
+			found.evaluate(function (fc, error) {
+				if (error || !fc || !fc.features) {
+					var msg = String(error).toLowerCase(), has = function (e) { return msg.indexOf(e) >= 0; };
+					if (SPLIT_ERRORS.some(has) && some.length > 1) {
+						var half = Math.floor(some.length / 2);
+						return ask(some.slice(0, half), 0, function () { ask(some.slice(half), 0, next); });
+					}
+					if (attempt >= 3 || !RETRY_ERRORS.some(has)) return fail();
+					return setTimeout(function () { ask(some, attempt + 1, next); }, Math.pow(2, attempt) * 5000);
+				}
+				var names = namesOf(fc.features.map(function (f) { return {region: String(f.properties.name), date: ''}; }));
+				fc.features.forEach(function (f, j) {
+					some.forEach(function (st, i) {
+						var a = f.properties['first' + i], b = f.properties['last' + i];
+						if (a === undefined || a === null || b === undefined || b === null) return;
+						out[names[j] + '|' + st[0]] = [a, b].map(function (d) { return iso(addDays(date(st[0]), pyRound(d, 0))); });
+					});
 				});
+				next();
 			});
-			done(out);
-		});
+		}
+		ask(steps, 0, function () { done(out); });
 	}
 
 	// coverage.days_share: [the days from the first to the last of SEEN, those of the step from START to END, their fraction]
@@ -26798,7 +26844,9 @@ var MonitorEO = (function () {
 					return [n, best[n][1], steps.filter(function (st) { return st[0] === best[n][2]; })];
 				}), MIN_COVERAGE, regions, scale, crs, area, function () {
 					if (!part) return done(null, rows);
-					withLowest(s, metric, rows, steps, part, regions, scale, crs, area, function () { done(null, rows); });
+					withNotes(noted, function () {
+						withLowest(s, metric, rows, steps, part, regions, scale, crs, area, function () { done(null, rows); });
+					});
 				});
 			}
 			fetch(blocks[k], 0, function () {
@@ -31233,7 +31281,7 @@ var MonitorEO = (function () {
 			landsat7All: 'todas sus im\u00e1genes', landsat7Fill: 'solo en los pasos que los dem\u00e1s ven a medias (menos del 80 % de la regi\u00f3n, o pocos de sus d\u00edas; con la LST, hasta 2019)',
 			landsat7Gap: 'solo en el hueco entre Landsat 5 y 8 (2011-11-18 a 2013-03-17)',
 			minCoverage: 'Pasos que ven solo una parte de la regi\u00f3n', minCoverageDefault: 'por defecto: menos del 80 % del mejor paso',
-			minCoverageOf: 'menos del %s % de la regi\u00f3n, sin valor', minCoverageAll: 'conservarlos todos, sin aviso',
+			minCoverageOf: 'menos del %s % de la regi\u00f3n, sin valor', minCoverageAll: 'conservarlos todos, sin aviso de su cobertura',
 			minCoverageNote: 'Por defecto, las anomal\u00edas, las tendencias, las comparaciones y la recuperaci\u00f3n los dejan fuera, y la ' +
 				'serie temporal solo avisa: su valor es el de los p\u00edxeles vistos, que pueden ser los m\u00e1s secos o los m\u00e1s verdes.',
 			commonPixels: 'comparar p\u00edxeles comunes (cada p\u00edxel menos su media de la referencia)',
@@ -31759,7 +31807,7 @@ var MonitorEO = (function () {
 			landsat7All: 'all its images', landsat7Fill: 'only in the steps that the others see in part (less than 80 % of the region, or few of its days; for the LST, until 2019)',
 			landsat7Gap: 'only in the gap between Landsat 5 and 8 (2011-11-18 to 2013-03-17)',
 			minCoverage: 'Steps that see only part of the region', minCoverageDefault: 'default: less than 80 % of the best step',
-			minCoverageOf: 'less than %s % of the region, no value', minCoverageAll: 'keep them all, without a warning',
+			minCoverageOf: 'less than %s % of the region, no value', minCoverageAll: 'keep them all, without a warning of their coverage',
 			minCoverageNote: 'By default the anomalies, the trends, the comparisons and the recovery leave them out, and the time ' +
 				'series only warns: their value is that of the pixels seen, which may be the driest or the greenest ones.',
 			commonPixels: 'compare common pixels (each pixel minus its mean of the reference)',

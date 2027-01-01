@@ -105,7 +105,7 @@
 			landsat7All: 'todas sus imágenes', landsat7Fill: 'solo en los pasos que los demás ven a medias (menos del 80 % de la región, o pocos de sus días; con la LST, hasta 2019)',
 			landsat7Gap: 'solo en el hueco entre Landsat 5 y 8 (2011-11-18 a 2013-03-17)',
 			minCoverage: 'Pasos que ven solo una parte de la región', minCoverageDefault: 'por defecto: menos del 80 % del mejor paso',
-			minCoverageOf: 'menos del %s % de la región, sin valor', minCoverageAll: 'conservarlos todos, sin aviso',
+			minCoverageOf: 'menos del %s % de la región, sin valor', minCoverageAll: 'conservarlos todos, sin aviso de su cobertura',
 			minCoverageNote: 'Por defecto, las anomalías, las tendencias, las comparaciones y la recuperación los dejan fuera, y la ' +
 				'serie temporal solo avisa: su valor es el de los píxeles vistos, que pueden ser los más secos o los más verdes.',
 			commonPixels: 'comparar píxeles comunes (cada píxel menos su media de la referencia)',
@@ -631,7 +631,7 @@
 			landsat7All: 'all its images', landsat7Fill: 'only in the steps that the others see in part (less than 80 % of the region, or few of its days; for the LST, until 2019)',
 			landsat7Gap: 'only in the gap between Landsat 5 and 8 (2011-11-18 to 2013-03-17)',
 			minCoverage: 'Steps that see only part of the region', minCoverageDefault: 'default: less than 80 % of the best step',
-			minCoverageOf: 'less than %s % of the region, no value', minCoverageAll: 'keep them all, without a warning',
+			minCoverageOf: 'less than %s % of the region, no value', minCoverageAll: 'keep them all, without a warning of their coverage',
 			minCoverageNote: 'By default the anomalies, the trends, the comparisons and the recovery leave them out, and the time ' +
 				'series only warns: their value is that of the pixels seen, which may be the driest or the greenest ones.',
 			commonPixels: 'compare common pixels (each pixel minus its mean of the reference)',

@@ -610,6 +610,11 @@ RULES = [  # (the English text whole, a regular expression; the Spanish one, a t
 	(r'(?P<n>\d+) of the (?P<m>\d+) steps of (?P<v>.+?) ha(?:s|ve) data on only a part of (?:its|their) (?P<what>season|year)s?'
 	 r'(?P<some> in some of the regions)?: (?P<steps>.+? days\))(?:, and (?P<more>\d+) more with more days)?\. (?:Its value is that|Their '
 	 rf'values are those) of those days, maybe of another time of the year, and may look like a change: (?P<end>[^.]+)\.{_FILL}', _days_in_part),
+	(r'Earth Engine could not compute on which days each (?P<what>season|year) of (?P<v>.+?) has data, so (?:(?P<fill>landsat7)|a (?:season|year)) .+',
+	 lambda m: f"Earth Engine no pudo calcular en qué días tiene datos cada {'estación' if m['what'] == 'season' else 'año'} de {m['v']}, así que "
+	           + ("landsat7 'fill' solo miró cuánta región se ve: repite el análisis, o prueba con una región menor o menos años." if m['fill'] else
+	              f"aquí no se nombraría{' una' if m['what'] == 'season' else ' un'} {'estación vista' if m['what'] == 'season' else 'año visto'} solo unos días: mira "
+	              'n_images, o prueba con una región menor o menos años.')),
 	(r'No step of (?P<v>.+?) has data on half of its (?P<what>season|year) in (?P<r>.+?)(?: and (?P<more>\d+) more)? \(at most on '
 	 r'(?P<n>\d+) of (?P<m>\d+) days, from the first to the last one\): .+',
 	 lambda m: f"Ningún paso de {m['v']} tiene datos en la mitad de su {'estación' if m['what'] == 'season' else 'año'} en {m['r']}"

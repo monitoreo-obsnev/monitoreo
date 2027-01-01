@@ -2616,18 +2616,20 @@ quality={'landsat7': 'fill'}                  # only in the steps that the other
   sample of them) and warns when they span **less than half of the days that the best step** of the region spans:
   - The warning names the step and its dates: «2011 (2011-06-19 to 2011-06-28, 10 of its 92 days)». Its point is hollow, its row
     has `low_coverage` 1 and `partial_steps` has `data_from` and `data_to`.
-  - The step **keeps its value** in every analysis, also in the trends: whether to leave it out is your decision. In the area by class it is left
-    out of the key figures (the first, lowest, highest and last step).
+  - The step **keeps its value** in every analysis, also in the trends: whether to leave it out is your decision. It does not count for the
+    highest and lowest steps of a series (Assistant and MCP server) nor for the key figures of the area by class. Also with `min_coverage` 0.
   - With Landsat after 2003, try `{'landsat7': 'fill'}`: in El Ejido, the summer of 2011 goes from 10 to 66 of its 92 days, and its
     albedo from 0.298 to 0.308: still below that of 2010 (0.335), so the warning does not say that the fall is false, but that those
     two dates could not tell.
   - If not even the best step reaches half of its days (the snow hides the ground half of the year), none is named: a warning says
-    that all the values are of a part of the year.
+    that all the values are of a part of the year, and `fill` fills none for its days.
+  - If Earth Engine cannot compute those days (a very big region), a warning says so: then no year named does not mean that they are all right.
 
   **The half is a convention, not a statistical test.** In a simulation (1 January 2027: albedo, NDVI and LST of Landsat, 2014-2026, in five places
   of Spain, leaving out dates at random), the error of the value of a summer, in standard deviations between years, was 1.7 with
   less than 10 % of the days, 1.0 with 25-40 % and 0.8 with 40 % or more, where it no longer fell. Not every step named is wrong: counting also springs and
-  whole years, 6 out of 10 were more than one standard deviation away, and so were 3 out of 10 of those not named. **What it does not see:** two dates at both
+  whole years, 6 out of 10 were more than one standard deviation away, and so were 3 out of 10 of those not named. The simulation tested the
+  fraction of the days of the step itself, not the rule relative to the best one. **What it does not see:** two dates at both
   ends of the season without any between them; the months and the periods of 16 days; nor the map or the statistics of a single period.
 - **Common pixels** (`common_pixels`, off; `--common-pixels`, **Compare common pixels**): another way to compare steps that
   see different parts, in the same four analyses. From each pixel **its own mean** is subtracted, that of the steps of

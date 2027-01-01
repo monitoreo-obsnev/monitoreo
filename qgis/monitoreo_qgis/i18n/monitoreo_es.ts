@@ -625,7 +625,7 @@
         </message>
         <message>
             <source>Remove pixels with</source>
-            <translation>Quitar los píxeles con</translation>
+            <translation>Quitar píxeles con</translation>
         </message>
         <message>
             <source>Water</source>
@@ -649,7 +649,7 @@
         </message>
         <message>
             <source>Also Landsat 7 after 2003 (with stripes without data)</source>
-            <translation>Landsat 7 también después de 2003 (con franjas)</translation>
+            <translation>Usar también Landsat 7 después de 2003 (con franjas)</translation>
         </message>
         <message>
             <source>Only in the gap between Landsat 5 and 8</source>

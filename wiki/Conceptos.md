@@ -2666,18 +2666,20 @@ quality={'landsat7': 'fill'}                  # solo en los pasos que los demás
   de ellos) y avisa si entre los dos hay **menos de la mitad de los días que abarca el mejor paso** de la región:
   - El aviso nombra el paso y sus fechas: «2011 (2011-06-19 to 2011-06-28, 10 of its 92 days)». Su punto sale hueco, su fila lleva
     `low_coverage` 1 y `partial_steps` tiene `data_from` y `data_to`.
-  - El paso **conserva su valor** en todos los análisis, también en las tendencias: decide tú si lo quitas. En la superficie por clase queda
-    fuera de las cifras clave (el primero, el más bajo, el más alto y el último).
+  - El paso **conserva su valor** en todos los análisis, también en las tendencias: decide tú si lo quitas. No cuenta para el
+    paso más alto y el más bajo de una serie (Asistente y servidor MCP) ni para las cifras clave de la superficie por clase. También con `min_coverage` 0.
   - Con Landsat después de 2003, prueba `{'landsat7': 'fill'}`: en El Ejido, el verano de 2011 pasa de 10 a 66 de sus 92 días, y su
     albedo de 0,298 a 0,308: sigue por debajo del de 2010 (0,335), así que el aviso no dice que la bajada sea falsa, sino que con esas
     dos fechas no se podía saber.
   - Si ni el mejor paso llega a la mitad de sus días (la nieve tapa el suelo medio año), no se nombra ninguno: un aviso dice que
-    todos los valores son de una parte del año.
+    todos los valores son de una parte del año, y `fill` no rellena ninguno por sus días.
+  - Si Earth Engine no puede calcular esos días (una región muy grande), un aviso lo dice: que no se nombre ningún año no significa entonces que estén bien.
 
   **La mitad es un convenio, no una prueba estadística.** En una simulación (1 de enero de 2027: albedo, NDVI y LST de Landsat, 2014-2026, en cinco
   sitios de España, quitando fechas al azar), el error del valor de un verano, en desviaciones típicas entre años, era de 1,7 con menos del
   10 % de los días, 1,0 con un 25-40 % y 0,8 con un 40 % o más, donde ya no bajaba. No todo paso nombrado está mal: contando también primaveras
-  y años enteros, 6 de cada 10 se alejaban más de una desviación típica, y también 3 de cada 10 de los no nombrados. **Lo que no ve:** dos fechas en los dos extremos
+  y años enteros, 6 de cada 10 se alejaban más de una desviación típica, y también 3 de cada 10 de los no nombrados. La simulación probó la parte de los
+  días del propio paso, no la regla relativa al mejor. **Lo que no ve:** dos fechas en los dos extremos
   de la temporada, sin ninguna en medio; los meses y los periodos de 16 días; ni el mapa o los estadísticos de un solo periodo.
 - **Píxeles comunes** (`common_pixels`, desactivado; `--common-pixels`, **Compare common pixels**): otra forma de comparar
   pasos que ven partes distintas, en los mismos cuatro análisis. A cada píxel se le resta **su propia media** en los

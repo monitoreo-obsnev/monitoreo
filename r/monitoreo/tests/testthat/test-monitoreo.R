@@ -1590,7 +1590,7 @@ test_that("the area of each class through time: the step reaches the services, k
   p <- mo_plot(x)
   expect_equal(nrow(p$data), 6)  # no row for the year without data
   expect_equal(length(unique(p$data$run)), 4)  # and no line across it
-  expect_match(p$labels$caption, "less of the region seen")
+  expect_match(p$labels$caption, "part of the region or of the days seen")
   expect_match(gsub("\n", " ", p$labels$caption), "only a part of the days")
   expect_silent(ggplot2::ggplot_build(p))
   expect_s3_class(base_plot(x), "mo_result")

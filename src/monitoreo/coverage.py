@@ -65,7 +65,8 @@ JUMP_YEARS = 3
 # A year or a season whose data, from the first day to the last one, take less than this fraction of its days is that of a part of
 # them (days_in_part): the summer of 2011 of El Ejido has images of Landsat only on 19 and 28 June, before its roofs are whitened,
 # so its albedo looks like a fall. A convention: in simulated summers, springs and years of 2014-2026 of Landsat in five places of
-# Spain (albedo, NDVI and LST, leaving out dates at random), the error grows fast under about half of the days and little changes over it
+# Spain (albedo, NDVI and LST, leaving out dates at random), the error was the greatest with very few days and fell up to about 40 % of the
+# days in the summers, and up to 50-60 % in the springs and the years. It tested the fraction of the step itself, not that of the best one
 MIN_DAYS = 0.5
 # and not in the seasons shorter than these days: with an image every 16 days, they have less than half of them between the first and
 # the last one without missing any
@@ -1338,7 +1339,7 @@ def seen_in_part(spec, rows, steps, step, min_coverage=None, stat=None, left_out
 
 
 def sees_days(spec, steps):
-	"""Whether days_in_part says something of the STEPS of SPEC: years or seasons of SHORT_SEASON days or more, of a variable of the
+	"""Whether days_in_part says something of the STEPS of SPEC: some are long (long_steps), of a variable of the
 	catalog whose images do not come every day (IRREGULAR, but for the swaths of MODIS, which do), and not the number of its images nor
 	the day of the last snow."""
 	from . import composite, variable
@@ -1346,7 +1347,25 @@ def sees_days(spec, steps):
 		return False
 	entry = variable.entry_of(spec)
 	return entry['sensor'] in IRREGULAR and entry['col'] not in IRREGULAR and not entry.get('static') and not composite.is_yearly(
-		entry) and all((dt.date.fromisoformat(b) - dt.date.fromisoformat(a)).days >= SHORT_SEASON for a, b in steps)
+		entry) and bool(long_steps(steps))
+
+
+def long_steps(steps):
+	"""Those of STEPS of SHORT_SEASON days or more: the first or the last year or season may be shorter, if the period cuts it."""
+	return [(a, b) for a, b in steps if (dt.date.fromisoformat(b) - dt.date.fromisoformat(a)).days >= SHORT_SEASON]
+
+
+DAYS_NOT_SEEN = 'Earth Engine could not compute on which days '  # how that warning begins
+
+
+def days_not_seen_warning(spec, fill=False):
+	"""The warning that Earth Engine could not say when the steps of SPEC have data (timeseries.days_seen), so days_in_part says
+	nothing of them; with FILL, that quality landsat7 'fill' only looked at the region seen (variable.filled)."""
+	what = 'season' if spec.get('season') else 'year'
+	return _warn(f'{DAYS_NOT_SEEN}each {what} of {_name_of(spec)} has data, so '
+	             + ("landsat7 'fill' only looked at how much of the region is seen: repeat the analysis, or try a smaller region or fewer years."
+	                if fill else f'a {what} seen only on a few days would not be named here: look at n_images, or try a smaller region or fewer years.'),
+	             DaysInPartWarning)
 
 
 def days_share(seen, bounds):
