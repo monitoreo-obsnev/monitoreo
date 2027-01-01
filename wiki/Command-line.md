@@ -127,6 +127,8 @@ monitoreo parks "Doñana" --ramsar
 monitoreo units Granada --level 2 --country ESP
 ```
 
+`parks` also takes a WDPA ID (`monitoreo parks 555524031`) and says which area it is.
+
 `parks` and `units` search in any case and with or without accents (`monitoreo parks donana`). When no name contains the
 text (a typo: `monitoreo units Monachill --level 3`), they list the closest names and say they are suggestions; without
 any, they say so. A sensor Terra or Aqua for a variable of MODIS is an
@@ -428,6 +430,9 @@ each step, here the water of a reservoir each September, and its first, lowest, 
 [Concepts](Concepts#area-by-class-through-time)). Without `--step`, those of the whole period. `--step` with a land cover map or
 a categorical layer is an error. A line under the table says why a step has no hectares («2012: no images in the season;
 --landsat7-fill may fill it»).
+
+The breaks are separated by commas (`--breaks 0,0.05,0.1`) or by spaces (`--breaks 0 0.05 0.1`), not by both. With decimal
+commas, by semicolons and in quotes (`--breaks "0;0,05;0,1"`).
 
 The break 0 of the NDWI is for open water. For flooded crops, use the LSWI in the weeks of the flooding (see
 [the flooding of the paddies](Concepts#the-flooding-of-the-paddies)).

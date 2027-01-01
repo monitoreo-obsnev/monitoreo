@@ -184,7 +184,7 @@ def test_card_of_the_true_colour_geotiff(tmp_path):
 	assert px[1, 5][3] == 0  # transparent without data
 	assert result['legend'] == {'text': TEXT} and 'map' not in result
 	assert result['files'][0]['name'] == 'NDVI_RGB.tif'
-	assert result['title'].endswith('(GeoTIFF) · Sierra Nevada (Parque Nacional)')
+	assert result['title'].endswith('(GeoTIFF) · Sierra Nevada (Parque Nacional) (WDPA 389011)')
 	# without the range: stretched between the lowest percentile 2 and the highest percentile 98 of the bands
 	assert _png(report.tif_preview(path, band=[1, 2, 3]))[10, 35].tolist() == [0, 255, 255, 255]
 	assert report.tif_preview(path, band=(1, 2, 3), vmin=0, vmax=0.6) is not None

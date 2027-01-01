@@ -83,7 +83,7 @@ sobre la ortofoto (`basemap: pnoa`) es su primer mapa sobre la ortofoto del PNOA
   su nombre.
 - **Un gráfico de las anomalías estandarizadas** (`anomalies`, el tipo de análisis Standardized anomalies): una barra
   por paso con su z, marrón por debajo de lo habitual y verde azulado por encima, como en las demás herramientas (una
-  temperatura, azul y rojo; los aerosoles, morado y naranja), y líneas discontinuas en el umbral de sus
+  temperatura, azul y rojo; los aerosoles, morado y naranja; la clorofila del agua, azul y marrón), y líneas discontinuas en el umbral de sus
   episodios (± 1,5 por defecto), con un selector de la región cuando hay varias; con paso anual, una barra ancha por
   año y los años en el eje. La recuperación tras una perturbación
   (`recovery_metrics`, `recovery_map`), el número de imágenes (`image_count`) y las estadísticas de regiones
@@ -224,6 +224,10 @@ clase, y al pulsar un píxel su valor y su clase), `chart_title` y `chart_captio
 `burn_severity`), `png` (el PNG de su gráfico para descargar: ver [Dos idiomas](#dos-idiomas)) y `labels` (ver más
 abajo). Del informe se pueden dar también `question`, `keywords`, `license`, `thumbnail` (la imagen del catálogo; por
 defecto, el primer mapa), `lang` y `labels`.
+
+**Nombre de la zona.** Sin `region`, el informe toma el nombre del espacio protegido, la unidad administrativa o el país de sus
+tablas, y el ID de WDPA de las llamadas. Un informe solo con mapas no tiene tablas: si Earth Engine no está conectado, su zona es
+«Espacio protegido WDPA» y el número, así que dale su `region`.
 
 **Nombres de las regiones en los gráficos.** Las series, zonas y leyendas de los gráficos llevan el nombre de las
 regiones de las llamadas, como los tienen sus CSV (p. ej. `pinar_denso`, `afectada_solana_sant_maurici`, `control`).

@@ -751,10 +751,10 @@ def community_datasets(theme: Optional[str] = None, text: Optional[str] = None, 
 
 @tool
 def find_protected_areas(text: str, limit: int = 10, designation: Optional[str] = None) -> str:
-	"""Protected areas of WDPA whose name contains TEXT: SITE_ID (use it as {"wdpa_id": ...}), designation, IUCN category,
-	country, area (km2) and VERTICES of its outline (COARSE_OUTLINE: very few, maybe approximate; not for a lake).
-	designation "ramsar": only Ramsar sites (not those with only a point). With closest: true, no name contains TEXT: ask
-	which one."""
+	"""Protected areas of WDPA whose name contains TEXT, or of that WDPA ID: SITE_ID (use it as {"wdpa_id": ...}),
+	designation, IUCN category, country, area (km2) and VERTICES of its outline (COARSE_OUTLINE: very few, maybe
+	approximate; not for a lake). designation "ramsar": only Ramsar sites (not those with only a point). With closest:
+	true, no name contains TEXT: ask which one."""
 	_ready()
 	return _text(services.find_protected_areas(text, limit, **({'designation': designation} if designation else {})))
 

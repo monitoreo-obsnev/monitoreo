@@ -468,6 +468,9 @@ click one in the list (or write it). Each area comes with its country, that of t
 National Park in Spain and another in Venezuela. To compute later with another, click it: the assistant repeats the computation
 with it. If you click it while it is computing, it does so when it finishes.
 
+You can also give the WDPA ID (*"NDCI of the WDPA 555524031"*): the assistant looks for its name. The titles and the report
+give both, *Mar Menor (...) (WDPA 555524031)*, because areas with the same name and other boundaries have other values.
+
 The same with any question: when the assistant asks you something (which area, which index or which dates), it
 computes nothing until you answer.
 

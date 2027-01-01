@@ -754,24 +754,45 @@ def _before_earth_engine(command):
 
 # the options of several numbers, which also take them with commas (see _list_args)
 LIST_OPTIONS = ('--bbox', '--ylim', '--other-ylim')
-TEXT_LISTS = ('--breaks',)  # one text with commas, whose first number may be negative
+TEXT_LISTS = ('--breaks',)  # one text with its numbers separated by commas, which also takes them separated by spaces
+NUMBERS = re.compile(r'[-+]?\.?\d[-+\d.,;eE]*')  # a number, or several with commas or semicolons, the first maybe negative
 
 
 def _list_args(argv):
 	"""ARGV with --bbox=W,S,E,N and --bbox W,S,E,N as --bbox W S E N, and so the other LIST_OPTIONS (--ylim=-1,1 as
-	--ylim -1 1): argparse reads -3.6,36.9,... (a west below 0) as an option, but -3.6 alone as a number."""
-	out = []
+	--ylim -1 1): argparse reads -3.6,36.9,... (a west below 0) as an option, but -3.6 alone as a number. The numbers of
+	the TEXT_LISTS, as one text: --breaks -0.1,0.1 as --breaks=-0.1,0.1, and --breaks 0 0.05 0.1 (with spaces, as --season
+	takes its days) as --breaks=0,0.05,0.1."""
+	out, numbers = [], None  # numbers: those given so far to the option of TEXT_LISTS that is the last of OUT
 	for a in argv:
 		name, equals, value = a.partition('=')
+		if numbers is not None and NUMBERS.fullmatch(a):
+			numbers.append(a)
+			out[-1] = f"{out[-1].partition('=')[0]}={_one_list(out[-1].partition('=')[0], numbers)}"
+			continue
+		numbers = None
 		if equals and name in LIST_OPTIONS:
 			out += [name] + [x for x in value.split(',') if x.strip()]
 		elif out and out[-1] in LIST_OPTIONS and ',' in a:
 			out += [x for x in a.split(',') if x.strip()]
-		elif out and out[-1] in TEXT_LISTS and re.match(r'-\.?\d', a):  # -0.1,0.1 as --breaks=-0.1,0.1
-			out[-1] += '=' + a
 		else:
 			out.append(a)
+			if name in TEXT_LISTS:
+				numbers = [value] if value else []
 	return out
+
+
+def _one_list(option, numbers):
+	"""The NUMBERS given to OPTION, separated by spaces, as a text with commas; an only one, as it is. An error if some
+	have commas or semicolons inside too: 0,05 0,1 may be two numbers or four."""
+	if len(numbers) == 1:
+		return numbers[0]
+	each = [n.strip(',;') for n in numbers]
+	if any(re.search('[,;]', n) for n in each):
+		sys.exit(f"ERROR: {option} {' '.join(numbers)}: separate all the numbers in the same way, with commas ({option} "
+		         f"0,0.05,0.1) or with spaces ({option} 0 0.05 0.1); with decimal commas, with semicolons ({option} "
+		         '"0;0,05;0,1")')
+	return ','.join(each)
 
 
 # those of JSON_OPTIONS that are a region: they also take the path of a vector file
@@ -1389,9 +1410,9 @@ def _main(argv):
 	p.add_argument('--other-year', type=int, metavar='YEAR',
 	               help='with --landcover, the changes of the map from --year to this year: the hectares of each pair '
 	                    'of classes and, with --png, a Sankey diagram of the broad land covers')
-	p.add_argument('--breaks', help='the values where to cut the map of the variable, separated by commas, e.g. '
-	                                '1500,2000,2500 for ELEVATION (below 1500, 1500 to 2000, ...), or by semicolons with decimal '
-	                                'commas (0,1;0,2)')
+	p.add_argument('--breaks', help='the values where to cut the map of the variable, separated by commas or spaces, '
+	                                'e.g. 1500,2000,2500 for ELEVATION (below 1500, 1500 to 2000, ...), or by semicolons with '
+	                                'decimal commas ("0,1;0,2")')
 	p.add_argument('--trend', action='store_true', help='the classes of the trend of the variable on each pixel: '
 	                                                    'significant decrease, no significant trend and increase')
 	p.add_argument('--start', help='first day (not for the fixed layers nor --landcover)')

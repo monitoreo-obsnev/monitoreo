@@ -229,7 +229,7 @@ def test_breaks_with_decimal_commas(text, breaks):
 def test_a_first_break_below_0_in_the_command_line():
 	assert cli._list_args(['areas', '--breaks', '-0.1,0.1', '--no-water']) == ['areas', '--breaks=-0.1,0.1', '--no-water']
 	assert cli._list_args(['areas', '--breaks', '-.5']) == ['areas', '--breaks=-.5']
-	assert cli._list_args(['areas', '--breaks', '1,2']) == ['areas', '--breaks', '1,2']
+	assert cli._list_args(['areas', '--breaks', '1,2']) == ['areas', '--breaks=1,2']
 	assert cli._list_args(['areas', '--breaks', '--trend']) == ['areas', '--breaks', '--trend']  # its own error
 
 

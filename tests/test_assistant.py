@@ -137,7 +137,7 @@ def test_the_model_does_not_get_the_results(monkeypatch):
 	shown = next(e for e in events if e['type'] == 'map')
 	assert shown['id'] == 1 and shown['map'] == {'url': MAP['url'], 'bounds': MAP['bounds'], 'pixel': True, 'trend': False}
 	assert shown['legend']['palette'] == MAP['palette'] and shown['title'] == result['title']  # the list of maps
-	assert result['title'].endswith(' · Sierra Nevada (Parque Nacional)')  # the region, in the titles
+	assert result['title'].endswith(' · Sierra Nevada (Parque Nacional) (WDPA 389011)')  # the region, in the titles
 	assert a.mapped == ('map_layer', {'region': {'wdpa_id': 389011}, 'variable': 'NDVI', 'sensor': 'Sentinel-2',
 	                                  'start': ARGS['start'], 'end': ARGS['end'], 'metric': 'mean', 'quick': False,
 	                                  'preview': False})  # the metric of the series; its colours from its percentiles 1 and 99, without PNG
@@ -161,7 +161,8 @@ def test_trend_map_of_an_area(monkeypatch):
 	assert a.called[0] == 'trend_table' and a.called[1]['step'] == 'monthly' and 'part' not in a.called[1]
 	assert [e['type'] for e in events if e['type'] != 'status'] == ['running', 'result', 'map_pending', 'map']
 	assert a.results[0]['tool'] == 'trend_table'
-	assert a.results[0]['title'] == report.item_title('trend_table', a.called[1]) + ' · Sierra Nevada (Parque Nacional)'
+	assert a.results[0]['title'] == report.item_title('trend_table', a.called[1]) + \
+	       ' · Sierra Nevada (Parque Nacional) (WDPA 389011)'
 	shown = events[-1]
 	assert a.mapped[0] == 'trend_map' and a.mapped[1]['step'] == 'annual' and len(shown['steps']) == 12
 	assert a.messages[-1]['tool_name'] == 'trend_map' and a.messages[-1]['content'].startswith('Done')
@@ -274,7 +275,7 @@ def test_map_heading():
 	card = a.map_card(m)
 	assert card['title'] == 'NDVI series'
 	assert card['heading'] == ('Map of Normalized Difference Vegetation Index (NDVI, Sentinel-2), 2024 · Sierra Nevada '
-	                           '(Parque Nacional) · median of the images')
+	                           '(Parque Nacional) (WDPA 389011) · median of the images')
 	fixed = a.map_card({'tool': 'map_layer', 'args': {'region': {'bbox': [0, 0, 1, 1]}, 'variable': 'SLOPE',
 	                                                  'sensor': 'Copernicus'}, 'result': MAP, 'title': 'Slope'})
 	assert fixed['heading'].startswith('Map of Slope (SLOPE, Copernicus) · ')
@@ -3631,9 +3632,9 @@ def test_every_result_has_a_title_in_both_languages():
 	a = assistant.Assistant({**assistant.DEFAULTS})
 	a.names['349067'] = 'Los Alcornocales'
 	assert a.titled('anomalies', TOLD_ARGS) == ('Annual standardized anomalies (z) of PRECIP (ERA5-Land), 1 Oct 2000 - '
-		'31 May 2026 (October to May) against 1 Oct 2000 - 31 May 2020 · Los Alcornocales')
+		'31 May 2026 (October to May) against 1 Oct 2000 - 31 May 2020 · Los Alcornocales (WDPA 349067)')
 	assert a.titled_es('anomalies', TOLD_ARGS) == ('Anomalías estandarizadas (z) anuales de PRECIP (ERA5-Land), 1 oct 2000 '
-		'- 31 may 2026 (octubre a mayo), frente a 1 oct 2000 - 31 may 2020 · Los Alcornocales')
+		'- 31 may 2026 (octubre a mayo), frente a 1 oct 2000 - 31 may 2020 · Los Alcornocales (WDPA 349067)')
 	more = {'event': '2017-05-01', 'other_start': '2022-10-01', 'other_end': '2024-05-31', 'z': True, 'name': 'r'}
 	english = re.compile(r'\b(of|the|against|and|to|by|October|May|year|minus|within|study)\b')
 	for tool in assistant.RESULTS + assistant.TOLD:

@@ -182,6 +182,7 @@ SIGNIFICANT = '|p<0.05'  # added to the key of a map with only those pixels
 RGB = '|rgb'  # added to the key of a map for that of the true colour of its images (rgb_map: the select Layer)
 RGB_SPEC = ('variable', 'sensor', 'start', 'end', 'temporal', 'interannual', 'season', 'quality',
             'collection')  # the arguments of a map that tell whether it has a true colour (see true_colour)
+MOST_NAMED = 5  # protected areas given by their number whose names are looked for (see name_areas)
 AREA_KEYS = ('SITE_ID', 'NAME', 'DESIG', 'DESIG_ENG', 'IUCN_CAT', 'ISO3', 'COUNTRY', 'REP_AREA',
              'VERTICES', 'COARSE_OUTLINE', 'closest')  # of the protected areas
 _DESIG = (r'(parque (nacional|natural|periurbano)|paraje natural|reserva (natural( concertada)?|de la biosfera)|'
@@ -3060,6 +3061,7 @@ class Assistant:
 		self.map_open, self.map_held = set(), set()  # the results with map_pending and without its end; see trend_result_map
 		self.map_notes = {}  # {id of a result: what the model gets of its map with the next message}
 		self.messages, self.results, self.names, self.question, self.pixels = [], [], {}, None, []
+		self.nameless = set()  # the WDPA IDs without a name after looking for it (see name_areas)
 		self.rgb_locks = {}  # one true colour at a time for each result (see step_map)
 		self.call_id = None  # the id of the call of the model being run (cloud), for the answer of its tool
 		self.figures = []  # the trends and comparisons of the message being answered, whose key figures go under its answer (figures_of)
@@ -3511,6 +3513,9 @@ class Assistant:
 					yield event
 			if args is None:
 				return
+		if name in RESULTS + TOLD + TASKS and not self.not_ready():
+			async for event in self.name_areas(args):
+				yield event
 		tool = name  # the tool computed: that of the call, but the trend over an area instead of its map
 		kept, part, limit = {}, None, {}  # the significant pixels and the part of the year that a trend map asked for
 		if name == 'trend_map' and not ('point' in (args.get('region') or {}) and not args['region'].get('buffer')):
@@ -4695,7 +4700,8 @@ class Assistant:
 			inside = inside.get('within')
 		if 'wdpa_id' in region:
 			ids = region['wdpa_id'] if isinstance(region['wdpa_id'], list) else [region['wdpa_id']]
-			return '; '.join(self.names.get(str(i), f'WDPA {i}') for i in ids) + within
+			# its name with its number, as in the report: several areas may have the same name (the lagoon Mar Menor)
+			return '; '.join(f'{self.names[str(i)]} (WDPA {i})' if str(i) in self.names else f'WDPA {i}' for i in ids) + within
 		key = next((k for k, v in self.layers.items() if v['file'] == region.get('file')), None)
 		return (f"{'zona de estudio' if lang == 'es' else 'study area'} «{key}»" if key else text(region)) + within
 
@@ -4769,6 +4775,25 @@ class Assistant:
 		shown = sorted(({**a, 'match': designated(a, said)} for a in found),
 		               key=lambda a: not a['match'])
 		return {'type': 'areas', 'query': query, 'areas': shown}, shown, areas_text(found, said)
+
+	async def name_areas(self, args):
+		"""Look for the names of the protected areas of ARGS that the user gave by their WDPA ID (nothing else has said them),
+		for the titles and the report: an async generator of the events for the page. At most MOST_NAMED of them (the title of
+		a long list is its numbers); an error only leaves the number in this title."""
+		ids = []
+		for region in self._regions(args):
+			given = region.get('wdpa_id')
+			ids += map(str, given if isinstance(given, list) else [] if given is None else [given])
+		ids = [i for i in dict.fromkeys(ids) if i.isdigit() and i not in self.names and i not in self.nameless]
+		if not ids or len(ids) > MOST_NAMED:
+			return
+		yield {'type': 'status', 'text': LABELS['find_protected_areas'].format(text='WDPA ' + ', '.join(ids)) + '…'}
+		for i, got in zip(ids, await asyncio.gather(*(self.call('find_protected_areas', {'text': i}) for i in ids),
+		                                            return_exceptions=True)):
+			if isinstance(got, Exception) or got[0]:  # the computation itself will say what fails
+				continue
+			if self._remember_names('\n'.join(got[1])) is not None and i not in self.names:
+				self.nameless.add(i)  # no area has that number: not looked for again
 
 	async def known_areas(self, name, args):
 		"""ARGS with WDPA IDs that are known (see unknown_areas): when the model gives others, the assistant searches

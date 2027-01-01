@@ -7,7 +7,7 @@
 mo_protected_areas(text, limit = 20, designation = NULL)
 }
 \arguments{
-\item{text}{text of their name, in any case and with or without accents.}
+\item{text}{text of their name, in any case and with or without accents, or a WDPA ID (e.g. \code{"389011"}).}
 
 \item{limit}{maximum number of areas.}
 

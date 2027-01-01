@@ -470,6 +470,9 @@ hasta que pulses una en la lista (o la escribas). Cada espacio lleva su país, e
 Sierra Nevada en España y otro en Venezuela. Para calcular después con otra, púlsala: el asistente repite el
 cálculo con ella. Si lo pulsas mientras calcula, lo hace al terminar.
 
+También puedes dar el ID de WDPA (*"el NDCI del WDPA 555524031"*): el asistente busca su nombre. Los títulos y el informe dan
+los dos, *Mar Menor (...) (WDPA 555524031)*, porque los espacios con el mismo nombre y otros límites dan otros valores.
+
 Lo mismo con cualquier pregunta: cuando el asistente te pregunta algo (qué área, qué índice o qué fechas), no calcula
 nada hasta que contestas.
 

@@ -762,6 +762,31 @@ test_that("a season that crosses the new year: mo_plot names it by its two years
   expect_equal(nrow(base(snow)), 5)
 })
 
+test_that("an annual series: the label of each year is under its point, not on 1 January", {
+  answer <- list(
+    rows = lapply(2017:2026, function(y) list(region = "lagoon", date = paste0(y, "-07-01"), value = (y %% 4) / 100,
+                                              n_pixels = 756L, n_images = 20L)),
+    title = "NDCI", unit = "[unitless]", ylabel = "NDCI", scale = 20, bars = FALSE, step = "annual",
+    season = c("07-01", "10-31"), references = list(), credits = list())
+  local_mocked_bindings(services = function() list(time_series = function(...) answer), .package = "monitoreo")
+  ts <- mo_time_series(mo_bbox(-0.9, 37.6, -0.7, 37.8), "NDCI", "Sentinel-2", "2017-07-01", "2026-10-31",
+                       step = "annual", season = c("07-01", "10-31"))
+  expect_equal(attr(ts, "step"), "annual")
+  expect_equal(season_breaks(ts$date), as.Date(paste0(2017:2026, "-07-01")))
+  skip_if_not_installed("ggplot2")
+  axis <- ggplot2::ggplot_build(mo_plot(ts))$layout$panel_params[[1]]$x
+  expect_equal(axis$get_labels(), as.character(2017:2026))
+  expect_equal(as.Date(axis$get_breaks()), as.Date(paste0(2017:2026, "-07-01")))
+  attr(ts, "step") <- "monthly"  # the others keep the axis of dates
+  expect_null(axis_season(ts))
+  attr(ts, "step") <- "annual"
+  base <- mo_plot
+  environment(base) <- list2env(list(requireNamespace = function(...) FALSE), parent = environment(mo_plot))
+  grDevices::pdf(NULL)
+  on.exit(grDevices::dev.off(), add = TRUE)
+  expect_equal(nrow(base(ts)), 10)
+})
+
 test_that("the seasonal profile by day of the year: its options reach the services, mo_plot draws two y axes", {
   sent <- NULL
   vars <- c("NDVI Landsat", "SCF Landsat")

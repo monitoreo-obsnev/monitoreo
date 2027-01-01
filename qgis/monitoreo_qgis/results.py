@@ -181,7 +181,7 @@ def chart_png(res, path):
 			               source=source)
 		else:
 			charts.time_series_png(res['rows'], path, title=res['title'], ylabel=ylabel(res), source=source,
-			                       bars=bool(res.get('bars')), season=season_of(res))
+			                       bars=bool(res.get('bars')), season=season_of(res), step=res.get('step'))
 		return path
 	except Exception:
 		return None
@@ -194,7 +194,7 @@ def images_png(res, path):
 		from monitoreo import charts
 		drawn = [dict(r, value=r['observations']) for r in res['rows']]
 		charts.time_series_png(drawn, path, title=res['title'], ylabel='Valid observations per pixel with data',
-		                       source=res.get('data_source'), bars=True, season=season_of(res))
+		                       source=res.get('data_source'), bars=True, season=season_of(res), step=res.get('step'))
 		return path
 	except Exception:
 		return None

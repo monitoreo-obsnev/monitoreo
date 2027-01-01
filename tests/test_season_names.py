@@ -175,13 +175,15 @@ var fs = require('fs'), vm = require('vm'), path = require('path');
 global.ee = new Proxy({}, {get: function () { return function () { return {}; }; }});
 ['catalog.js', 'core.js'].forEach(function (f) { vm.runInThisContext(fs.readFileSync(path.join(process.argv[1], f), 'utf8')); });
 var mo = global.MonitorEO, MOST_SEASONS = 12, dates = %s;
-function axis(season) { return dateAxis(dates, dates.map(function () { return {c: [{}, {v: 1}]}; }), season); }
-process.stdout.write(JSON.stringify([axis(['10-01', '06-30']), axis(null), stepCell(dates[0], ['10-01', '06-30']), stepCell(dates[0], null)]));
+function axis(season, annual) { return dateAxis(dates, dates.map(function () { return {c: [{}, {v: 1}]}; }), season, annual); }
+process.stdout.write(JSON.stringify([axis(['10-01', '06-30']), axis(null), stepCell(dates[0], ['10-01', '06-30']), stepCell(dates[0], null), axis(null, true)]));
 """ % json.dumps(dates)
 	run = subprocess.run(['node', '-e', script, GEE], capture_output=True, text=True, timeout=120)
 	assert run.returncode == 0, run.stderr[-2000:]
-	named, plain, cell, bare = json.loads(run.stdout)
+	named, plain, cell, bare, years = json.loads(run.stdout)
 	assert [t['f'] for t in named['ticks']] == [composite.year_name(y, SNOW) for y in range(2000, 2025, 3)]
+	assert [t['f'] for t in years['ticks']] == [str(y) for y in range(2000, 2025, 3)]
+	assert [t['v'] for t in years['ticks']] == [t['v'] for t in named['ticks']]  # under its point
 	assert plain == {} and cell == {'v': 'Date(2000, 9, 1, 12)', 'f': '2000-01'} and bare == {'v': 'Date(2000, 9, 1, 12)'}
 
 
