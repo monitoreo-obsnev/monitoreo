@@ -142,6 +142,10 @@ puntos y las barras **huecos** son los de los pasos con datos en menos de la mit
 menos del 80 % de lo que ve el mejor paso (`low_coverage` 1): el aviso del resultado nombra el filtro que más quita en el más
 bajo, y cómo desactivarlo (p. ej. el de agua sobre lava oscura: `--water permanent`).
 
+**Un año o un verano cae (o sube) de golpe y su punto es hueco, con buena cobertura.** Sus imágenes pueden ser solo de unos días: el aviso da las
+fechas (p. ej. «2011-06-19 to 2011-06-28, 10 of its 92 days»). Con Landsat, prueba a rellenarlo con Landsat 7 (`--landsat7-fill`), o no lo
+leas como un cambio. Ver **Años y temporadas vistos solo unos días** en [Conceptos](Conceptos#filtros-por-píxel).
+
 **El último año de los totales anuales cae.** Seguramente no ha terminado: su suma solo tiene una parte de sus días. Las
 gráficas lo pintan como un rombo hueco (o una barra hueca) con una nota, y el CSV lleva 1 en su columna `partial`. No lo
 compares con los demás años: acaba el periodo en el último año completo, o elige una temporada ya terminada. Ver **Sumas

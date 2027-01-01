@@ -344,7 +344,7 @@ percentiles_arg <- function(percentiles) {
 #'   harmonized, turned off or of a variable that cannot have it, gives a warning); \code{list(landsat7 = TRUE)}: Landsat 7 also after 2003-05-31, with the stripes of the
 #'   failure of its scan line corrector, which fills 2012-05-05 to 2013-03-18; \code{list(landsat7 = "gap")} only its
 #'   images of 2011-11-18 to 2013-03-17, the gap between Landsat 5 and 8, and \code{list(landsat7 = "fill")} only those
-#'   of the steps that Landsat 5, 8 and 9 see on less than 80 \% of the region (of the LST, until 2019); off by default, for Landsat.
+#'   of the steps that Landsat 5, 8 and 9 see on less than 80 \% of the region or on few of their days (of the LST, until 2019); off by default, for Landsat.
 #'   \code{list(view_zenith = 40)}: the daily surface reflectance of MODIS (the NDWI and LSWI with
 #'   \code{collection = "MODIS/061/MOD09GA"} or \code{"MODIS/061/MYD09GA"}, the RdNBR and the cloud frequency CF of
 #'   MODIS) keeps only the pixels seen at that view zenith angle (degrees) or less; 40 by default, \code{FALSE} for no
@@ -354,7 +354,8 @@ percentiles_arg <- function(percentiles) {
 #'   compare steps (\code{mo_anomalies()}, \code{mo_trend_table()}, \code{mo_compare_series()} and
 #'   \code{mo_recovery_metrics()}) leave out those that see less than 80 \% of what the best step sees, with a warning
 #'   that names them (attribute partial_steps: region, step, coverage, images, satellites), and \code{mo_time_series()}
-#'   only warns; 0 keeps every step.
+#'   only warns; 0 keeps every step. A year or a season with data on less than half of the days of the best one keeps its
+#'   value, with a warning that gives its dates.
 #' @param common_pixels \code{TRUE} to compare common pixels: from each pixel its own mean of the reference (in the
 #'   trends, of all the years) is subtracted before the region is averaged, and the mean of the region is added back, so
 #'   that a step that sees only part of the region is compared with that same part. Only with \code{stat = "mean"}, not
@@ -1402,8 +1403,8 @@ mo_sf <- function(x, name = NULL) {
 #' @return A data.frame (region, date, value, n_pixels, n_images, coverage, the fraction of the pixels of the region with
 #'   a valid value; partial, 1 in the incomplete steps, if there are any: a sum or the snow cover days with only a part of
 #'   their days, or any metric with a gap of the collection, less than 80 \% of its images; low_coverage, 1 in the steps
-#'   that a warning names because they have data on less than 80 \% of what the best step of the region sees, if there
-#'   are any; with \code{doy}, also year and doy) with the
+#'   that a warning names because they have data on less than 80 \% of what the best step of the region sees, or
+#'   data on less than half of the days of the best year or season, if there are any; with \code{doy}, also year and doy) with the
 #'   attributes title, unit, ylabel (title of the y axis of \code{mo_plot()}, e.g. "Snow Cover Frequency (SCF)
 #'   [\%]"), scale, csv, references and credits (see \code{mo_references()}), data_source (the Earth Engine
 #'   collections of its values and their product level: \code{mo_plot()} writes it under the chart), warnings (of its
@@ -2008,7 +2009,7 @@ axis_numbers <- function(x) if (length(x) == 2) as.numeric(unlist(x)) else NULL
 #'
 #' The points of a series and the bars of the anomalies are hollow where less than half of the pixels of the region have
 #' data (coverage below 0.5) and in the steps that the warning of the series names because they have data on less than
-#' 80 \% of what the best step of the region sees (low_coverage 1), and the points of the incomplete steps (partial 1: a year or a season that
+#' 80 \% of what the best step of the region sees, or on few of the days of a year or a season (low_coverage 1), and the points of the incomplete steps (partial 1: a year or a season that
 #' is not over or that the period cuts, or a step with a gap of the collection) are hollow diamonds (hollow bars), which
 #' a line under the chart says.
 #'
@@ -2123,7 +2124,7 @@ is_low <- function(ts) {
 }
 
 # What the hollow points and bars of a chart are, in the line under it
-hollow_label <- "Hollow circles or bars: data on less than 50 % of the region, or than 80 % of what its best step sees"
+hollow_label <- "Hollow circles or bars: data on part of the region (under 50 %, or 80 % of its best step) or of its days"
 
 # Which rows of TS, a series, have a step with only a part of its days (timeseries.partial of Python); none without the
 # column partial, that of the series with some of them.
@@ -2411,7 +2412,7 @@ area_features <- function(region, label) {
 }
 
 # What the hollow circles of the area of each class through time are (charts.LOW_AREA_LABEL of Python)
-low_area_label <- "Hollow: less of the region seen than in the other steps: too few hectares, do not compare"
+low_area_label <- "Hollow: only part of the region or of the days seen, unlike the other steps: do not compare"
 
 # The chart of the area of each class through time TS (mo_area_by_class with breaks and step): the hectares of each step, a
 # panel per class with its own axis from 0, a line per region (with one region, a dark line over the colour of the class);
@@ -3248,7 +3249,7 @@ area_summary <- function(items) {
 #'   with its colour (with \code{other_year}, the largest changes). With \code{breaks} and \code{step}, also the columns
 #'   date (the first day of the step), no_data_ha (the hectares of the region without data in it, which may be of any
 #'   class), n_images, and, when there are any, partial (1: only a part of the step, do not compare) and low_coverage
-#'   (1: the step sees less than 0.8 of what the best step of the region sees, too few hectares); and the attributes step,
+#'   (1: the step sees less than 0.8 of what the best step of the region sees, too few hectares, or few of its days); and the attributes step,
 #'   season and summary (a row per region and class: the date, name and hectares of the first, lowest, highest and last
 #'   step, first_last_percent, first_lowest_percent and lowest_last_percent, the changes in \%, with first_last_unsure,
 #'   ..., \code{TRUE} if the pixels without data could turn the change round, first_last_ha, ..., the changes in hectares,

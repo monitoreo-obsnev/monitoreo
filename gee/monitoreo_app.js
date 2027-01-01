@@ -22543,8 +22543,11 @@ var MonitorEO = (function () {
 	function fillAdvice(s, steps) {
 		var e = entryOf(s);
 		if (e.custom || e.col !== 'LANDSAT' || landsat7(s.quality) || !fillable(e, steps).length) return '';
-		return ' The images of Landsat 7 may fill them (quality landsat7: "fill").';
+		return ' The images of Landsat 7 may fill them: ' + FILL_ON + '.';
 	}
+	// coverage.FILL_ON: how to ask for quality landsat7 'fill' in the tools with a window, and in code
+	var FILL_ON = "check 'Also Landsat 7 after 2003', only in the steps that the others see in part (QGIS plugin, Earth Engine app); in code, " +
+		'quality landsat7: "fill" (command line: --landsat7-fill)';
 
 	// coverage.fillable: those of STEPS of the variable of Landsat E that quality landsat7 'fill' may fill: after the failure
 	// of the scan line corrector and until the last image of Landsat 7, or, for the LST, until the end of LANDSAT7_LST (unless
@@ -22631,7 +22634,8 @@ var MonitorEO = (function () {
 			withNotes(noted, function () {
 				var found = thin(s, steps, images);
 				thinWarning(s, found, leftOut);
-				done(found);
+				var left = found.map(function (st) { return st[0]; });
+				daysOfMap(s, region, steps.filter(function (st) { return left.indexOf(st[0]) < 0; }), leftOut, function () { done(found); });
 			});
 		}
 		var e = entryOf(s);
@@ -22642,6 +22646,23 @@ var MonitorEO = (function () {
 			var images = {};
 			if (counts) steps.forEach(function (st, i) { images[st[0]] = counts[i]; });
 			end(counts ? images : null);  // the map leaves them out anyway
+		});
+	}
+
+	// services._days_of_map: notes the warning of the years or seasons of STEPS of a map of S over REGION with data on a part of
+	// their days (daysInPart), which the map takes, and calls DONE
+	function daysOfMap(s, region, steps, leftOut, done) {
+		if (!seesDays(s, steps)) return done();
+		var noted = NOTES, regions = ee.FeatureCollection([ee.Feature(region, {name: 'the region'})]);
+		regionInfo(regions).evaluate(function (info, error) {
+			if (error || !info || !info.centroid) return done();
+			datesWithData(s, regions, steps, null, regionCrs(info), info.area, function (seen) {
+				withNotes(noted, function () {
+					daysInPart(s, Object.keys(seen).map(function (k) { return {region: 'the region', date: k.split('|').pop(), value: 1, seen: seen[k]}; }),
+						steps, 'annual', leftOut);
+				});
+				done();
+			});
 		});
 	}
 
@@ -23050,7 +23071,7 @@ var MonitorEO = (function () {
 			if (before.length && after.length) {
 				var seven = e.col !== 'LANDSAT' ? '' : ' Or add Landsat 7 after 2003, with the gaps of its scan line ' +
 					'corrector, which has images then (quality landsat7: "gap", only from 2011-11-18 to 2013-03-17, "fill", ' +
-					'only in the steps that the others see on less than 80 % of the region, or true).';
+					'only in the steps that the others see on less than 80 % of the region or on few of their days, or true).';
 				throw new Error('The images of ' + data + ' have none from ' + iso(addDays(date(before[before.length - 1]), 1)) +
 					' to ' + iso(addDays(date(after[0]), -1)) + ': the period asked for' + season + ', ' + a + ' to ' + b +
 					', has no data. Choose a period before or after those days.' + seven);
@@ -23884,8 +23905,8 @@ var MonitorEO = (function () {
 	// failure of its scan line corrector: those of STEPS ([[first day, day after the last]]; default those of the
 	// aggregation of S, or its years or seasons for a map of the period and a daily series) that Landsat 5, 8 and 9 see,
 	// after the pixel filters, on less than LANDSAT7_FILL of what the best step sees (a single step: of the whole) of REGIONS (an ee.FeatureCollection of N
-	// features, or an ee.Geometry: 1), or with images on less than that fraction of their days (between Landsat 5 and 8),
-	// and of which Landsat 7 sees more. They need Earth Engine: DONE(error) once they are in s.quality.landsat7_steps (its
+	// features, or an ee.Geometry: 1), or with images on less than that fraction of their days (between Landsat 5 and 8), or
+	// with data on few of the days of a year or a season (daysInPart), and of which Landsat 7 sees more. They need Earth Engine: DONE(error) once they are in s.quality.landsat7_steps (its
 	// copies share it), with their warning. OPTS: {area (m2, that of the biggest feature), crs, scale}, asked if not given
 	var FILLED = {};  // {what filled asked Earth Engine: its answer}
 	function needsFill(s) {
@@ -23953,7 +23974,8 @@ var MonitorEO = (function () {
 			if (landsat) out.quality.landsat7 = true;
 			return out;
 		}
-		function seen(spec, of, then) {  // {first day: [coverage of each feature]}, {first day: images}
+		// {first day: [coverage of each feature]}, {first day: images}, {first day: [daysShare of each feature or null]}
+		function seen(spec, of, then) {
 			withNotes(noNotes(), function () {  // the call gives the warnings of its own result
 				series(spec, collected, n || 1, 'count', 'mean', scale, opts.crs, of, function (error, rows) {
 					if (error) return done(error);
@@ -23962,19 +23984,36 @@ var MonitorEO = (function () {
 						(got[r.date] = got[r.date] || []).push(r.coverage || 0);
 						images[r.date] = r.n_images || 0;
 					});
-					then(got, images);
+					var names = namesOf(rows), ends = {}, days = {};
+					of.forEach(function (x) { ends[x[0]] = x[1]; });
+					withNotes(noNotes(), function () {
+						datesWithData(withMetric(spec, s.metric), collected, of, scale, opts.crs, opts.area, function (dates) {
+							rows.forEach(function (r, i) {
+								var x = dates[names[i] + '|' + r.date];
+								(days[r.date] = days[r.date] || []).push(x ? daysShare(x, r.date, ends[r.date]) : null);
+							});
+							then(got, images, days);
+						});
+					});
 				}, null, null, true);
 			});
 		}
-		seen(without(false), steps, function (bare, images) {
+		seen(without(false), steps, function (bare, images, days) {
 			var plain = without(false), gaps = {};
 			plain.metric = s.metric;
 			thin(plain, steps, images).forEach(function (x) { gaps[x[0]] = x[2]; });
+			var few = {};  // {first day: [the features with data on few of their days]} (daysInPart)
+			for (var f = 0; f < (n || 1); f++) {
+				var mine = {};
+				Object.keys(days).forEach(function (d) { if (days[d][f]) mine[d] = days[d][f][2]; });
+				var short = shortSpans(mine);
+				(short[1] ? Object.keys(mine) : short[0]).forEach(function (d) { (few[d] = few[d] || []).push(f); });
+			}
 			var lacking = steps.filter(function (x) {
-				return gaps[x[0]] || Math.min.apply(null, bare[x[0]] || [0]) < LANDSAT7_FILL;
+				return gaps[x[0]] || few[x[0]] || Math.min.apply(null, bare[x[0]] || [0]) < LANDSAT7_FILL;
 			});
 			if (!lacking.length) return end([]);
-			seen(without(true), lacking, function (more) {
+			seen(without(true), lacking, function (more, _, longer) {
 				var best = [];  // of each feature
 				[bare, more].forEach(function (of) {
 					Object.keys(of).forEach(function (d) {
@@ -23990,6 +24029,12 @@ var MonitorEO = (function () {
 					});
 					if (low) found.push([x[0], x[1], low]);
 					else if (gaps[x[0]] && z.some(Boolean)) found.push([x[0], x[1], gaps[x[0]]]);
+					else {
+						var most = (few[x[0]] || []).map(function (i) { return [days[x[0]][i], (longer[x[0]] || [])[i]]; }).filter(function (d) {
+							return d[1] && d[1][0] > d[0][0];
+						}).sort(function (a, b) { return a[0][0] - b[0][0] || a[1][0] - b[1][0]; })[0];
+						if (most) found.push([x[0], x[1], most[0][0] + ' to ' + most[1][0] + ' of its ' + most[0][1] + ' days']);
+					}
 				});
 				end(found);
 			});
@@ -24001,9 +24046,11 @@ var MonitorEO = (function () {
 	function filledWarning(s, found) {
 		if (!found.length) return null;
 		var e = entryOf(s), step = found.step, percent = function (x) { return pyRound(100 * x, 0) + '%'; };
+		var days = found.some(function (x) { return typeof x[2] === 'string' && x[2].indexOf(' to ') > 0; });  // (daysInPart)
 		return noteWarning(dataName(e) + ' also takes the images of Landsat 7 after ' + LANDSAT7.slc_failure +
 			' (quality landsat7: fill) in ' + found.length + ' step' + (found.length > 1 ? 's' : '') + ', which Landsat 5, 8 and 9 ' +
-			'see on less than ' + percent(LANDSAT7_FILL) + ' of the region (in brackets, the region seen without it and with it): ' +
+			'see on less than ' + percent(LANDSAT7_FILL) + ' of the region' + (days ? ' or on less than ' +
+			percent(MIN_DAYS) + ' of their days' : '') + ' (in brackets, the region' + (days ? ' or the days' : '') + ' seen without it and with it): ' +
 			found.slice(0, MANY_STEPS).map(function (x) {
 				return stepLabel(x[0], x[1], step, s.season) + ' (' + (typeof x[2] === 'string' ? x[2] : shareText(x[2][0], LANDSAT7_FILL) + ' to ' +
 					percent(x[2][1])) + ')';
@@ -24102,6 +24149,12 @@ var MonitorEO = (function () {
 		var on = filters(e, s.quality);
 		return FILTERS.filter(function (f) { return on[f]; }).concat(viewZenithOf(e, s.quality) !== null ? ['view_zenith'] : []);
 	}
+	// coverage.how_off: how to turn the pixel filter F off, first in the tools with a window
+	function howOff(f) {
+		var zenith = f === 'view_zenith';
+		return 'uncheck ' + (zenith ? 'the view zenith angle' : "'" + f + "' in 'Remove pixels with'") + ' (QGIS plugin, Earth Engine app); in ' +
+			"code, quality {'" + f + "': false} (command line: " + (zenith ? '--view-zenith off' : '--no-' + f) + ')';
+	}
 	function lostText(s, name, lost) {
 		var on = removable(s), many = on.length > 1, now = lost.now, none = lost.none;
 		function text(f) { return f.replace('_', ' '); }
@@ -24119,11 +24172,8 @@ var MonitorEO = (function () {
 			return 'Its pixel filters (' + names + ') remove ' + pct(none - now) + ' of ' + name + ' (' + pct(none) + ' has data without ' +
 				'them), but several of them the same pixels: turning off only one changes little. Compare with the result without them.';
 		}
-		var zenith = main === 'view_zenith';
 		return 'The ' + text(main) + ' filter removes ' + pct(gain) + ' of ' + name + (many ? ', the most of its filters' : '') +
-			': without it, ' + pct(of(main)) + " has data. To turn it off: quality {'" + main + "': false} (command line: " +
-			(zenith ? '--view-zenith off' : '--no-' + main) + '; QGIS plugin and Earth Engine app: uncheck ' + (zenith ?
-			'the view zenith angle' : "'" + main + "' in 'Remove pixels with'") + ').' + (main !== 'water' ? ' But that brings back the ' +
+			': without it, ' + pct(of(main)) + " has data. To turn it off: " + howOff(main) + '.' + (main !== 'water' ? ' But that brings back the ' +
 			'pixels that it flags as bad: a longer step or another season is safer.' : waterPermanent(s.quality) ? '' :
 			" Or remove only the permanent water: quality {'water': 'permanent'} (command line: --water permanent).");
 	}
@@ -24219,8 +24269,17 @@ var MonitorEO = (function () {
 	}
 	// Puts in s.lostSteps the losses of the lowest step of ROWS (a series of the METRIC of S over STEPS) among those that the warning of seenInPart
 	// names, for lowestText: [{name, day, lost}], and calls DONE. PART: {left: the first days of the steps that lose their value
-	// afterwards (partialSums), least: min_coverage}
+	// afterwards (partialSums), least: min_coverage}. And in s.seenDates the days with data of each step (datesWithData), for daysInPart
 	function withLowest(s, metric, rows, steps, part, regions, scale, crs, area, done) {
+		s.seenDates = null;
+		lowestOf(s, metric, rows, steps, part, regions, scale, crs, area, function () {
+			datesWithData(withMetric(s, metric), regions, steps, scale, crs, area, function (seen) {
+				s.seenDates = seen;
+				done();
+			});
+		});
+	}
+	function lowestOf(s, metric, rows, steps, part, regions, scale, crs, area, done) {
 		s.lostSteps = null;
 		var c, names = namesOf(rows), best = {}, left = part.left || [];
 		try {
@@ -24278,7 +24337,154 @@ var MonitorEO = (function () {
 	// coverage.seen_in_part: {rows, partial}: the steps of the ROWS of a series of the spec S (with coverage) over STEPS of
 	// STEP whose value is that of a part of their region, without their value (LEFT_OUT: the analyses that compare steps)
 	// or with it and low_coverage (1), and the warning that names them (COMMON: the rows are of common pixels; 'none': the tool has not got them, as the field app). partial: [{region, step, label, coverage, n_images, left_out}]
+	// Then, those with data on a part of their days (daysInPart, with s.seenDates of withLowest), which keep their value
 	function seenInPart(s, rows, steps, step, minCoverage, stat, leftOut, today, common) {
+		var names = namesOf(rows), seen = s.seenDates || {}, spans = rows.map(function (r, i) {
+			return seen[names[i] + '|' + String(r.date).slice(0, 10)];
+		});
+		var out = coverageInPart(s, rows, steps, step, minCoverage, stat, leftOut, today, common);
+		if (!spans.some(Boolean)) return out;
+		function key(p) { return [p.region, p.step, p.period || ''].join('|'); }
+		var told = out.partial.map(key), few = daysInPart(s, out.rows.map(function (r, i) {
+			return spans[i] ? copied(r, {seen: spans[i]}) : r;
+		}), steps, step, leftOut);
+		return {rows: few.rows, partial: out.partial.concat(few.partial.filter(function (p) { return told.indexOf(key(p)) < 0; }))};
+	}
+	function copied(r, more) {
+		var o = {}, k;
+		for (k in r) o[k] = r[k];
+		for (k in more) o[k] = more[k];
+		return o;
+	}
+
+	// The years and seasons with data on a part of their days -----------------------------------------------------------
+
+	var MIN_DAYS = 0.5, SHORT_SEASON = 59, DAYS_PIXELS = 2000;  // coverage.MIN_DAYS, SHORT_SEASON; timeseries.DAYS_PIXELS
+
+	// coverage.sees_days: whether daysInPart says something of the STEPS of the spec S
+	function seesDays(s, steps) {
+		var e = entryOf(s);
+		return Boolean(!e.custom && steps.length && !countsOnly(s) && !isMelt(s.metric) && IRREGULAR.indexOf(e.sensor) >= 0 &&
+			IRREGULAR.indexOf(e.col) < 0 && !e.static && !isYearly(e) && steps.every(function (st) { return dayCount(st[0], st[1]) >= SHORT_SEASON; }));
+	}
+	function dayCount(a, b) { return Math.round((date(b) - date(a)) / 86400000); }
+
+	// timeseries.days_seen: when each of STEPS of the spec S has data over each of REGIONS, after the pixel filters, to DONE: {name (as
+	// in namesOf) + '|' + first day: [first day, last day]}, the medians of its pixels (a sample of them: DAYS_PIXELS). {} when it
+	// does not apply (seesDays) or Earth Engine cannot compute it. AREA: that of the biggest region, or undefined (a small circle)
+	function datesWithData(s, regions, steps, scale, crs, area, done) {
+		if (!seesDays(s, steps)) return done({});
+		var native = Number(entryOf(s).m), found, whole = copied(withMetric(s, 'mean'), {season: null});
+		// (the steps may be of two periods: those of a comparison, bothPeriods)
+		whole.period = [steps.map(function (st) { return st[0]; }).sort()[0], iso(addDays(date(steps.map(function (st) { return st[1]; }).sort().pop()), -1))];
+		try {
+			found = withNotes(noNotes(), function () {  // the images again: their own warnings are already given
+				var col = collection(whole, regions.geometry(), native);
+				return ee.Image.cat(steps.map(function (st, i) {
+					// (an image without data, so that a step without images has its bands too)
+					var none = ee.ImageCollection([ee.Image(0).toInt16().updateMask(0).rename('day')]);
+					return col.filterDate(st[0], st[1]).map(function (img) {
+						var n = ee.Image.constant(ee.Number(img.date().difference(ee.Date(st[0]), 'day')).floor()).toInt16();
+						return n.updateMask(ee.Image(img).select('value').mask()).rename('day');
+					}).merge(none).reduce(ee.Reducer.minMax()).rename(['first' + i, 'last' + i]);
+				})).reduceRegions({collection: regions, reducer: ee.Reducer.median(), crs: crs, tileScale: 4,
+					scale: Math.max(scale || native, Math.sqrt((area || 0) / DAYS_PIXELS))});
+			});
+		} catch (e) {
+			return done({});
+		}
+		found.evaluate(function (fc, error) {
+			var out = {}, features = (!error && fc && fc.features) || [];
+			var names = namesOf(features.map(function (f) { return {region: String(f.properties.name), date: ''}; }));
+			features.forEach(function (f, j) {
+				steps.forEach(function (st, i) {
+					var a = f.properties['first' + i], b = f.properties['last' + i];
+					if (a === undefined || a === null || b === undefined || b === null) return;
+					out[names[j] + '|' + st[0]] = [a, b].map(function (d) { return iso(addDays(date(st[0]), pyRound(d, 0))); });
+				});
+			});
+			done(out);
+		});
+	}
+
+	// coverage.days_share: [the days from the first to the last of SEEN, those of the step from START to END, their fraction]
+	function daysShare(seen, start, end) {
+		var n = dayCount(seen[0], seen[1]) + 1, of = dayCount(start, end);
+		return [n, of, n / of];
+	}
+
+	// coverage.short_spans: [the keys of SPANS ({step: fraction}) with less than MIN_DAYS of what the best one has, whether that
+	// one has less than MIN_DAYS of its own days (then, no step)]
+	function shortSpans(spans) {
+		var keys = Object.keys(spans), best = keys.reduce(function (b, k) { return Math.max(b, spans[k]); }, 0);
+		return keys.length && best < MIN_DAYS ? [[], true] : [keys.filter(function (k) { return spans[k] < MIN_DAYS * best - 1e-9; }), false];
+	}
+
+	// coverage.days_in_part: {rows, partial}: the ROWS of a series of S (with seen: [first day, last day] with data), without it and
+	// with low_coverage (1) in the years or seasons with data on a part of their days, and the warning that names them
+	function daysInPart(s, rows, steps, step, leftOut) {
+		var ends = {}, by = {}, names = namesOf(rows), all = {}, found = {}, never = [];
+		function day(r) { return String(r.date).slice(0, 10); }
+		steps.forEach(function (st) { ends[st[0]] = st[1]; });
+		rows.forEach(function (r, i) {
+			if (!r.seen || r.value === null || r.value === undefined || r.partial || !ends[day(r)]) return;
+			(by[names[i]] = by[names[i]] || {})[i] = daysShare(r.seen, day(r), ends[day(r)]);
+			all[day(r)] = true;
+		});
+		var regions = Object.keys(by);
+		regions.forEach(function (n) {
+			var spans = {};
+			Object.keys(by[n]).forEach(function (i) { spans[i] = by[n][i][2]; });
+			var short = shortSpans(spans);
+			short[0].forEach(function (i) { found[i] = by[n][i]; });
+			if (short[1]) {
+				never.push([n, Object.keys(by[n]).map(function (i) { return by[n][i]; }).reduce(function (a, b) { return b[2] > a[2] ? b : a; })]);
+			}
+		});
+		var what = s.season && s.season.length ? 'season' : 'year', v = dataName(entryOf(s)), of = {};
+		Object.keys(found).map(Number).sort(function (a, b) { return a - b; }).forEach(function (i) {  // of each step, the region that sees the fewest of its days
+			var d = day(rows[i]);
+			if (!of[d] || found[i][2] < of[d].x[2]) of[d] = {i: i, x: found[i]};
+		});
+		var days = Object.keys(of).sort(), one = days.length === 1, it = one ? 'it' : 'them';
+		if (days.length) {
+			var first = days.slice().sort(function (a, b) { return of[a].x[2] - of[b].x[2] || (a < b ? -1 : 1); }).slice(0, PART_NAMED).sort();
+			noteWarning(days.length + ' of the ' + Object.keys(all).length + ' steps of ' + v + ' ' + (one ? 'has' : 'have') + ' data on only a part of ' +
+				(one ? 'its ' : 'their ') + what + (one ? '' : 's') + (regions.length === 1 ? '' : ' in some of the regions') + ': ' + first.map(function (d) {
+					var r = rows[of[d].i], x = of[d].x;
+					return stepLabel(d, ends[d], step, s.season) + ' (' + (regions.length === 1 ? '' : names[of[d].i] + ': ') + r.seen[0] + ' to ' + r.seen[1] +
+						', ' + x[0] + ' of its ' + x[1] + ' days)';
+				}).join(', ') + (days.length > PART_NAMED ? ', and ' + (days.length - PART_NAMED) + ' more with more days' : '') + '. ' +
+				(one ? 'Its value is that' : 'Their values are those') + ' of those days, maybe of another time of the year, and may look like a change: ' +
+				(leftOut === 'map' ? 'the map takes ' + it + ' with the others.' : leftOut === 'period' ? 'a part of the difference between the periods ' +
+				'may be of the season.' : leftOut ? (one ? 'it is' : 'they are') + ' in the analysis with the others.' : 'do not compare ' + it +
+				' with the others.') + fillAdvice(s, days.map(function (d) { return [d, ends[d]]; })));
+		}
+		if (never.length) {
+			never.sort(function (a, b) { return a[1][2] - b[1][2] || (a[0] < b[0] ? -1 : 1); });
+			noteWarning('No step of ' + v + ' has data on half of its ' + what + ' in ' + never[0][0] + (never.length > 1 ? ' and ' + (never.length - 1) +
+				' more' : '') + ' (at most on ' + never[0][1][0] + ' of ' + never[0][1][1] + ' days, from the first to the last one): the values are those of ' +
+				'a part of the ' + what + ', maybe not the same one in every step.');
+		}
+		function none(x) { return x === null || x === undefined; }
+		return {
+			rows: rows.map(function (r, i) {
+				if (!r.seen) return r;
+				var o = copied(r, found[i] ? {low_coverage: 1} : {});
+				delete o.seen;
+				return o;
+			}),
+			partial: rows.map(function (r, i) {
+				if (!found[i]) return null;
+				var p = {region: names[i], step: day(r), label: stepLabel(day(r), ends[day(r)], step, s.season), coverage: none(r.coverage) ? null :
+					pyRound(r.coverage, 4), n_images: none(r.n_images) ? null : r.n_images, left_out: false, data_from: r.seen[0], data_to: r.seen[1]};
+				if (r.period) p.period = r.period;
+				return p;
+			}).filter(Boolean)
+		};
+	}
+
+	function coverageInPart(s, rows, steps, step, minCoverage, stat, leftOut, today, common) {
 		var c = checkLeast(minCoverage), least = c[0], byDefault = c[1];
 		function day(r) { return String(r.date).slice(0, 10); }
 		function none(v) { return v === null || v === undefined; }
@@ -24362,7 +24568,7 @@ var MonitorEO = (function () {
 			(lost.length > 1 ? ' (and less also in ' + (lost.length - 1) + ' more region' + (lost.length > 2 ? 's' : '') + ')' : '') +
 			'. The aerosols filter, on, may be the cause: only Landsat 8 and 9 have it, and it also removes some land covers ' +
 			'(greenhouses, salt pans, water, shaded slopes), so a part of a change between both may come from the pixels lost. See ' +
-			"if the result holds without it: quality {'aerosols': false} (command line: --no-aerosols).");
+			'if the result holds without it: ' + howOff('aerosols') + '.');
 	}
 
 	// coverage.jump: [the first day from which the coverage is another, whether it is greater] when that of the regions jumps at
@@ -30801,7 +31007,7 @@ var MonitorEO = (function () {
 		imageDays: imageDays, sumDays: sumDays, withMetric: withMetric, unfiltered: unfiltered, stepImage: stepImage,
 		partialStarts: partialStarts, wholePeriod: wholePeriod,
 		landsatSensors: landsatSensors, unharmonized: unharmonized, sensorsWarning: sensorsWarning, countsOnly: countsOnly,
-		filled: filled, filledSpans: filledSpans, filledWarning: filledWarning, seenInPart: seenInPart, withLowest: withLowest, checkLeast: checkLeast,
+		filled: filled, filledSpans: filledSpans, filledWarning: filledWarning, seenInPart: seenInPart, withLowest: withLowest, daysInPart: daysInPart, seesDays: seesDays, howOff: howOff, checkLeast: checkLeast,
 		masksAreData: masksAreData, MIN_COVERAGE: MIN_COVERAGE, LANDSAT7_FILL: LANDSAT7_FILL, commonOf: commonOf, bothPeriods: bothPeriods, anomalyPart: anomalyPart, referenceStart: referenceStart,
 		commonParts: commonParts, checkCommon: checkCommon, commonReference: commonReference,
 		checkMinCoverage: checkMinCoverage, MIN_COVERAGE_DEFAULT: MIN_COVERAGE_DEFAULT,
@@ -31024,7 +31230,7 @@ var MonitorEO = (function () {
 			topographic: 'correcci\u00f3n topogr\u00e1fica SCS+C de Landsat (monta\u00f1a: laderas al sol y a la sombra, sol bajo)',
 			harmonize: 'armonizar Landsat 5 y 7 con Landsat 8 y 9 (Collection 2)',
 			landsat7: 'usar tambi\u00e9n Landsat 7 despu\u00e9s de 2003 (con franjas sin datos)',
-			landsat7All: 'todas sus im\u00e1genes', landsat7Fill: 'solo en los pasos que los dem\u00e1s ven a medias (menos del 80 %; con la LST, hasta 2019)',
+			landsat7All: 'todas sus im\u00e1genes', landsat7Fill: 'solo en los pasos que los dem\u00e1s ven a medias (menos del 80 % de la regi\u00f3n, o pocos de sus d\u00edas; con la LST, hasta 2019)',
 			landsat7Gap: 'solo en el hueco entre Landsat 5 y 8 (2011-11-18 a 2013-03-17)',
 			minCoverage: 'Pasos que ven solo una parte de la regi\u00f3n', minCoverageDefault: 'por defecto: menos del 80 % del mejor paso',
 			minCoverageOf: 'menos del %s % de la regi\u00f3n, sin valor', minCoverageAll: 'conservarlos todos, sin aviso',
@@ -31108,7 +31314,7 @@ var MonitorEO = (function () {
 			areaEmptyFill: '; la opci\u00f3n de Landsat 7 de los filtros de p\u00edxeles puede rellenarlo',
 			areaKey: '%s: primero %s, m\u00e1s bajo %s, m\u00e1s alto %s, \u00faltimo %s', areaKeyNone: '%s: ning\u00fan paso con datos suficientes',
 			areaFrom1: '%s desde el primero', areaFromLow: '%s desde el m\u00e1s bajo', areaUnsure: 'inseguro: los p\u00edxeles sin datos podr\u00edan darle la vuelta',
-			areaHollow: 'Puntos huecos: el paso ve menos regi\u00f3n que los dem\u00e1s, as\u00ed que sus hect\u00e1reas son demasiado bajas; no las compares.',
+			areaHollow: 'Puntos huecos: el paso ve menos regi\u00f3n que los dem\u00e1s (hect\u00e1reas de menos), o solo parte de sus d\u00edas; no lo compares.',
 			noDataHa: 'Hect\u00e1reas sin datos', oldAreaStep: 'MonitorEO %s lo guardaba, pero solo lo usaba con la tendencia: sin \u00e9l, la misma tabla ' +
 				'de todo el periodo', areaNoStep: 'solo con la variable cortada en unos valores (breaks) o su tendencia (trend)',
 			computeAreas: 'Calcular las superficies', areaClass: 'Clase', areaPercent: '% de la superficie con clases',
@@ -31147,7 +31353,7 @@ var MonitorEO = (function () {
 			series: 'Serie temporal', step: 'Paso', s_daily: 'Diario (d\u00edas con im\u00e1genes)', 's_16-day': '16 d\u00edas',
 			s_monthly: 'Mensual', s_annual: 'Anual', stepMetric: 'M\u00e9trica de cada paso', stat: 'Estad\u00edstico de la regi\u00f3n',
 			cvAxis: 'Coeficiente de variaci\u00f3n', validAxis: 'Observaciones v\u00e1lidas',
-			hollowNote: 'Puntos o barras huecos: datos en menos del 50 % de la regi\u00f3n, o del 80 % de lo que ve su mejor paso.',
+			hollowNote: 'Puntos o barras huecos: datos en parte de la regi\u00f3n (menos del 50 %, o del 80 % de su mejor paso) o de sus d\u00edas.',
 			partialNote: 'Rombos o barras huecos: solo una parte de los d\u00edas o de las im\u00e1genes del paso; no compares su valor con el de los dem\u00e1s.',
 			computeSeries: 'Calcular la serie temporal',
 			countImages: 'Contar im\u00e1genes y observaciones',
@@ -31550,7 +31756,7 @@ var MonitorEO = (function () {
 			topographic: 'topographic correction SCS+C of Landsat (mountains: slopes in the sun and in the shade, low sun)',
 			harmonize: 'harmonize Landsat 5 and 7 with Landsat 8 and 9 (Collection 2)',
 			landsat7: 'also Landsat 7 after 2003 (with stripes without data)',
-			landsat7All: 'all its images', landsat7Fill: 'only in the steps that the others see in part (less than 80 %; for the LST, until 2019)',
+			landsat7All: 'all its images', landsat7Fill: 'only in the steps that the others see in part (less than 80 % of the region, or few of its days; for the LST, until 2019)',
 			landsat7Gap: 'only in the gap between Landsat 5 and 8 (2011-11-18 to 2013-03-17)',
 			minCoverage: 'Steps that see only part of the region', minCoverageDefault: 'default: less than 80 % of the best step',
 			minCoverageOf: 'less than %s % of the region, no value', minCoverageAll: 'keep them all, without a warning',
@@ -31634,7 +31840,7 @@ var MonitorEO = (function () {
 			areaEmptyFill: '; the option Landsat 7 of the pixel filters may fill it',
 			areaKey: '%s: first %s, lowest %s, highest %s, last %s', areaKeyNone: '%s: no step with enough data',
 			areaFrom1: '%s from the first', areaFromLow: '%s from the lowest', areaUnsure: 'not sure: the pixels without data could turn it round',
-			areaHollow: 'Hollow points: the step sees less of the region than the others, so its hectares are too low; do not compare them.',
+			areaHollow: 'Hollow points: the step sees less of the region than the others (too few hectares), or only part of its days; do not compare it.',
 			noDataHa: 'Hectares without data', oldAreaStep: 'MonitorEO %s saved it but used it only with the trend: without it, the same table ' +
 				'of the whole period', areaNoStep: 'only with the variable cut at some values (breaks) or its trend (trend)',
 			computeAreas: 'Compute the areas', areaClass: 'Class', areaPercent: '% of the area with classes',
@@ -31673,7 +31879,7 @@ var MonitorEO = (function () {
 			series: 'Time series', step: 'Step', s_daily: 'Daily (days with images)', 's_16-day': '16 days',
 			s_monthly: 'Monthly', s_annual: 'Annual', stepMetric: 'Metric of each step', stat: 'Statistic of the region',
 			cvAxis: 'Coefficient of variation', validAxis: 'Valid observations',
-			hollowNote: 'Hollow points or bars: data on less than 50 % of the region, or than 80 % of what its best step sees.',
+			hollowNote: 'Hollow points or bars: data on part of the region (under 50 %, or 80 % of its best step) or of its days.',
 			partialNote: 'Hollow diamonds or bars: only a part of the days or of the images of the step; do not compare its value with the others.',
 			computeSeries: 'Compute the time series',
 			countImages: 'Count images and observations',

@@ -39,7 +39,7 @@ interannual over period and season (see composite). Other keys:
                      default for the variables that can have it (see sensors.no_harmonize), false: off; with
                      landsat7: true, the images of Landsat 7 after 2003-05-31 too, with the gaps of its scan line
                      corrector, or 'fill', only those of the steps that Landsat 5, 8 and 9 see on less than 80 % of the
-                     region (see filled; for the LST, until 2019), or 'gap', only those of 2011-11-18 to 2013-03-17, between Landsat 5 and 8 (see
+                     region or on few of their days (see filled; for the LST, until 2019), or 'gap', only those of 2011-11-18 to 2013-03-17, between Landsat 5 and 8 (see
                      sensors.LANDSAT7; off by default)
   resample           'auto' (bilinear when the output pixels are smaller than those of the data), 'nearest',
                      'bilinear' or 'bicubic'; a categorical layer (ECOREGION, BIOME: class codes), only 'auto' or
@@ -112,7 +112,7 @@ def landsat7_text(quality, entry=None):
 		else:
 			end = ''
 		return (f'{LANDSAT7_TEXT}, only {which} that Landsat 5, 8 and 9 see on less than {sensors.LANDSAT7_FILL:.0%} of the '
-		        f'region{end}')
+		        f'region or on few of their days{end}')
 	return LANDSAT7_GAP_TEXT if mode == 'gap' else LANDSAT7_TEXT if mode else None
 
 
@@ -947,7 +947,8 @@ def filled(spec, region, steps=None, step=None):
 	default those of the aggregation of SPEC, or its years or seasons for a map of the period and a daily series) that Landsat
 	5, 8 and 9 see, after the pixel filters and on the pixels of where, on less than sensors.LANDSAT7_FILL of what the best
 	step sees (a single step: of the whole) of REGION (an ee.FeatureCollection: of any of its features; or an ee.Geometry), or with images on less than
-	that fraction of their days (between Landsat 5 and 8), and of which Landsat 7 sees more. It asks Earth Engine for the
+	that fraction of their days (between Landsat 5 and 8), or with data on few of the days of a year or a season
+	(coverage.days_in_part), and of which Landsat 7 sees more. It asks Earth Engine for the
 	coverage of the steps after 2003 without Landsat 7, and with it only of those that lack some. For the LST, only the steps until
 	2019 (coverage.fillable): Landsat 7 passes earlier since then."""
 	quality = spec.get('quality') or {}
@@ -972,19 +973,26 @@ def filled(spec, region, steps=None, step=None):
 			warnings.simplefilter('ignore')
 
 			def seen(s, of):
-				"""({step: {feature: coverage}}, {first day: images}) of the steps OF."""
-				rows, _ = timeseries.series(s, regions, step, 'count', 'mean', steps=of, coverage=True)
-				got, images = {}, {}
-				for i, r in enumerate(rows):
-					got.setdefault(r['date'], []).append((r['region'], i, r.get('coverage') or 0))
+				"""({first day: [coverage of each feature]}, {first day: images}, {first day: [coverage.days_share of each feature
+				or None]}) of the steps OF."""
+				rows, _ = timeseries.series(s, regions, step, 'count', 'mean', steps=of, coverage=True, days=spec.get('metric') or 'mean')
+				got, images, days, end = {}, {}, {}, dict(of)
+				for i, r in enumerate(rows):  # (in the order of the features in every step)
+					got.setdefault(r['date'], []).append(r.get('coverage') or 0)
 					images[r['date']] = r.get('n_images') or 0
-				return {d: [c for _, _, c in sorted(v)] for d, v in got.items()}, images
-			without, images = seen(bare, steps) if steps else ({}, {})
+					days.setdefault(r['date'], []).append(coverage.days_share(r['seen'], (r['date'], end[r['date']])) if r.get('seen') else None)
+				return got, images, days
+			without, images, days = seen(bare, steps) if steps else ({}, {}, {})
 			gaps = coverage.thin(dict(bare, metric=spec.get('metric')), steps, images)
 			share = sensors.LANDSAT7_FILL
-			lacking = [s for s in steps if s in gaps or min(without.get(s[0]) or [0]) < share]
+			few = set()  # (first day, feature) with data on few of their days (coverage.days_in_part)
+			for k in range(max(map(len, days.values()), default=0)):
+				mine = {d: v[k][2] for d, v in days.items() if v[k]}
+				short, none = coverage.short_spans(mine)
+				few |= {(d, k) for d in (mine if none else short)}
+			lacking = [s for s in steps if s in gaps or min(without.get(s[0]) or [0]) < share or any(d == s[0] for d, _ in few)]
 			if lacking:
-				more, _ = seen(dict(bare, quality=dict(bare['quality'], landsat7=True)), lacking)
+				more, _, longer = seen(dict(bare, quality=dict(bare['quality'], landsat7=True)), lacking)
 				every = list(without.values()) + list(more.values())
 				best = [max(c) for c in zip(*every)]  # of each feature
 				for s in lacking:
@@ -994,6 +1002,12 @@ def filled(spec, region, steps=None, step=None):
 						found[s] = min(low)
 					elif s in gaps and any(z):
 						found[s] = gaps[s]
+					else:
+						most = [(days[d][k], longer[d][k]) for d, k in few if d == s[0] and longer.get(d) and longer[d][k]]
+						most = [(x, y) for x, y in most if y[0] > x[0]]
+						if most:
+							(n, of, _), (m, _, _) = min(most)
+							found[s] = f'{n} to {m} of its {of} days'
 		_filled[key] = found
 	found = _filled[key]
 	if spec.get('quality') is None:

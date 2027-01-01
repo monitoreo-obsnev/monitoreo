@@ -144,8 +144,8 @@ def test_the_warning_names_the_filter_and_its_option(monkeypatch):
 	(text,), asked = _warned(monkeypatch, _spec(), LOST['main'], _rows(.2, .4))
 	assert asked == [('fc', [('2023-04-01', '2023-05-01')], 500)]  # the best step
 	assert 'The water filter removes 40% of Monfragüe, the most of its filters: without it, 100% has data.' in text
-	assert "quality {'water': false} (command line: --no-water; QGIS plugin and Earth Engine app: uncheck 'water' in 'Remove " \
-	       "pixels with')" in text and '--water permanent' in text
+	assert "uncheck 'water' in 'Remove pixels with' (QGIS plugin, Earth Engine app); in code, quality {'water': false} (command " \
+	       "line: --no-water)" in text and '--water permanent' in text
 	(text,), asked = _warned(monkeypatch, _spec(), LOST['clouds'], cover=[('Monfragüe', .4), ('Doñana', .45)])
 	assert asked == [('fc', [('2023-03-01', '2023-06-01')], 250)]
 	assert 'The clouds filter removes 51% of Monfragüe' in text and '--no-clouds' in text and 'a longer step' in text

@@ -2605,7 +2605,8 @@ quality={'landsat7': 'fill'}                  # solo en los pasos que los demás
   empezado: las series de los demás años siguen con Landsat 5, 8 y 9 solos. Con `{'landsat7': 'fill'}`
   (`--landsat7-fill`; en QGIS, la casilla **Only in the steps with few images**), solo en los pasos (años, temporadas,
   meses) que Landsat 5, 8 y 9 ven en menos del 80 % de lo que ve el mejor paso de la región, sea cual sea el año, y
-  siempre que Landsat 7 vea más (en un mapa de un solo paso, en menos del 80 % de la región entera): el hueco real de Landsat no es solo el de 2012, porque Landsat 5 tomó pocas imágenes
+  siempre que Landsat 7 vea más (en un mapa de un solo paso, en menos del 80 % de la región entera), y en los años y las temporadas
+  con datos en pocos de sus días (ver **Años y temporadas vistos solo unos días**): el hueco real de Landsat no es solo el de 2012, porque Landsat 5 tomó pocas imágenes
   algunos veranos. En los pinares de la Sierra de Baza (julio y agosto) rellena 2008 (del 49 al 100 %), 2012 (del 0 al
   100 %) y 2011 (del 0 al 18 %, que después queda fuera por su cobertura), y los demás años no cambian. El resultado
   dice qué pasos ha rellenado y cuánto. Cuesta una consulta más a Earth Engine, la de la cobertura de cada paso, y los
@@ -2658,6 +2659,26 @@ quality={'landsat7': 'fill'}                  # solo en los pasos que los demás
   tomada por agua), corrige el filtro: con los píxeles comunes ese cambio no se ve.
   Los resultados de estos análisis cambian respecto a los de versiones anteriores, que se repiten con `min_coverage=0`
   (salvo los de una recuperación anual con años sin valor: ver Recuperación).
+- **Años y temporadas vistos solo unos días.** La cobertura dice cuánta región se ve, no **cuándo**. El verano de 2011 de El Ejido
+  tiene imágenes de Landsat solo el 19 y el 28 de junio: su cobertura es del 97 %, pero su albedo es el de junio, más bajo que el
+  del verano entero, y parecía una caída. Por eso, en los pasos de un año o de una temporada de 59 días o más de Landsat, Sentinel-2 y
+  ECOSTRESS, MonitorEO mira el primer y el último día con datos (después de los filtros; la mediana de los píxeles de la región, en una muestra
+  de ellos) y avisa si entre los dos hay **menos de la mitad de los días que abarca el mejor paso** de la región:
+  - El aviso nombra el paso y sus fechas: «2011 (2011-06-19 to 2011-06-28, 10 of its 92 days)». Su punto sale hueco, su fila lleva
+    `low_coverage` 1 y `partial_steps` tiene `data_from` y `data_to`.
+  - El paso **conserva su valor** en todos los análisis, también en las tendencias: decide tú si lo quitas. En la superficie por clase queda
+    fuera de las cifras clave (el primero, el más bajo, el más alto y el último).
+  - Con Landsat después de 2003, prueba `{'landsat7': 'fill'}`: en El Ejido, el verano de 2011 pasa de 10 a 66 de sus 92 días, y su
+    albedo de 0,298 a 0,308: sigue por debajo del de 2010 (0,335), así que el aviso no dice que la bajada sea falsa, sino que con esas
+    dos fechas no se podía saber.
+  - Si ni el mejor paso llega a la mitad de sus días (la nieve tapa el suelo medio año), no se nombra ninguno: un aviso dice que
+    todos los valores son de una parte del año.
+
+  **La mitad es un convenio, no una prueba estadística.** En una simulación (1 de enero de 2027: albedo, NDVI y LST de Landsat, 2014-2026, en cinco
+  sitios de España, quitando fechas al azar), el error del valor de un verano, en desviaciones típicas entre años, era de 1,7 con menos del
+  10 % de los días, 1,0 con un 25-40 % y 0,8 con un 40 % o más, donde ya no bajaba. No todo paso nombrado está mal: contando también primaveras
+  y años enteros, 6 de cada 10 se alejaban más de una desviación típica, y también 3 de cada 10 de los no nombrados. **Lo que no ve:** dos fechas en los dos extremos
+  de la temporada, sin ninguna en medio; los meses y los periodos de 16 días; ni el mapa o los estadísticos de un solo periodo.
 - **Píxeles comunes** (`common_pixels`, desactivado; `--common-pixels`, **Compare common pixels**): otra forma de comparar
   pasos que ven partes distintas, en los mismos cuatro análisis. A cada píxel se le resta **su propia media** en los
   pasos de la referencia de la misma parte del año (en las tendencias, en todos los años), se promedia la región y se le
@@ -2671,7 +2692,7 @@ quality={'landsat7': 'fill'}                  # solo en los pasos que los demás
 - **Puntos huecos**: las filas (y el CSV) dan siempre la cobertura de cada paso (`coverage`, de 0 a 1), y las gráficas de
   las series, los días del año, las tendencias y las anomalías pintan **huecos** los puntos (o las barras) con datos en
   menos de la mitad de la región, o que nombra el aviso de los pasos parciales (`low_coverage`: menos del 80 % de lo que ve
-  su mejor paso); es un convenio para mirar esos pasos con cuidado, y en una región con mar o con otros
+  su mejor paso, o pocos de los días de un año o de una temporada); es un convenio para mirar esos pasos con cuidado, y en una región con mar o con otros
   píxeles que nunca tienen dato pueden salir huecos todos. Son **círculos**: un **rombo** hueco es otro caso, un paso que
   corta el periodo o con una parte de sus días o imágenes (`partial`), sea cual sea su cobertura.
 - **Resultados de una parte pequeña de la región**: cuando ningún paso ve más del 80 % de la región, o más de la mitad si das un
@@ -3014,8 +3035,8 @@ Qué mirar antes de comparar dos pasos:
   cambio al que podrían dar la vuelta, si todas fueran de esa clase, se marca como *no seguro*. También cuentan los
   píxeles que nunca tienen datos (el mar, en una variable de tierra), porque la tabla no los distingue de las nubes: dibuja la
   región sin ellos o todos los cambios podrán salir como *no seguros*.
-- **Cobertura baja** (`low_coverage`: 1): el paso ve menos del 80 % de lo que ve el mejor paso de la región. Sus hectáreas son
-  demasiado bajas; se dibuja hueco y queda fuera de las cifras clave.
+- **Cobertura baja** (`low_coverage`: 1): el paso ve menos del 80 % de lo que ve el mejor paso de la región, y sus hectáreas son
+  demasiado bajas, o tiene datos en pocos de sus días, y pueden ser las de otra época del año; se dibuja hueco y queda fuera de las cifras clave.
 - **Pasos incompletos** (`partial`: 1): el periodo corta el año o el mes, o aún no ha terminado; también quedan fuera.
 - Un paso sin ningún dato no tiene hectáreas, no 0. Una línea bajo la tabla dice por qué: no hay imágenes en él, o ninguno de
   sus píxeles es válido (nubes, filtros de píxeles o máscara); con varias regiones no distingue estas dos causas, porque las imágenes se

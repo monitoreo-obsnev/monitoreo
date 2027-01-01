@@ -388,7 +388,7 @@ def _nothing(m):
 	        '(con pocos años solo se ven las fuertes).')
 
 
-_FILL = r'(?P<fill> The images of Landsat 7 may fill them \(quality landsat7: "fill"\)\.)?'
+_FILL = r"""(?P<fill> The images of Landsat 7 may fill them: check 'Also Landsat 7 after 2003', [^"]+"fill" \(command line: --landsat7-fill\)\.)?"""
 
 
 _HALF = (r'(?P<half> That is more than half of the steps with a value(?:: (?P<ways>.+?) would keep more of them)?\.)?'
@@ -402,7 +402,9 @@ _LOWEST = r'(?: In (?P<low_step>\d[\d-]*)(?P<lowest>, the lowest one)?: (?P<why>
 
 
 def _fill(m):
-	return ' Las imágenes de Landsat 7 pueden rellenarlos (quality landsat7: "fill").' if m['fill'] else ''
+	return (" Las imágenes de Landsat 7 pueden rellenarlos: marca 'usar también Landsat 7 después de 2003', solo en los pasos que los demás "
+	        'ven a medias (complemento de QGIS, app de Earth Engine); en código, quality landsat7: "fill" (línea de comandos: '
+	        '--landsat7-fill).') if m['fill'] else ''
 
 
 def _no_images(m):
@@ -467,19 +469,48 @@ def _half(m):
 
 def _filled(m):
 	steps = _comma(re.sub(r'\((\d+(?:\.\d)?)% to (\d+)%\)', r'(del \1 % al \2 %)', m['steps']))
+	steps = re.sub(r'\((\d+) to (\d+) of its (\d+) days\)', r'(de \1 a \2 de sus \3 días)', steps)
 	steps = re.sub(r'\((\d+) of its (\d+) days\)', r'(\1 de sus \2 días)', steps).replace(
 		'(0 images over the region)', '(0 imágenes de la región)')
 	return (f"{m['v']} toma también las imágenes de Landsat 7 posteriores al {m['d']} (quality landsat7: fill) en {m['n']} "
-	        f"paso{'' if m['n'] == '1' else 's'}, de los que Landsat 5, 8 y 9 ven menos del {m['p']} % de la región (entre paréntesis, "
-	        f"la parte de la región vista sin él y con él): {re.sub(r' and ([0-9]+) more$', r' y \1 más', steps)}. Alrededor del "
+	        f"paso{'' if m['n'] == '1' else 's'}, de los que Landsat 5, 8 y 9 ven menos del {m['p']} % de la región"
+	        + (f" o menos del {m['days']} % de sus días" if m['days'] else '') + " (entre paréntesis, la parte de la región"
+	        + (' o los días vistos' if m['days'] else ' vista') + f" sin él y con él): {re.sub(r' and ([0-9]+) more$', r' y \1 más', steps)}. Alrededor del "
 	        f"{m['q']} % de los píxeles de cada una de sus imágenes no tienen datos, en franjas, y su reflectancia es la del ETM+, no "
 	        'la del OLI (Roy et al. 2016, https://doi.org/10.1016/j.rse.2015.12.024).')
+
+
+def _days_in_part(m):
+	"""coverage.days_in_part in Spanish."""
+	one = m['n'] == '1'
+	what = {'season': 'estación', 'year': 'año'}[m['what']]
+	parts = re.sub(rf'({_DAY}) to ({_DAY}), (\d+) of its (\d+) days\)', r'\1 a \2, \3 de sus \4 días)', m['steps'])
+	more = f", y {m['more']} más con más días" if m['more'] else ''
+	its = (f"{'Su valor es el' if one else 'Sus valores son los'} de esos días, quizá de otra época del año, y "
+	       f"{'puede' if one else 'pueden'} parecer un cambio: ")
+	advice = ('la diferencia entre los periodos puede venir en parte de la estación' if 'between the periods' in m['end'] else
+	          f"el mapa {'lo' if one else 'los'} toma con los demás" if 'the map takes' in m['end'] else
+	          f"{'está' if one else 'están'} en el análisis con los demás" if 'in the analysis' in m['end'] else
+	          f"no {'lo' if one else 'los'} compares con los demás")
+	return (f"{m['n']} de los {m['m']} pasos de {m['v']} {'tiene' if one else 'tienen'} datos en solo una parte de "
+	        f"{'su' if one else 'sus'} {what if one else {'año': 'años', 'estación': 'estaciones'}[what]}"
+	        f"{' en alguna de las regiones' if m['some'] else ''}: {parts}{more}. {its}{advice}." + _fill(m))
 
 
 def _low_names(text):
 	"""coverage._low_names in Spanish: '11 % de Tabernas, 40 % de Baza y 2 regiones más'."""
 	text = re.sub(r' and (\d+) more regions?$', lambda m: f" y {m[1]} {'región' if m[1] == '1' else 'regiones'} más", text)
 	return re.sub(r'(^|, )(\d+)% of ', r'\1\2 % de ', text)
+
+
+# coverage.how_off: how to turn a pixel filter off in the tools with a window, and in code
+_HOW_OFF = (r"uncheck (?:'(?P<box>\w+)' in 'Remove pixels with'|the view zenith angle) \(QGIS plugin, Earth Engine app\); in code, quality "
+            r"(?P<o>\{.+?\}) \(command line: (?P<c>[^)]+)\)")
+
+
+def _how_off(m):
+	box = f"desmarca '{_FILTER_NAMES[m['box']]}' en 'Quitar píxeles con'" if m['box'] else 'desmarca el ángulo cenital de visión'
+	return f"{box} (complemento de QGIS, app de Earth Engine); en código, quality {m['o']} (línea de comandos: {m['c']})"
 
 
 _COVERS = {'water': 'el agua', 'land': 'la tierra'}  # coverage._other_cover
@@ -499,8 +530,7 @@ _LOST = [  # the texts of coverage.lost_text, with those of coverage._why_no_dat
 	 lambda m: (f"{_the_filters(m['on'])} quitan el {m['p']} % de {m['n']} (el {m['q']} % tiene datos sin ellos), pero varios de ellos los "
 	            'mismos píxeles: quitar solo uno cambia poco. Compáralo con el resultado sin ellos.')),
 	(r"The (?P<f>[a-z ]+) filter removes (?P<p>\d+)% of (?P<n>.+?)(?P<most>, the most of its filters)?: without it, (?P<q>\d+)% has "
-	 r"data\. To turn it off: quality (?P<o>\{.+?\}) \(command line: (?P<c>[^;]+); QGIS plugin and Earth Engine app: [^)]+\)\."
-	 r"(?P<end> .+)?", lambda m: _main_filter(m)),
+	 rf"data\. To turn it off: {_HOW_OFF}\.(?P<end> .+)?", lambda m: _main_filter(m)),
 ]
 
 
@@ -511,15 +541,13 @@ def _the_filters(on):
 
 def _main_filter(m):
 	name = _FILTER_NAMES[m['f']]
-	box = 'desmarca el ángulo cenital de visión' if m['f'] == 'view zenith' else f"desmarca {name} en 'Quitar píxeles con'"
 	end = m['end'] or ''
 	if 'permanent' in end:
 		end = " O quita solo el agua permanente: quality {'water': 'permanent'} (línea de comandos: --water permanent)."
 	elif end:
 		end = ' Pero así vuelven los píxeles que marca como malos: es más seguro un paso más largo u otra estación.'
 	return (f"El filtro de {name} quita el {m['p']} % de {m['n']}{', el que más quita' if m['most'] else ''}: sin él, el {m['q']} % "
-	        f"tiene datos. Para desactivarlo: quality {m['o']} (línea de comandos: {m['c']}; complemento de QGIS y app de Earth "
-	        f'Engine: {box}).{end}')
+	        f'tiene datos. Para desactivarlo: {_how_off(m)}.{end}')
 
 
 def _why(text):
@@ -577,8 +605,16 @@ RULES = [  # (the English text whole, a regular expression; the Spanish one, a t
 	 r'the regions)(?P<best> \(of what its best step sees\))?: (?P<steps>.+?)(?:, and (?P<more>\d+) more with a greater coverage)?\. '
 	 rf'(?P<end>(?:It is|They are|Its value|Their values) .+?\.){_HALF}{_FILL}{_LOWEST}', _seen_part),
 	(rf'(?P<v>.+?) also takes the images of Landsat 7 after (?P<d>{_DAY}) \(quality landsat7: fill\) in (?P<n>\d+) steps?, which '
-	 r'Landsat 5, 8 and 9 see on less than (?P<p>\d+)% of the region \(in brackets, .+?\): (?P<steps>.+)\. About (?P<q>\d+) % of the '
+	 r'Landsat 5, 8 and 9 see on less than (?P<p>\d+)% of the region(?: or on less than (?P<days>\d+)% of their days)? \(in brackets, .+?\): (?P<steps>.+)\. About (?P<q>\d+) % of the '
 	 r'pixels .+', _filled),
+	(r'(?P<n>\d+) of the (?P<m>\d+) steps of (?P<v>.+?) ha(?:s|ve) data on only a part of (?:its|their) (?P<what>season|year)s?'
+	 r'(?P<some> in some of the regions)?: (?P<steps>.+? days\))(?:, and (?P<more>\d+) more with more days)?\. (?:Its value is that|Their '
+	 rf'values are those) of those days, maybe of another time of the year, and may look like a change: (?P<end>[^.]+)\.{_FILL}', _days_in_part),
+	(r'No step of (?P<v>.+?) has data on half of its (?P<what>season|year) in (?P<r>.+?)(?: and (?P<more>\d+) more)? \(at most on '
+	 r'(?P<n>\d+) of (?P<m>\d+) days, from the first to the last one\): .+',
+	 lambda m: f"Ningún paso de {m['v']} tiene datos en la mitad de su {'estación' if m['what'] == 'season' else 'año'} en {m['r']}"
+	           f"{' y ' + m['more'] + ' más' if m['more'] else ''} (como mucho en {m['n']} de {m['m']} días, del primero al último): los "
+	           f"valores son los de una parte {'de la estación' if m['what'] == 'season' else 'del año'}, quizá no la misma en todos los pasos."),
 	(r'No step of (?P<v>.+?) has data on more than (?P<low>.+?): the values are those of that part, and may not be those of the '
 	 rf'whole region(?P<default>, and the coverage .+?)?\. {_WHY}', _never_whole),
 	(rf'(?P<v>.+?) has data only on (?P<low>.+?): the statistics are those of that part, and may not be those of the whole '
@@ -683,12 +719,13 @@ RULES = [  # (the English text whole, a regular expression; the Spanish one, a t
 	 lambda m: f"La LST no toma las imágenes de Landsat 7 posteriores al {m['d']} (quality landsat7: fill): desde entonces pasa cada año más "
 	           'temprano, cuando la superficie se ha calentado menos, así que añadirían un enfriamiento falso.'),
 	(r'The steps of Landsat 8 and 9 of (?P<v>.+) have data on (?P<now>\d+)% of (?P<r>.+) on average, and those of Landsat 5 and 7 '
-	 r'on (?P<old>\d+)%(?: \(and less also in (?P<n>\d+) more regions?\))?\. The aerosols filter, on, may be the cause: .+',
+	 r'on (?P<old>\d+)%(?: \(and less also in (?P<n>\d+) more regions?\))?\. The aerosols filter, on, may be the cause: .+ without it: '
+	 rf'{_HOW_OFF}\.',
 	 lambda m: f"Los pasos de Landsat 8 y 9 de {m['v']} tienen datos en el {m['now']} % de {m['r']} de media, y los de Landsat 5 y 7, "
 	           f"en el {m['old']} %" + (f" (y también en menos en {m['n']} regiones más)" if m['n'] else '') + '. La causa puede ser el '
 	           'filtro de aerosoles, que está activado: solo lo tienen Landsat 8 y 9, y también quita algunas cubiertas (invernaderos, '
 	           'salinas, agua, laderas en sombra), así que parte de un cambio entre ambos puede venir de los píxeles perdidos. Mira '
-	           "si el resultado se mantiene sin él: quality {'aerosols': false} (en la línea de órdenes, --no-aerosols)."),
+	           f'si el resultado se mantiene sin él: {_how_off(m)}.'),
 	(r'(?P<name>.+?) is not harmonized between Landsat 5 and 7 .+ not from the surface\. (?:It cannot be harmonized: '
 	 r'(?P<why>.+)\.|Its harmonization, on by default, is off \(quality harmonize: false\)\.)', _harmonized),
 	(r'The orbit of (?P<sat>\w+) drifts since (?P<since>\d+), so MODIS sees the surface (?P<how>earlier|later) each year: about '

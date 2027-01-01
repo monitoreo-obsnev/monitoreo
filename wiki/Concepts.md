@@ -2554,7 +2554,8 @@ quality={'landsat7': 'fill'}                  # only in the steps that the other
   stopped its regular acquisitions and Landsat 8 had not begun: the series of the other years keep Landsat 5, 8 and 9
   alone. With `{'landsat7': 'fill'}` (`--landsat7-fill`; in QGIS, the check box **Only in the steps with few images**),
   only in the steps (years, seasons, months) that Landsat 5, 8 and 9 see on less than 80 % of what the best step of the
-  region sees, whatever the year, and as long as Landsat 7 sees more (in a map of a single step, on less than 80 % of the whole region): the real gap of Landsat is not only that of 2012,
+  region sees, whatever the year, and as long as Landsat 7 sees more (in a map of a single step, on less than 80 % of the whole region), and in the years and
+  seasons with data on few of their days (see **Years and seasons seen only on a few days**): the real gap of Landsat is not only that of 2012,
   as Landsat 5 took few images in some summers. In the pine woods of the Sierra de Baza (July and August) it fills 2008
   (from 49 to 100 %), 2012 (from 0 to 100 %) and 2011 (from 0 to 18 %, then left out for its coverage), and the other
   years do not change. The result says which steps it filled and by how much. It costs one more request to Earth Engine,
@@ -2608,6 +2609,26 @@ quality={'landsat7': 'fill'}                  # only in the steps that the other
   lava of La Palma, taken for water), correct the filter instead: on common pixels that change is not seen. The results of these
   analyses change from those of earlier versions, which `min_coverage=0` repeats (except those of an annual
   recovery with years without a value: see Recovery).
+- **Years and seasons seen only on a few days.** The coverage says how much of the region is seen, not **when**. The summer of 2011 of
+  El Ejido has images of Landsat only on 19 and 28 June: its coverage is 97 %, but its albedo is that of June, lower than that of the
+  whole summer, and it looked like a fall. So, in the steps of a year or of a season of 59 days or more of Landsat, Sentinel-2
+  and ECOSTRESS, MonitorEO looks at the first and the last day with data (after the filters; the median of the pixels of the region, on a
+  sample of them) and warns when they span **less than half of the days that the best step** of the region spans:
+  - The warning names the step and its dates: «2011 (2011-06-19 to 2011-06-28, 10 of its 92 days)». Its point is hollow, its row
+    has `low_coverage` 1 and `partial_steps` has `data_from` and `data_to`.
+  - The step **keeps its value** in every analysis, also in the trends: whether to leave it out is your decision. In the area by class it is left
+    out of the key figures (the first, lowest, highest and last step).
+  - With Landsat after 2003, try `{'landsat7': 'fill'}`: in El Ejido, the summer of 2011 goes from 10 to 66 of its 92 days, and its
+    albedo from 0.298 to 0.308: still below that of 2010 (0.335), so the warning does not say that the fall is false, but that those
+    two dates could not tell.
+  - If not even the best step reaches half of its days (the snow hides the ground half of the year), none is named: a warning says
+    that all the values are of a part of the year.
+
+  **The half is a convention, not a statistical test.** In a simulation (1 January 2027: albedo, NDVI and LST of Landsat, 2014-2026, in five places
+  of Spain, leaving out dates at random), the error of the value of a summer, in standard deviations between years, was 1.7 with
+  less than 10 % of the days, 1.0 with 25-40 % and 0.8 with 40 % or more, where it no longer fell. Not every step named is wrong: counting also springs and
+  whole years, 6 out of 10 were more than one standard deviation away, and so were 3 out of 10 of those not named. **What it does not see:** two dates at both
+  ends of the season without any between them; the months and the periods of 16 days; nor the map or the statistics of a single period.
 - **Common pixels** (`common_pixels`, off; `--common-pixels`, **Compare common pixels**): another way to compare steps that
   see different parts, in the same four analyses. From each pixel **its own mean** is subtracted, that of the steps of
   the reference of the same part of the year (in the trends, of all the years), the region is averaged, and the regional
@@ -2621,7 +2642,7 @@ quality={'landsat7': 'fill'}                  # only in the steps that the other
 - **Hollow points**: the rows (and the CSV) always have the coverage of each step (`coverage`, from 0 to 1), and the
   charts of the series, the days of the year, the trends and the anomalies draw **hollow** the points (or the bars) with
   data on less than half of the region, or that the warning of the steps in part names (`low_coverage`: less than 80 % of
-  what their best step sees); it is a convention to look at those steps with care, and in a region with sea or
+  what their best step sees, or few of the days of a year or a season); it is a convention to look at those steps with care, and in a region with sea or
   other pixels that never have a value all of them may be hollow. They are **circles**: a hollow **diamond** is another case, a
   step that the period cuts or with a part of its days or images (`partial`), whatever its coverage.
 - **Results of a small part of the region**: when no step sees more than 80 % of the region, or more than half of it if you
@@ -2961,8 +2982,8 @@ What to look at before comparing two steps:
   change that they could turn round, if all of them were of that class, is marked as *not sure*. The
   pixels that never have data count too (the sea, in a variable of the land), as the table cannot tell them from the clouds:
   draw the region without them, or every change may be *not sure*.
-- **Low coverage** (`low_coverage`: 1): the step sees less than 80 % of what the best step of the region sees. Its hectares are
-  too low; it is drawn hollow and left out of the key figures.
+- **Low coverage** (`low_coverage`: 1): the step sees less than 80 % of what the best step of the region sees, and its hectares are
+  too low, or has data on few of its days, and they may be those of another time of the year; it is drawn hollow and left out of the key figures.
 - **Incomplete steps** (`partial`: 1): the period cuts the year or the month, or it is not over yet; also left out.
 - A step without any data has no hectares, not 0. A line under the table says why: there are no images in it, or none of their
   pixels is valid (clouds, the pixel filters or the mask); with several regions it cannot tell these two causes apart, since the

@@ -38,7 +38,7 @@ MO.chart = (() => {
 		group_label: 'Bioma', count: 'Píxeles', n_ratio: 'n/n*', r1: 'r1 (TFPW)', p_ar1: 'p (MK-AR1)', phi: 'φ',
 		observations: 'Observaciones válidas por píxel con datos', observations_all: 'Observaciones válidas por píxel de la región', coverage: 'Cobertura',
 		coverage_reference: 'Cobertura (ref.)', coverage_other: 'Cobertura (otro)', partial: 'Paso incompleto (1)',
-		no_data_ha: 'Hectáreas sin datos', low_coverage: 'Ve menos región que los demás pasos (1)',
+		no_data_ha: 'Hectáreas sin datos', low_coverage: 'Ve menos región, o menos días, que los demás pasos (1)',
 		series: 'Serie', direction: 'Cambio', reference_median: 'Mediana de referencia', reference_mad: 'MAD de referencia',
 		S95: 'S95', minimum_effect: 'Efecto mínimo', impact: 'Impacto', impact_pct: 'Impacto (%)', impact_mad: 'Impacto (MAD)',
 		tINF: 'tINF', DIT_years: 'DIT (años)', tREF: 'tREF', RRT_years: 'RRT (años)', tEQ: 'tEQ', RET_years: 'RET (años)',
@@ -67,7 +67,7 @@ MO.chart = (() => {
 		group_label: 'Biome', count: 'Pixels', n_ratio: 'n/n*', r1: 'r1 (TFPW)', p_ar1: 'p (MK-AR1)', phi: 'φ',
 		observations: 'Valid observations per pixel with data', observations_all: 'Valid observations per pixel of the region', coverage: 'Coverage',
 		coverage_reference: 'Coverage (ref.)', coverage_other: 'Coverage (other)', partial: 'Incomplete step (1)',
-		no_data_ha: 'Hectares without data', low_coverage: 'Sees less of the region than the other steps (1)',
+		no_data_ha: 'Hectares without data', low_coverage: 'Sees less of the region, or of its days, than the other steps (1)',
 		series: 'Series', direction: 'Change', reference_median: 'Reference median', reference_mad: 'Reference MAD',
 		S95: 'S95', minimum_effect: 'Minimum effect', impact: 'Impact', impact_pct: 'Impact (%)', impact_mad: 'Impact (MAD)',
 		tINF: 'tINF', DIT_years: 'DIT (years)', tREF: 'tREF', RRT_years: 'RRT (years)', tEQ: 'tEQ', RET_years: 'RET (years)',
@@ -313,8 +313,8 @@ MO.chart = (() => {
 	const LOW_COVERAGE = 0.5;
 	const hollow = (r) => Number.isFinite(r.value) &&
 		(Boolean(r.low_coverage) || Number.isFinite(r.coverage) && r.coverage < LOW_COVERAGE);
-	const HOLLOW = L('Hollow points or bars: data on less than 50 % of the region, or than 80 % of what its best step sees.',
-		'Puntos o barras huecos: datos en menos del 50 % de la región, o del 80 % de lo que ve su mejor paso.');
+	const HOLLOW = L('Hollow points or bars: data on part of the region (under 50 %, or 80 % of its best step) or of its days.',
+		'Puntos o barras huecos: datos en parte de la región (menos del 50 %, o del 80 % de su mejor paso) o de sus días.');
 	// Whether the step of the row R has only a part of its days (timeseries.partial): a hollow diamond, or a hollow bar;
 	// PARTIAL: what the chart says of them, under it
 	const partial = (r) => Number.isFinite(r.value) && Boolean(r.partial);
@@ -662,8 +662,8 @@ MO.chart = (() => {
 	// of Python: a panel per class (the first 8), each with its own axis from 0, so that a small class (the water of a
 	// reservoir) is seen beside a big one, a dark line over the colour of the class (which may be almost white); hollow points in the steps that see less of the region than the others
 	// (low_coverage) and hollow diamonds in the incomplete ones (partial)
-	const LOW_AREA = L('Hollow points: the step sees less of the region than the others, so its hectares are too low; do not compare them.',
-		'Puntos huecos: el paso ve menos región que los demás, así que sus hectáreas son demasiado bajas; no las compares.');
+	const LOW_AREA = L('Hollow points: the step sees less of the region than the others (too few hectares), or only part of its days; do not compare it.',
+		'Puntos huecos: el paso ve menos región que los demás (hectáreas de menos), o solo parte de sus días; no lo compares.');
 	const MORE_CLASSES = L('The chart shows the first 8 classes; the table has them all.',
 		'El gráfico muestra las 8 primeras clases; la tabla las tiene todas.');
 	function areaStepsSpec(rows, result) {

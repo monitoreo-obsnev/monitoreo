@@ -17,12 +17,12 @@ SOURCE_COLOUR = '#555555'
 
 # the words of the charts of the areas by class in Spanish, for the page and the report of the assistant (language)
 SPANISH = {'Data': 'Datos', 'classes': 'clases', 'regions': 'regiones', ' and ': ' y ', 'in the table': 'en la tabla',
-           'less of the region seen than in the other steps: too few hectares, do not compare':
-           'se ve menos región que en los demás pasos: hectáreas de menos, no comparar',
+           'only part of the region or of the days seen, unlike the other steps: do not compare':
+           'solo se ve parte de la región o de los días, no como en los demás pasos: no comparar',
            'only a part of the days or images of the step: do not compare':
            'solo una parte de los días o imágenes del paso: no comparar',
-           'data on less than 50 % of the region, or than 80 % of what its best step sees':
-           'datos en menos del 50 % de la región, o del 80 % de lo que ve su mejor paso'}
+           'data on part of the region (under 50 %, or 80 % of its best step) or of its days':
+           'datos en parte de la región (menos del 50 %, o del 80 % de su mejor paso) o de sus días'}
 _lang = contextvars.ContextVar('monitoreo_charts_language', default='en')
 
 
@@ -75,11 +75,11 @@ def bar_width(dates):
 
 
 # the points drawn hollow (timeseries.hollow): the two rules, so that they are not taken for the steps cut by the period (PARTIAL_LABEL)
-HOLLOW_LABEL = 'data on less than 50 % of the region, or than 80 % of what its best step sees'
+HOLLOW_LABEL = 'data on part of the region (under 50 %, or 80 % of its best step) or of its days'
 
 
 # the hollow points of the hectares of a class (area_steps_png)
-LOW_AREA_LABEL = 'less of the region seen than in the other steps: too few hectares, do not compare'
+LOW_AREA_LABEL = 'only part of the region or of the days seen, unlike the other steps: do not compare'
 PARTIAL_LABEL = 'only a part of the days or images of the step: do not compare'  # hollow diamonds (timeseries.partial)
 
 
@@ -415,7 +415,7 @@ def area_steps_png(rows, colours=None, path=None, title=None, dpi=120, source=No
 	class (the water of a reservoir) is seen beside a big one (the land around it), with a line per region (the first
 	MAX_REGIONS); with a single region, a dark line over the colour of the class (COLOURS: {label: 'rrggbb'}), which may be almost
 	white. Gaps where a step has no data,
-	hollow points where it sees less of the region than the others (low_coverage: its hectares are too low), hollow diamonds in
+	hollow points where it sees less of the region than the others or few of its days (low_coverage: its hectares are not comparable), hollow diamonds in
 	the incomplete steps (partial).
 	The steps are named as STEP and SEASON say (composite.step_name)."""
 	from matplotlib.figure import Figure

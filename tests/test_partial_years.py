@@ -108,7 +108,7 @@ def test_the_years_without_images_are_named():
 		coverage.thin_warning(_spec(), found, True)
 	text = ' '.join(str(w.message) for w in got)
 	assert 'has no images over the region in 1 step, which has no value: 2011-07-01 to 2011-08-31' in text
-	assert '2012-07-01 to 2012-08-31' in text and '(quality landsat7: "fill")' in text
+	assert '2012-07-01 to 2012-08-31' in text and 'quality landsat7: "fill"' in text
 	# with the images of Landsat 7 already there, no advice to add them
 	assert 'fill' not in ' '.join(coverage.thin_warning(_spec(quality={'landsat7': True}), {_step(2011): coverage.NO_IMAGES}, True) or '')
 

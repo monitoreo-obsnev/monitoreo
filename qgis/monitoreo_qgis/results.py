@@ -69,7 +69,7 @@ AREA_COLUMNS = [('region', 'Region'), ('date', 'Date'), ('label', 'Class'), ('gr
                 ('to_label', 'To (other year)'), ('landcover', 'Land cover'), ('value_from', 'From'),
                 ('value_to', 'To'), ('ha', 'Hectares'), ('percent', '% of the area with classes'),
                 ('coverage', 'Coverage'), ('no_data_ha', 'Hectares without data'), ('n_images', 'Images'),
-                ('partial', 'Incomplete step'), ('low_coverage', 'Sees less of the region')]
+                ('partial', 'Incomplete step'), ('low_coverage', 'Sees less of the region or days')]
 SUMMARY_LINES = 8  # the key figures of the areas through time in their window, at most (the table has every step)
 # the zones: the bands of a fixed layer, or the classes of a categorical layer; of a categorical variable, its majority
 # class in each zone (mode_label)
@@ -1367,7 +1367,7 @@ class SeriesDialog(QDialog):
 			if any(r.get('partial') for r in res['rows']):  # 1 in the steps with only a part of their days
 				columns = columns + [('partial', 'Incomplete step')]
 			if any(r.get('low_coverage') for r in res['rows']):  # 1 in those that the warning names
-				columns = columns + [('low_coverage', 'Sees less of the region')]
+				columns = columns + [('low_coverage', 'Sees less of the region or days')]
 			rows, columns = named_steps(res, res['rows'], columns)
 			table = QTableWidget(len(rows), len(columns))
 			table.setHorizontalHeaderLabels([c[1] for c in columns])

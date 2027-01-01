@@ -149,7 +149,7 @@ METHODS = {
 	                       '16 days on each pixel) cut at the breaks, the same in every step (a value equal to a break goes to the '
 	                       'class above it), and the true area of each pixel summed by class over each feature; % of the area with '
 	                       'values in the step. The pixels without data are of no class, so the hectares of a step with many of them '
-	                       'are too low: the steps that see less than 0.8 of what the best one sees, and the incomplete ones, are '
+	                       'are too low: the steps that see less than 0.8 of what the best one sees, or few of its days, and the incomplete ones, are '
 	                       'marked and left out of the first, lowest, highest and last ones.',
 	'area_by_class_trend': "The trend on each pixel (Mann-Kendall test, see Trend test, and Sen's slope of the yearly "
 	                       'values) in three classes: significant decrease (p-value below alpha, slope below 0), no significant trend, '

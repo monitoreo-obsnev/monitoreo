@@ -430,7 +430,7 @@ HELP = {
 		'2013-03-18), a period that has no data without them. With <b>Only in the gap between Landsat 5 and 8</b> also '
 		'checked, only its images of 2011-11-18 to 2013-03-17: the series of other years keep Landsat 5, 8 and 9 alone. '
 		'With <b>Only in the steps with few images</b>, only in the steps (years, months...) that Landsat 5, 8 and 9 see on '
-		'less than 80 % of the region, whatever the year (for the LST, until 2019, as it passes earlier since then). '
+		'less than 80 % of the region, or on few of their days, whatever the year (for the LST, until 2019, as it passes earlier since then). '
 		'The results warn of the stripes; the reflectance of Landsat 7 (ETM+) is not that of Landsat 8 and 9 (OLI): Roy '
 		'et al. 2016.</p>'
 		+ manual('Concepts#per-pixel-filters'),
@@ -442,7 +442,9 @@ HELP = {
 		'<b>50%</b> or <b>80% of the region</b>: no value in the steps with valid pixels in less than that part of all '
 		'its pixels, also in the series and its export. <b>Keep every step</b>: none is left out. The table always has the '
 		'coverage of each step, and the chart draws hollow the points under half of the region and those '
-		'of the steps that the warning names.</p>'
+		'of the steps that the warning names. A year or a season whose images take less than half of the days of the best '
+		'one (e.g. a summer seen only on two days of June) keeps its value in every analysis, with a hollow point and a '
+		'warning with its dates: it may look like a change.</p>'
 		+ manual('Concepts#per-pixel-filters'),
 	'common_pixels':
 		'<p>For the anomalies, the trend table, the comparison of periods and the recovery. Checked, each pixel is taken '

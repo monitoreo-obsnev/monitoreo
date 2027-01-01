@@ -1672,7 +1672,7 @@
   // What the hollow points of the chart of ROWS are (mo.hollow: data on less than half of the pixels of the circle, or a step that the warning names;
   // mo.partial, diamonds: only a part of the days of the step), or ''
   function hollowText(rows) {
-    return (rows.some(mo.hollow) ? ' ' + t('Puntos huecos: datos en menos del 50 % de los píxeles, o del 80 % de lo que ve su mejor paso.') : '') +
+    return (rows.some(mo.hollow) ? ' ' + t('Puntos huecos: datos en parte de los píxeles (menos del 50 %, o del 80 % de su mejor paso) o de sus días.') : '') +
       (rows.some(mo.partial) ? ' ' + t('Rombos huecos: solo una parte de los días o de las imágenes del paso; no los compares con los demás.') : '');
   }
 
