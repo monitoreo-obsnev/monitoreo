@@ -395,6 +395,11 @@ table; the language model does not see those figures. Sen's slope is the median 
 Mann-Kendall test (see [Concepts](Concepts#seasonal-trends-mann-kendall-and-sen)). "Not significant" means that the test does not detect a trend with
 those years, not that there is none.
 
+**Does it still rise, or did it stop?** With 20 years or more, the key line also says if the trend changes within the period: *"... and it
+changes within the period: it rose until about 2000 (+0.0066 per year) and has no significant trend since (+0.000032 per year)"* (see
+[Concepts](Concepts#does-the-trend-change-within-the-period)). Asked *"has it kept rising?"*, the assistant also computes the trend of the second half of the period, and answers about now
+with it.
+
 **Does the trend depend on the elevation, or on the land cover?** Ask it in those words: the assistant computes the trend of
 each band and the trend of the yearly difference between them, and the page writes under the answer whether they differ. That
 one band is significant and another is not does not show it, and the page also says so under the trends of several areas (see

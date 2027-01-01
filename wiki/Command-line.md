@@ -500,6 +500,9 @@ The table also gives `p_ar1`, the p-value corrected if each year depends on the 
 warning says which trends stop being significant. `--test mk-ar1` (also in `areas --trend`) makes that correction the test.
 `--test hamed-rao` and `--test tfpw` (columns `n_ratio` or `r1`) give more false trends with few years (see [Concepts](Concepts#autocorrelated-yearly-values-mk-ar1-hamed-rao-and-tfpw)).
 
+With 20 years with data or more, the table also says whether the trend changes within the period, e.g. a rise that stopped years ago:
+`change_year`, and the slope and its p-value until then and since then (`slope_since`, `p_since`), with a warning in words (see [Concepts](Concepts#does-the-trend-change-within-the-period)).
+
 Does the trend depend on the elevation, or on the land cover? With `--zones` (as in `monitoreo stats`), a trend per zone and a
 second table with the trend of the yearly difference between each pair, also in `melt_differences.csv` (see
 [Concepts](Concepts#trends-by-zones-does-the-trend-depend-on-the-elevation)):

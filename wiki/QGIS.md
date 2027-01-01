@@ -413,6 +413,10 @@ En el ejemplo, el EVI sube en casi todos los meses, pero solo de forma significa
 La tabla da además **p (MK-AR1)**, el valor p corregido si cada año depende del anterior, y **φ (MK-AR1)**, cuánto depende (de 0 a
 0,99); un aviso dice qué tendencias dejan de ser significativas.
 
+Con 20 años con datos o más, la tabla dice además si la pendiente cambia dentro del periodo, p. ej. una subida que se paró hace años:
+**Changes about** (el año, aproximado) y la pendiente de Sen y su p hasta entonces (**until then**) y desde entonces (**since then**), que es lo que
+pasa ahora. Un aviso lo dice con palabras y la gráfica dibuja las dos rectas. Ver [Conceptos](Conceptos#cambia-la-tendencia-dentro-del-periodo).
+
 **Test**: `Mann-Kendall`, o corregido por la autocorrelación de los valores anuales, `MK-AR1 (dependent years)` (el
 recomendado), `Hamed-Rao (autocorrelation)` o `TFPW (pre-whitening)`, que con pocos años dan más tendencias falsas (la tabla
 añade n/n\* o r1); para la tabla, el mapa y **Compute the areas** de la

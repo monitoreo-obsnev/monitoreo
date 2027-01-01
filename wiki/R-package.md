@@ -462,7 +462,8 @@ attr(tr, "zones_note")        # what they let say
 ```
 
 The columns `p_ar1` and `phi` give the p-value corrected if each year depends on the one before (MK-AR1) and how much it does,
-with a warning if a trend stops being significant. With `test = "mk-ar1"` that correction is the test; `"hamed-rao"` and
+with a warning if a trend stops being significant. With 20 years with data or more, `change_year`, `slope_since` and `p_since` say whether the trend
+changes within the period and what happens since then (see [Concepts](Concepts#does-the-trend-change-within-the-period)). With `test = "mk-ar1"` that correction is the test; `"hamed-rao"` and
 `"tfpw"` (columns `n_ratio` or `r1`) give more false trends with few years (see [Concepts](Concepts#autocorrelated-yearly-values-mk-ar1-hamed-rao-and-tfpw)); also in
 `mo_trend_map()`, `mo_download_trend()` and `mo_area_by_class(trend = TRUE)`. In `mo_trend_map()` and
 `mo_download_trend()`, `fdr = 0.1` keeps only the pixels significant at that false discovery rate over the pixels of the

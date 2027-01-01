@@ -122,7 +122,7 @@ sobre la ortofoto (`basemap: pnoa`) es su primer mapa sobre la ortofoto del PNOA
   `other_ylim` de la llamada; si no, del mínimo al máximo de su variable), con un selector de la
   región cuando hay varias (ver [Conceptos](Conceptos#perfil-estacional-de-una-o-dos-variables)). Su tabla y su CSV son
   el perfil: una fila por región, variable y paso del año, con los años con valor (`n_years`).
-- **Un gráfico por cada tabla**: las series temporales (con las rectas de Sen de sus tendencias y, si son largas, una
+- **Un gráfico por cada tabla**: las series temporales (con las rectas de Sen de sus tendencias, también las de cada parte del periodo cuando una tendencia cambia dentro de él, que una nota dice con palabras, y, si son largas, una
   vista general para elegir los años), las tendencias de cada mes (en color las significativas), las tendencias de
   una sola parte del año (en cifras), la comparación de dos periodos con su diferencia (con paso anual,
   el valor de cada año y la media de cada periodo), y la superficie de cada clase

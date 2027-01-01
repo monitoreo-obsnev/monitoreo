@@ -296,6 +296,26 @@ def _depend(m):
 	return '; '.join(out)
 
 
+# a sentence of monitoreo.trends.change_text
+_CHANGE = re.compile(r'it (?P<a>rose|fell|has no significant trend) until about (?P<y>\S+) \((?P<sa>.+?) per year\) and '
+                     r'(?:(?P<b>rises|falls)(?P<how> faster| more slowly)?|has no significant trend) since \((?P<sb>.+?) per year\)')
+
+
+def _change(m):
+	def one(c):
+		start = {'rose': 'subió', 'fell': 'bajó'}.get(c['a'], 'no tiene tendencia significativa')
+		end = {'rises': 'sube', 'falls': 'baja'}.get(c['b'], 'no tiene tendencia significativa')
+		how = {' faster': ' más deprisa', ' more slowly': ' más despacio'}.get(c['how'], '')
+		return f"{start} hasta alrededor de {c['y']} ({_comma(c['sa'])} por año) y {end}{how} desde entonces ({_comma(c['sb'])} por año)"
+	said = _CHANGE.sub(one, m['said'])
+	said = re.sub(r'\b(?:' + '|'.join(MONTHS) + r')(?=: )', lambda x: MONTHS_ES[MONTHS.index(x[0])], re.sub(r'\bdays (\d+-\d+)(?=: )', r'días \1', said))
+	return (f"la tendencia cambia dentro del periodo (p_change < {_comma(m['a'])}): {said}"
+	        + (f"; y {m['more']} más" if m['more'] else '')
+	        + '. La pendiente de todo el periodo no dice qué pasa ahora. El año es aproximado, y que no haya una tendencia '
+	        'significativa no demuestra que nada cambie'
+	        + (f". Unas {m['k']} de las {m['n']} tendencias probadas pueden parecer que cambian por azar" if m['n'] else ''))
+
+
 def _depend_common(m):
 	out = []
 	for kind, names in re.findall(r'the common trend of the (seasonal|regional) Kendall test(?: \((.+?)\))?(?= and the common trend of the | (?:is|are)$)', m['tests']):
@@ -752,6 +772,8 @@ RULES = [  # (the English text whole, a regular expression; the Spanish one, a t
 	 r'(?P<min>\d+)\): .+', _tests),
 	(r'(?P<tests>the (?:regions|parts of the year) do not share the trend that the .+ Kendall test combines.*?): the homogeneity '
 	 r'test .+', _differ),
+	(r'the trend changes within the period \(p_change < (?P<a>[^)]+)\): (?P<said>.+?)(?:; and (?P<more>\d+) more)?\. The slope of the whole '
+	 r'period does not say .+? nothing changes(?:\. About (?P<k>\d+) of the (?P<n>\d+) trends tested .+)?', _change),
 	(r'(?:(?:(?P<only>the only significant trend)(?: \((?P<name>.+?)\))?|(?P<k>\d+) of the (?P<n>\d+) significant trends(?: \((?P<names>.+?)\))?) (?:is|are) not significant with MK-AR1 \(p_ar1 >= (?P<a>[^)]+)\), which '
 	 r'.+?: (?P<t>\S+) may see .+? before ruling it out)?(?:; )?(?:the years of (?P<h>\d+) significant trends?(?: \((?P<high>.+)\))? depend much on the one '
 	 r'before \(phi above (?P<f>[^),]+), estimated from few years\): .+)?', _depend),

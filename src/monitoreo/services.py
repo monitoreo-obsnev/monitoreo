@@ -4517,7 +4517,7 @@ def _part(step, part):
 
 
 TREND_COLUMNS = ['region', 'part', 'key', 'label', 'n', 'tau', 'z', 'p_value', 'significant', 'slope', 'intercept',
-                 'first_year', 'last_year', 'n_ratio', 'r1', 'p_ar1', 'phi']
+                 'first_year', 'last_year', 'n_ratio', 'r1', 'p_ar1', 'phi', *trends.CHANGE_COLUMNS]
 TREND_ZONE_COLUMNS = ['region', 'feature', 'zone', 'zone_label', 'zone_from', 'zone_to'] + TREND_COLUMNS[1:]
 ZONE_DIFFERENCE_COLUMNS = ['region', 'part', 'key', 'label', 'zone', 'zone_label', 'other_zone', 'other_zone_label', 'n',
                            'tau', 'z', 'p_value', 'p_adjusted', 'significant', 'slope', 'intercept', 'first_year',
@@ -4605,12 +4605,15 @@ def trend_table(region, variable=None, sensor=None, start=None, end=None, step='
 	corrected for the autocorrelation of the
 	yearly values, Hamed & Rao 1998) or 'tfpw' (on the yearly values pre-whitened without their trend, Yue et al.
 	2002): see monitoreo.trends. Whatever TEST, each row has the p-value of mk-ar1 (p_ar1) and its phi, and a warning names the
-	trends significant with TEST that are not with mk-ar1. DESEASONALIZE (step 'annual' only): the value of each year is the mean of its monthly
+	trends significant with TEST that are not with mk-ar1. With 20 years with data or more, each row also says whether the
+	slope changes within the period (a trend that stopped): p_change and, below ALPHA, change_year and the trend until and since
+	it (slope_until, p_until, slope_since, p_since), with a warning in words (trends.slope_change). DESEASONALIZE (step 'annual' only): the value of each year is the mean of its monthly
 	values as anomalies of each month (see trends.deseasonalized_years), not that of all its images, which weighs more
 	the months with more clear images (summer, for the LST of a mountain) and turns a change of the clear days into a
 	trend. Writes the trends to CSV and the chart of the yearly values with their Sen lines to CHART if given.
 	Returns {'rows': [{region, part, key, label, n, tau, z, p_value, significant (p < ALPHA), slope, intercept,
-	first_year, last_year, n_ratio (hamed-rao, mk-ar1), r1 (tfpw), p_ar1, phi}], 'yearly': [{region, part, year, value, n_pixels, n_images,
+	first_year, last_year, n_ratio (hamed-rao, mk-ar1), r1 (tfpw), p_ar1, phi, p_change, change_year, slope_until, p_until,
+	value_until, slope_since, p_since, value_since}], 'yearly': [{region, part, year, value, n_pixels, n_images,
 	coverage}],
 	'seasonal': the seasonal Kendall test of each region over the parts of a monthly or 16-day STEP (Hirsch et al. 1982,
 	with the covariance of the parts of Hirsch & Slack 1984), 'regional': the regional Kendall test of each part over
@@ -4678,10 +4681,13 @@ def trend_table(region, variable=None, sensor=None, start=None, end=None, step='
 	if zone_cuts:
 		rows = sorted((dict(r, **of_zone[r['region']]) for r in rows), key=lambda r: (r['feature'], r['zone'], r['part']))
 	_test_warning(test)
+	unit = _unit(spec, stat)
+	changed = trends.change_warning(rows, alpha, unit, spec.get('season'))
+	if changed:
+		coverage._warn(changed, coverage.TrendChangeWarning)
 	depend = trends.ar1_warning(rows, alpha, test)
 	if depend:
 		coverage._warn(depend, coverage.AutocorrelationWarning)
-	unit = _unit(spec, stat)
 	title = (_title(spec) + f" | trends of the {step}{' (from the months)' if deseasonalize else ''} {metric}, "
 	         f"spatial {stat}{' on common pixels' if common_pixels else ''}{trends.test_note(test)}"
 	         f"{f' by {zone_name(zones)}' if zone_cuts else ''}")
@@ -4706,7 +4712,8 @@ def trend_table(region, variable=None, sensor=None, start=None, end=None, step='
 	depend = trends.zones_ar1_warning(out.get('zone_differences') or [], alpha)
 	if depend:
 		coverage._warn(depend, coverage.AutocorrelationWarning)
-	out['_methods'] = ['trends_mk-ar1'] + [m for m, k in (('trends_seasonal', 'seasonal'), ('trends_regional', 'regional'),
+	tested = any(r['p_change'] is not None for r in rows)
+	out['_methods'] = ['trends_mk-ar1'] + (['trends_change'] if tested else []) + [m for m, k in (('trends_seasonal', 'seasonal'), ('trends_regional', 'regional'),
 	                               ('trends_zones', 'zone_differences')) if out.get(k)]
 	if csv:
 		meta = {'variable': _source_name(variable, source), 'sensor': sensor or '',

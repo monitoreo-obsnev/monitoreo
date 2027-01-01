@@ -120,7 +120,7 @@ the PNOA orthophoto.
   selector of the region when there are several (see
   [Concepts](Concepts#seasonal-profile-of-one-or-two-variables)). Its table and its CSV are the profile: a row per
   region, variable and step of the year, with the years with a value (`n_years`).
-- **One chart per table**: the time series (with the Sen lines of their trends and, if they are long, an overview to
+- **One chart per table**: the time series (with the Sen lines of their trends, also those of each part of the period where a trend changes within it, which a note says in words, and, if they are long, an overview to
   choose the years), the trends of each month (the significant ones in color), the trends of a single part of the year
   (in figures), the comparison of two periods with its difference (with an annual step, the value of each year
   and the mean of each period), and the area of each burn severity class of a fire:

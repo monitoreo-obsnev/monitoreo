@@ -50,7 +50,9 @@ DIFFERENCE_COLUMNS = [('region', 'Region'), ('label', 'Part of the year'), ('zon
                       ('p_adjusted', 'p-value corrected (Holm)'), ('significant', 'They differ'),
                       ('p_ar1_adjusted', 'p (MK-AR1, Holm)')]
 # the columns of some trend tests (monitoreo.trends.TESTS), shown when they have values, and the names of the tests
-TEST_COLUMNS = [('n_ratio', 'n/n*'), ('r1', 'r1 (TFPW)'), ('p_ar1', 'p (MK-AR1)'), ('phi', 'φ (MK-AR1)')]
+TEST_COLUMNS = [('n_ratio', 'n/n*'), ('r1', 'r1 (TFPW)'), ('p_ar1', 'p (MK-AR1)'), ('phi', 'φ (MK-AR1)'),
+                ('p_change', 'p of a change of slope'), ('change_year', 'Changes about'), ('slope_until', "Sen's slope until then"),
+                ('p_until', 'p until then'), ('slope_since', "Sen's slope since then"), ('p_since', 'p since then')]
 TEST_SHORT = {'mk': 'Mann-Kendall', 'mk-ar1': 'MK-AR1', 'hamed-rao': 'Hamed-Rao', 'tfpw': 'TFPW'}  # monitoreo.trends.TEST_SHORT
 COMPARISON_COLUMNS = [('region', 'Region'), ('label', 'Part of the year'), ('reference', 'Reference period'),
                       ('other', 'Other period'), ('difference', 'Difference'),
@@ -155,7 +157,7 @@ def named_steps(res, rows, columns):
 	dates or of the year in which they start; as they are, without such a season. The CSV keeps the dates."""
 	from monitoreo import composite
 	season = res.get('season') or (res.get('args') or {}).get('season')
-	years = ('first_year', 'last_year') if composite.crosses_year(season) else ()  # of the trends, of any step
+	years = ('first_year', 'last_year', 'change_year') if composite.crosses_year(season) else ()  # of the trends, of any step
 	days = ('date', 'start', 'end') if season_of(res) else ()
 	if not years and not days:
 		return rows, columns

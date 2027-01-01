@@ -427,7 +427,8 @@
 				'temporal en este píxel…',
 			chartHelp: 'El botón ⤢ de la gráfica la abre en otra pestaña, desde donde se descarga como imagen.',
 			scaleNote: 'Calculado con píxeles de %s m.', dataSource: 'Datos:', manualOf: 'Qué es (manual):', date: 'Fecha', season_: 'Temporada', to_: ' a ', value: 'Valor', reference: 'Referencia',
-			yearAxis: 'Año', periodMean: 'media', senLine: 'recta de Sen', part: 'Parte del año', significantShort: 'signif.',
+			yearAxis: 'Año', periodMean: 'media', senLine: 'recta de Sen', changeLine: 'recta de cada parte del periodo', changesAbout: 'cambia hacia',
+			senUntil: 'Sen hasta entonces', pUntil: 'p hasta entonces', senSince: 'Sen desde entonces', pSince: 'p desde entonces', part: 'Parte del año', significantShort: 'signif.',
 			yes: 'sí', no: 'no', klass: 'Clase', hectares: 'ha', dnbr: 'dNBR',
 			tooBig: 'La región es demasiado grande para esta app (%s km²; máximo %s km²).',
 			largeOnly: 'La región tiene %s km²: por encima de %s km², esta app solo calcula datos de píxeles de %s m o ' +
@@ -954,7 +955,8 @@
 				'series at this pixel…',
 			chartHelp: 'The ⤢ button of the chart opens it in another tab, where it can be downloaded as an image.',
 			scaleNote: 'Computed on pixels of %s m.', dataSource: 'Data:', manualOf: 'What it is (manual):', date: 'Date', season_: 'Season', to_: ' to ', value: 'Value', reference: 'Reference',
-			yearAxis: 'Year', periodMean: 'mean', senLine: 'Sen line', part: 'Part of the year', significantShort: 'signif.',
+			yearAxis: 'Year', periodMean: 'mean', senLine: 'Sen line', changeLine: 'line of each part of the period', changesAbout: 'changes about',
+			senUntil: 'Sen until then', pUntil: 'p until then', senSince: 'Sen since then', pSince: 'p since then', part: 'Part of the year', significantShort: 'signif.',
 			yes: 'yes', no: 'no', klass: 'Class', hectares: 'ha', dnbr: 'dNBR',
 			tooBig: 'The region is too big for this app (%s km²; at most %s km²).',
 			largeOnly: 'The region has %s km²: above %s km², this app only computes data of pixels of %s m or more ' +
@@ -5198,6 +5200,14 @@
 			series[2 * i] = {pointSize: 5, lineWidth: 0};
 			series[2 * i + 1] = {pointSize: 0, lineWidth: 2, visibleInLegend: false};
 		});
+		// where the trend changes within the period, the line of each part of it, in the colour of the region
+		var changed = regions.filter(function (g) {
+			return rows.some(function (r) { return r.part === part && r.region === g && mo.changeLine(r, r.change_year) !== null; });
+		});
+		changed.forEach(function (g, k) {
+			cols.push({id: 'c' + k, label: g + ' (' + t('changeLine') + ')', type: 'number'});
+			series[2 * regions.length + k] = {pointSize: 0, lineWidth: 3, color: seriesColour(2 * regions.indexOf(g)), visibleInLegend: false};
+		});
 		var value = {}, trend = {};
 		yearly.forEach(function (r) { if (r.part === part) value[r.region + '|' + r.year] = r; });
 		rows.forEach(function (r) { if (r.part === part) trend[r.region] = r; });
@@ -5210,6 +5220,7 @@
 				if (low) c.push({v: hollowStyle(r, seriesColour(2 * i))});
 				c.push({v: tr && tr.slope !== null ? tr.intercept + tr.slope * (y - first) : null});
 			});
+			changed.forEach(function (g) { c.push({v: mo.changeLine(trend[g], y)}); });
 			return {c: c};
 		});
 		return ui.Chart({cols: cols, rows: data}, 'LineChart', coloured({title: t('seeChart') + ' ' +
@@ -5271,19 +5282,23 @@
 					return features.indexOf(a.feature) - features.indexOf(b.feature) || a.zone - b.zone || a.part - b.part;
 				});
 			}
+			var unit = unitText(e, state.trendMetric, null, state.stat);
 			mo.withNotes(runNotes, function () {
 				[mo.testWarning(test, state.lang), mo.ar1Warning(rows, null, test, state.lang),
-					mo.zonesAr1Warning(differences, null, state.lang)].forEach(function (w) { if (w) mo.noteWarning(w); });
+					mo.changeWarning(rows, null, unit, s.season, state.lang), mo.zonesAr1Warning(differences, null, state.lang)].forEach(function (w) { if (w) mo.noteWarning(w); });
 			});
-			var unit = unitText(e, state.trendMetric, null, state.stat);
+			var changes = rows.some(function (r) { return mo.changeLine(r, r.change_year) !== null; });
 			var cols = [t('part'), 'n', 'τ', 'Z', 'p', t('significantShort'), 'p (MK-AR1)', 'φ', unit ? 'Sen (' + unit + '/' +
-				(state.lang === 'es' ? 'año' : 'year') + ')' : 'Sen'].concat(extra ? [extra[0]] : []);
+				(state.lang === 'es' ? 'año' : 'year') + ')' : 'Sen'].concat(extra ? [extra[0]] : [])
+				.concat(changes ? [t('changesAbout'), t('senUntil'), t('pUntil'), t('senSince'), t('pSince')] : []);
 			var regions = regionsOf(rows);
 			var named = zoned || regions.length > 1;
 			if (named) cols.unshift(t(zoned && features.length < 2 ? 'zoneBand' : 'region'));
 			var table = [cols].concat(rows.map(function (r) {
 				var c = [r.label, r.n, num(r.tau, 3), num(r.z, 3), num(r.p_value, 3), r.significant ? t('yes') : t('no'),
-					num(r.p_ar1, 3), num(r.phi, 2), num(r.slope, 3)].concat(extra ? [num(r[extra[1]], 3)] : []);
+					num(r.p_ar1, 3), num(r.phi, 2), num(r.slope, 3)].concat(extra ? [num(r[extra[1]], 3)] : [])
+					.concat(!changes ? [] : mo.changeLine(r, r.change_year) === null ? ['', '', '', '', ''] :
+						[mo.yearName(r.change_year, s.season), num(r.slope_until, 3), num(r.p_until, 3), num(r.slope_since, 3), num(r.p_since, 3)]);
 				if (named) c.unshift(zoned && features.length < 2 ? r.zone_label : r.region);
 				return c;
 			}));
@@ -5319,7 +5334,8 @@
 			widgets.push(ui.Label(fmt(t('scaleNote'), num(scale)), SMALL));
 			widgets.push(csvWidget(rows, (zoned ? ['region', 'feature', 'zone', 'zone_label', 'zone_from', 'zone_to'] : ['region'])
 				.concat(['key', 'label', 'n', 'tau', 'z', 'p_value', 'significant', 'slope', 'intercept', 'first_year', 'last_year',
-					'n_ratio', 'r1', 'p_ar1', 'phi']), name, e));
+					'n_ratio', 'r1', 'p_ar1', 'phi', 'p_change', 'change_year', 'slope_until', 'p_until', 'value_until', 'slope_since',
+					'p_since', 'value_since']), name, e));
 			show(widgets);
 			showPart(parts[0]);
 		}

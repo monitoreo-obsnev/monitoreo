@@ -68,6 +68,31 @@ satellites (test_warning says it). mk-ar1 pays for it with power (a trend of 2 s
 0.15 is found in 63 % of the series instead of 78 %), it takes an abrupt step, whose residuals follow one another, for
 autocorrelation (a late step of 5 standard deviations: 12 % instead of 82 %), and with many tied values it is conservative.
 
+Change of the trend within the period (slope_change): one slope over the whole period says nothing about when the change
+happened, and a trend that stopped years ago is still significant. With CHANGE_YEARS (20) years with data or more, each row
+of a trend table also tests whether the slope is the same all along, as Beaulieu et al. (2024) do with the warming of the
+Earth: a continuous line in two parts that meet in a year c, value = a + b (year - first) + d max(year - c, 0), with errors
+that follow an AR(1), against a single line. T(c) is the t of d, by generalized least squares, and the statistic is the
+largest |T(c)| over every c that leaves CHANGE_SIDE (8) years with data or more up to it and after it. The phi of the errors is
+that of the residuals of the two-part line that fits best, r, corrected for its bias in them, which is larger than in those of one line:
+  phi = (n r + 4) / (n - 8), between 0 and 0.95 (from simulations of 20 to 42 years)
+As c is chosen from the data, the largest |T(c)| does not follow a t (Davies 1987): with the critical value of a year known
+beforehand, changes are found too often. p_change comes from its own distribution without any change, simulated (60 000 to 100 000 series of
+each length, with phi 0.5, CHANGE_T): it is never given below 0.001. In simulations of 20 to 65 years without a change (with
+or without a trend) it is below 0.05 in 1 to 4 % of the series with phi 0 to 0.3, 4 to 5 % with 0.45, 6 to 7 % with 0.6 and 8 to 10 % with 0.75; in 13 % if each year depends also on that two years before (an AR(2)).
+With p_change < ALPHA the row has the year c (change_year) and the trend of the years up to it and after it: Sen's slope of each
+part (slope_until, slope_since; value_until and value_since, its line in the year c) and its p-value (p_until, p_since), the Mann-Kendall test with the n/n* of mk-ar1 at the phi
+above, common to both (each part has too few years to estimate its own). Without it those columns are empty: no year is worth reading.
+What it can say, in simulations (standard deviations, SD, of the residuals): a rise of 5 SD in the first 40 % of 42 years that stops then
+is found in 99 % of the series with phi 0 and 86 % with 0.3 (of 26 years, 84 and 65 %); one that stops at 70 % of the period, only in 36
+and 26 % (11 and 13 %). So a trend without a warning may have stopped in the last years. The year is approximate (80 % within 4 to 6 years of the
+real one). p_since is a bit optimistic, as the year is chosen: where nothing changes since, it is below 0.05 in 4 to 12 %. A trend
+that slows down to half its rate still has p_since < 0.05 in 55 to 90 % of those found, so no significant trend since is not proof that it stopped. An abrupt
+step (a fire, a felling) is not a change of slope and is seldom found: see the yearly values, or breaks_map.
+The test of Pettitt (1979), the usual one for a change, was discarded: its null hypothesis is that nothing changes, not
+that the trend is steady, so that it finds a change in the middle of 98 to 100 % of the straight trends (4 SD), and in 11 to 42 % of the
+series without any, with phi 0.3 to 0.6 (Serinaldi & Kilsby 2016). Two halves fixed beforehand give the wrong year.
+
 False discovery rate (FDR): a map of a trend tests one hypothesis on each pixel, so that with ALPHA = 0.05 about 5 %
 of the pixels without a trend come out significant. FDR = q (off by default) controls instead the expected share of
 false discoveries among the significant pixels with the procedure of Benjamini & Hochberg (1995): with the m p-values
@@ -151,6 +176,14 @@ References (monitoreo.references gives them, with those of the data, with each r
     Dietz, E. J., & Killeen, T. J. (1981). A nonparametric multivariate test for monotone trend with pharmaceutical
       applications. Journal of the American Statistical Association, 76(373), 169–174.
       https://doi.org/10.1080/01621459.1981.10477624
+    Beaulieu, C., Gallagher, C., Killick, R., Lund, R., & Shi, X. (2024). A recent surge in global warming is not
+      detectable yet. Communications Earth & Environment, 5, 576. https://doi.org/10.1038/s43247-024-01711-1
+    Davies, R. B. (1987). Hypothesis testing when a nuisance parameter is present only under the alternative.
+      Biometrika, 74(1), 33–43. https://doi.org/10.1093/biomet/74.1.33
+    Pettitt, A. N. (1979). A non-parametric approach to the change-point problem. Journal of the Royal Statistical
+      Society: Series C (Applied Statistics), 28(2), 126–135. https://doi.org/10.2307/2346729
+    Serinaldi, F., & Kilsby, C. G. (2016). The importance of prewhitening in change point analysis under persistence.
+      Stochastic Environmental Research and Risk Assessment, 30(2), 763–777. https://doi.org/10.1007/s00477-015-1041-5
     Gelman, A., & Stern, H. (2006). The difference between "significant" and "not significant" is not itself
       statistically significant. The American Statistician, 60(4), 328–331. https://doi.org/10.1198/000313006X152649
     Santer, B. D., Wigley, T. M. L., Boyle, J. S., Gaffen, D. J., Hnilo, J. J., Nychka, D., Parker, D. E., & Taylor,
@@ -193,6 +226,20 @@ LIBERAL = {'mk': 13, 'mk-ar1': 6, 'hamed-rao': 16, 'tfpw': 14}  # % of false tre
 AR1_HIGH = 0.6  # estimated phi over which ar1_warning says that mk-ar1 falls short too if the real one is as high (in simulations of
 # 26 years, 9 % of false trends at a real phi of 0.6, 12 % at 0.8). A low estimate does not rule it out: with a real phi of 0.6, few
 # of the false trends have an estimated one over it
+CHANGE_YEARS = 20  # years with data that the test of a change of slope needs (slope_change)
+CHANGE_SIDE = 8  # and those on each side of the change, as mk-ar1
+CHANGE_MAX = 0.95  # the highest phi of that test
+CHANGE_P = (0.5, 0.2, 0.1, 0.05, 0.02, 0.01, 0.005, 0.002, 0.001)
+# the largest |T(c)| of slope_change that series of N years without a change, of an AR(1) with phi 0.5, exceed with each
+# probability of CHANGE_P (simulations; between two N, interpolated in 1 / N)
+CHANGE_T = {20: (0.97, 1.7, 2.34, 3.03, 3.91, 4.57, 5.22, 6.05, 6.58),
+            22: (1.04, 1.78, 2.41, 3.07, 3.93, 4.58, 5.31, 6.11, 6.89),
+            25: (1.12, 1.86, 2.48, 3.1, 3.95, 4.61, 5.24, 6.05, 6.7),
+            30: (1.19, 1.93, 2.5, 3.08, 3.84, 4.44, 5.03, 5.77, 6.35),
+            40: (1.28, 1.98, 2.5, 3.02, 3.68, 4.2, 4.71, 5.4, 5.96),
+            55: (1.35, 2.01, 2.47, 2.91, 3.52, 3.97, 4.39, 4.93, 5.4),
+            80: (1.43, 2.06, 2.46, 2.85, 3.34, 3.69, 4.03, 4.5, 4.81),
+            110: (1.48, 2.08, 2.46, 2.81, 3.26, 3.58, 3.88, 4.32, 4.63)}
 TIE = 1e-6  # values without their trend that differ by less than TIE (relative) are tied (rounding of the slope and
 # the float32 values of Earth Engine)
 FDR_BINS = 1200  # bins of log10 p for the threshold of Benjamini-Hochberg: 100 per decade, 2.3 % of p wide each
@@ -1091,11 +1138,12 @@ def deseasonalized_years(monthly, min_months=None):
 	return out
 
 
-def trend_rows(yearly, step, first=None, min_years=MIN_YEARS, alpha=0.05, test='mk'):
+def trend_rows(yearly, step, first=None, min_years=MIN_YEARS, alpha=0.05, test='mk', change=True):
 	"""Trend of each region and part of YEARLY ([{region, part, year, value}]) with the trend test TEST (TESTS):
 	[{region, part, key, label, n, tau, z, p_value, significant, slope, intercept, first_year, last_year, n_ratio,
 	r1, p_ar1, phi}], significant if p_value < ALPHA; n_ratio (n/n*, hamed-rao and mk-ar1) and r1 (tfpw) None for the other
-	tests; p_ar1 and phi, whatever TEST, the p-value and the phi of the test mk-ar1 (None with fewer than AR1_YEARS years)."""
+	tests; p_ar1 and phi, whatever TEST, the p-value and the phi of the test mk-ar1 (None with fewer than AR1_YEARS years). With
+	CHANGE, also CHANGE_COLUMNS: whether the slope changes within the period (None with fewer than CHANGE_YEARS years)."""
 	test = check_test(test)
 	groups = {}
 	for r in yearly:
@@ -1116,8 +1164,170 @@ def trend_rows(yearly, step, first=None, min_years=MIN_YEARS, alpha=0.05, test='
 		            'significant': bool(ok and p < alpha), 'slope': slope, 'intercept': intercept,
 		            'first_year': min(valid) if valid else None, 'last_year': max(valid) if valid else None,
 		            'n_ratio': t['n_ratio'] if ok else None, 'r1': t['r1'] if ok else None,
-		            'p_ar1': ar1['p_value'], 'phi': ar1['phi']})
+		            'p_ar1': ar1['p_value'], 'phi': ar1['phi'],
+		            **(change_columns(years, values, alpha) if change else {})})
 	return out
+
+
+def _hinges(ts, ys, phi):
+	"""[(T, rss, i, residuals)] of the line in two parts of YS against TS (years from the first) that meet in ts[i], for every i
+	with CHANGE_SIDE years or more on each side, by generalized least squares with the AR(1) errors of PHI (ordinary with 0)."""
+	n = len(ts)
+
+	def white(v):  # independent errors: each value minus phi^gap times the one before (years may be missing)
+		out = [v[0]]
+		for j in range(1, n):
+			r = phi ** (ts[j] - ts[j - 1])
+			out.append((v[j] - r * v[j - 1]) / math.sqrt(1 - r * r))
+		return out
+
+	def dot(a, b):
+		return sum(x * y for x, y in zip(a, b))
+
+	def minus(v, base):  # V without its projection on each (orthogonal) vector of BASE
+		for b in base:
+			k = dot(v, b) / dot(b, b)
+			v = [x - k * y for x, y in zip(v, b)]
+		return v
+	one = white([1.0] * n)
+	base = [one, minus(white([float(t) for t in ts]), [one])]
+	y = minus(white(ys), base)
+	out, total = [], dot(y, y)
+	for i in range(CHANGE_SIDE - 1, n - CHANGE_SIDE):
+		h = minus(white([max(float(t - ts[i]), 0.0) for t in ts]), base)
+		hh, hy = dot(h, h), dot(h, y)
+		rss = max(total - hy * hy / hh, 0.0)
+		t = math.copysign(math.inf, hy) if rss == 0 else hy / math.sqrt(hh * rss / (n - 3))
+		out.append((t, rss, i, [a - hy / hh * b for a, b in zip(y, h)]))
+	return out
+
+
+def change_p(t, n):
+	"""The p-value of T, the largest |T(c)| of slope_change, with N years: from CHANGE_T, log-linear between its values, and
+	never below the last of CHANGE_P."""
+	t, sizes = abs(t), sorted(CHANGE_T)
+	n = min(max(n, sizes[0]), sizes[-1])
+	b = next(k for k in sizes if k >= n)
+	a = max((k for k in sizes if k <= n))
+	w = 0.0 if a == b else (1 / a - 1 / n) / (1 / a - 1 / b)
+	cuts = [x + w * (y - x) for x, y in zip(CHANGE_T[a], CHANGE_T[b])]
+	if t >= cuts[-1]:
+		return CHANGE_P[-1]
+	if t <= cuts[0]:
+		return 1 - (1 - CHANGE_P[0]) * t / cuts[0]
+	i = next(j for j in range(1, len(cuts)) if t < cuts[j])
+	low, high = math.log(CHANGE_P[i - 1]), math.log(CHANGE_P[i])
+	return math.exp(low + (high - low) * (t - cuts[i - 1]) / (cuts[i] - cuts[i - 1]))
+
+
+def slope_change(years, values):
+	"""{year, p_value, phi, t} of the test of a change of the slope of VALUES against YEARS in an unknown year (see the docstring of
+	the module): year, the last one of the first part, the most likely change; None with fewer than CHANGE_YEARS years with data."""
+	pts = sorted((x, float(y)) for x, y in zip(years, values) if y is not None)
+	n = len(pts)
+	if n < CHANGE_YEARS:
+		return None
+	ts, mean = [x - pts[0][0] for x, _ in pts], sum(y for _, y in pts) / n
+	ys = [y - mean for _, y in pts]
+	tiny = n * (TIE * max(abs(y) for _, y in pts)) ** 2  # differences of rounding
+	slope = sum((t - sum(ts) / n) * y for t, y in zip(ts, ys)) / sum((t - sum(ts) / n) ** 2 for t in ts)
+	line = [y - slope * (t - sum(ts) / n) for t, y in zip(ts, ys)]
+	if sum(e * e for e in line) <= tiny:  # all on one line
+		return {'year': None, 'p_value': 1.0, 'phi': 0.0, 't': 0.0}
+	_, rss, i, e = min(_hinges(ts, ys, 0.0), key=lambda h: h[1])
+	if rss <= tiny:  # all on a line in two parts
+		return {'year': pts[i][0], 'p_value': CHANGE_P[-1], 'phi': 0.0, 't': math.inf}
+	at = dict(zip(ts, e))
+	pairs = [at[t] * at[t + 1] for t in ts if t + 1 in at]
+	r = sum(pairs) / len(pairs) * (n - 1) / rss if pairs else 0.0
+	phi = min(max((n * r + 4) / (n - 8), 0.0), CHANGE_MAX)
+	t, _, i, _ = max(_hinges(ts, ys, phi), key=lambda h: abs(h[0]))
+	return {'year': pts[i][0], 'p_value': change_p(t, n), 'phi': phi, 't': t}
+
+
+CHANGE_COLUMNS = ('p_change', 'change_year', 'slope_until', 'p_until', 'value_until', 'slope_since', 'p_since', 'value_since')
+
+
+def change_parts(years, values, year):
+	"""[(years, values)] with data up to YEAR (change_year) and after it."""
+	pts = sorted((x, y) for x, y in zip(years, values) if y is not None)
+	return [tuple(map(list, zip(*part))) for part in ([p for p in pts if p[0] <= year], [p for p in pts if p[0] > year])]
+
+
+def change_columns(years, values, alpha=0.05):
+	"""The CHANGE_COLUMNS of a row of trend_rows: p_change (slope_change) and, if it is below ALPHA, the year and the trend of each
+	part, with the value of its Sen line in that year (value_until, value_since, for the charts); the others, None."""
+	out = dict.fromkeys(CHANGE_COLUMNS)
+	found = slope_change(years, values)
+	if found is None:
+		return out
+	out['p_change'] = found['p_value']
+	if found['p_value'] >= alpha or found['year'] is None:
+		return out
+	out['change_year'] = found['year']
+	for name, (x, y) in zip(('until', 'since'), change_parts(years, values, found['year'])):
+		n, _, z, _ = mann_kendall(x, y)
+		out[f'slope_{name}'], out[f'value_{name}'] = sen(x, y, found['year'])
+		out[f'p_{name}'] = math.erfc(abs(z) / math.sqrt(ar1_ratio(n, found['phi'])) / math.sqrt(2))
+	return out
+
+
+def change_lines(row):
+	"""[(first year, last year, slope, value in the year of the change, p-value)] of the Sen line of each part of the trend ROW
+	(trend_rows) that changes, for the charts; [] without a change."""
+	if row.get('change_year') is None:
+		return []
+	return [(row['first_year'], row['change_year'], row['slope_until'], row['value_until'], row['p_until']),
+	        (row['change_year'], row['last_year'], row['slope_since'], row['value_since'], row['p_since'])]
+
+
+def _signed(v, es=False):
+	"""V with its sign and 2 significant figures, without exponent: +0.0066, -0.000032, +1200."""
+	if not v:
+		return '0'
+	rounded = float(f'{v:.1e}')
+	text = f'{rounded:+.{max(0, 1 - math.floor(math.log10(abs(rounded))))}f}'
+	return text.replace('.', ',') if es else text
+
+
+def change_text(row, unit=None, season=None, alpha=0.05, lang='en'):
+	"""What the change of the trend ROW (trend_rows) says, in words, in LANG ('en' or 'es'), or None without a change: «it rose
+	until about 2000 (+0.0066 per year) and has no significant trend since (+0.000032 per year)»."""
+	if row.get('change_year') is None:
+		return None
+	es = lang == 'es'
+	year = composite.year_name(int(row['change_year']), season)
+	a, b = row['slope_until'], row['slope_since']
+	first, then = row['p_until'] < alpha and a != 0, row['p_since'] < alpha and b != 0
+	unit = (unit or '').strip('[]').replace('unitless', '')  # as services gives it: '[%]', '[unitless]'
+	per = f"{f' {unit}' if unit else ''} {'por año' if es else 'per year'}"
+	a_text, b_text = (f'({_signed(v, es)}{per})' for v in (a, b))
+	how = ''
+	if first and then and a * b > 0 and abs(a) != abs(b):
+		how = ((' más deprisa' if es else ' faster') if abs(b) > abs(a) else (' más despacio' if es else ' more slowly'))
+	if es:
+		start = (('subió' if a > 0 else 'bajó') if first else 'no tiene tendencia significativa') + f' hasta alrededor de {year} {a_text}'
+		end = (('sube' if b > 0 else 'baja') + how if then else 'no tiene tendencia significativa') + f' desde entonces {b_text}'
+		return f'{start} y {end}'
+	start = ('it ' + ('rose' if a > 0 else 'fell') if first else 'it has no significant trend') + f' until about {year} {a_text}'
+	end = (('rises' if b > 0 else 'falls') + how if then else 'has no significant trend') + f' since {b_text}'
+	return f'{start} and {end}'
+
+
+def change_warning(rows, alpha=0.05, unit=None, season=None):
+	"""The warning of the trends ROWS (trend_rows) whose slope changes within the period (p_change < ALPHA), or None."""
+	found = [r for r in rows if r.get('change_year') is not None]
+	if not found:
+		return None
+	several = len({r['region'] for r in rows}) > 1
+	names = [' '.join(([str(r['region'])] if several else []) + ([r['label']] if r['part'] else [])) for r in found]
+	said = [f"{f'{name}: ' if name else ''}{change_text(r, unit, season, alpha)}" for name, r in zip(names, found)][:3]
+	tested = sum(r.get('p_change') is not None for r in rows)
+	return (f"the trend changes within the period (p_change < {alpha:g}): {'; '.join(said)}"
+	        + (f'; and {len(found) - 3} more' if len(found) > 3 else '')
+	        + '. The slope of the whole period does not say what happens now. The year is approximate, and no significant trend '
+	        'is not proof that nothing changes'
+	        + (f'. About {round(tested * alpha)} of the {tested} trends tested may seem to change by chance' if tested * alpha >= 0.5 else ''))
 
 
 def ar1_warning(rows, alpha=0.05, test='mk'):
@@ -1423,7 +1633,7 @@ def zone_differences(yearly, step, first=None, min_years=MIN_YEARS, alpha=0.05, 
 				        for y, p in sorted(set(zones[a]) & set(zones[b]))]
 				if deseasonalize:
 					pair = deseasonalized_years(pair)
-				for t in trend_rows(pair, step, first, min_years, alpha, test):
+				for t in trend_rows(pair, step, first, min_years, alpha, test, change=False):
 					rows.append({**{k: t[k] for k in ('region', 'part', 'key', 'label')}, 'zone': a[0], 'zone_label': a[1],
 					             'other_zone': b[0], 'other_zone_label': b[1],
 					             **{k: v for k, v in t.items() if k not in ('region', 'part', 'key', 'label')}})

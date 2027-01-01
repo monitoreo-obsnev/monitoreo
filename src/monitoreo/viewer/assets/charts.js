@@ -14,7 +14,8 @@ MO.chart = (() => {
 		'class', 'dnbr_min', 'dnbr_max',
 		'rdnbr_min', 'rdnbr_max', 'ha', 'scale_m', 'mean', 'median', 'std', 'cv', 'p10', 'p90', 'min', 'max', 'percent',
 		'value_from', 'value_to', 'year', 'zone', 'zone_from', 'zone_to', 'p25', 'p50', 'p75', 'p5', 'p95', 'distance_m',
-		'lon', 'lat', 'elevation', 'n_pixels', 'doy', 'n_years', 'mode', 'group', 'count', 'n_ratio', 'r1', 'p_ar1', 'phi', 'observations', 'observations_all',
+		'lon', 'lat', 'elevation', 'n_pixels', 'doy', 'n_years', 'mode', 'group', 'count', 'n_ratio', 'r1', 'p_ar1', 'phi', 'p_change', 'change_year',
+		'slope_until', 'p_until', 'value_until', 'slope_since', 'p_since', 'value_since', 'observations', 'observations_all',
 		'coverage', 'coverage_reference', 'coverage_other', 'partial', 'low_coverage', 'no_data_ha', 'reference_median', 'reference_mad', 'S95', 'minimum_effect', 'impact', 'impact_pct', 'impact_mad',
 		'DIT_years', 'RRT_years', 'RET_years', 'recovered_pct', 'z_min_first_year', 'z_max_first_year',
 		'steps_abs_z_over_2_after', 'sen_before', 'p_before', 'sen_after', 'p_after', 'amplitude_before',
@@ -36,6 +37,8 @@ MO.chart = (() => {
 		elevation: 'Altitud (m)', variable: 'Variable', part: 'Paso del año', doy: 'Día del año',
 		n_years: 'Años', mode: 'Clase mayoritaria', mode_label: 'Clase mayoritaria (nombre)', group: 'Bioma (código)',
 		group_label: 'Bioma', count: 'Píxeles', n_ratio: 'n/n*', r1: 'r1 (TFPW)', p_ar1: 'p (MK-AR1)', phi: 'φ',
+		p_change: 'p del cambio de pendiente', change_year: 'Cambia hacia', slope_until: 'Pendiente hasta entonces', p_until: 'p hasta entonces',
+		slope_since: 'Pendiente desde entonces', p_since: 'p desde entonces',
 		observations: 'Observaciones válidas por píxel con datos', observations_all: 'Observaciones válidas por píxel de la región', coverage: 'Cobertura',
 		coverage_reference: 'Cobertura (ref.)', coverage_other: 'Cobertura (otro)', partial: 'Paso incompleto (1)',
 		no_data_ha: 'Hectáreas sin datos', low_coverage: 'Ve menos región que los demás pasos (1)',
@@ -65,6 +68,8 @@ MO.chart = (() => {
 		elevation: 'Elevation (m)', variable: 'Variable', part: 'Step of the year', doy: 'Day of the year',
 		n_years: 'Years', mode: 'Majority class', mode_label: 'Majority class (name)', group: 'Biome (code)',
 		group_label: 'Biome', count: 'Pixels', n_ratio: 'n/n*', r1: 'r1 (TFPW)', p_ar1: 'p (MK-AR1)', phi: 'φ',
+		p_change: 'p of the change of slope', change_year: 'Changes about', slope_until: 'Slope until then', p_until: 'p until then',
+		slope_since: 'Slope since then', p_since: 'p since then',
 		observations: 'Valid observations per pixel with data', observations_all: 'Valid observations per pixel of the region', coverage: 'Coverage',
 		coverage_reference: 'Coverage (ref.)', coverage_other: 'Coverage (other)', partial: 'Incomplete step (1)',
 		no_data_ha: 'Hectares without data', low_coverage: 'Sees less of the region than the other steps (1)',
@@ -79,13 +84,13 @@ MO.chart = (() => {
 		direction_given: 'Change given', unit: 'Unit', scale_m: 'Pixel size (m)',
 	};
 	// columns of some trend tests only, and of the tables made since the coverage: left out when they are empty
-	const OPTIONAL = ['n_ratio', 'r1', 'p_ar1', 'phi', 'observations_all', 'coverage', 'coverage_reference', 'coverage_other', 'partial', 'low_coverage'];
+	const OPTIONAL = ['n_ratio', 'r1', 'p_ar1', 'phi', 'p_change', 'change_year', 'slope_until', 'p_until', 'slope_since', 'p_since', 'observations_all', 'coverage', 'coverage_reference', 'coverage_other', 'partial', 'low_coverage'];
 	// the trend tests (monitoreo.trends.TEST_SHORT)
 	const TESTS = {mk: 'Mann-Kendall', 'mk-ar1': 'MK-AR1', 'hamed-rao': 'Hamed-Rao', tfpw: 'TFPW'};
 	const TABLES = {
 		series: ['region', 'date', 'value', 'n_images', 'n_pixels', 'coverage', 'partial', 'low_coverage'],
 		trends: ['region', 'label', 'slope', 'p_value', 'significant', 'p_ar1', 'phi', 'tau', 'z', 'n', 'intercept', 'first_year', 'last_year',
-			'n_ratio', 'r1'],
+			'n_ratio', 'r1', 'p_change', 'change_year', 'slope_until', 'p_until', 'slope_since', 'p_since'],
 		comparison: ['region', 'label', 'reference', 'other', 'difference', 'std_reference', 'std_other', 'n_reference',
 			'n_other', 'coverage_reference', 'coverage_other'],
 		burn_severity: ['region', 'label', 'class', 'dnbr_min', 'dnbr_max', 'rdnbr_min', 'rdnbr_max', 'ha'],
@@ -999,11 +1004,11 @@ MO.chart = (() => {
 		const cols = (only || TABLES[kind] || (RBR_BASE.every((c) => all.includes(c)) ? RBR_STATS : all))
 			.filter((c) => rows.length && c in rows[0] && (!OPTIONAL.includes(c) || rows.some((r) => r[c] != null && r[c] !== '')));
 		const cell = (c, v) => season && c === 'date' && v ? stepName(v, result) :
-			named && ['year', 'first_year', 'last_year'].includes(c) && Number.isFinite(v) ? yearName(v, named) :
+			named && ['year', 'first_year', 'last_year', 'change_year'].includes(c) && Number.isFinite(v) ? yearName(v, named) :
 			c === 'significant' ? (v ? L('yes', 'sí') : 'no') :
-			['p_value', 'p_ar1', 'p_before', 'p_after'].includes(c) ? MO.pValue(v) :
+			['p_value', 'p_ar1', 'p_before', 'p_after', 'p_change', 'p_until', 'p_since'].includes(c) ? MO.pValue(v) :
 			MO.es && ['series', 'direction', 'direction_given'].includes(c) ? (VALUES_ES[v] || v || '–') :
-			typeof v === 'number' ? (['n', 'n_images', 'n_pixels', 'first_year', 'last_year', 'class', 'n_reference', 'n_other',
+			typeof v === 'number' ? (['n', 'n_images', 'n_pixels', 'first_year', 'last_year', 'change_year', 'class', 'n_reference', 'n_other',
 				'doy', 'n_years'].includes(c) ? String(v) : MO.num(v)) : (v ?? '–');
 		return el('div', {class: 'table-wrap'}, el('table', {class: 'data'},
 			el('thead', {}, el('tr', {}, cols.map((c) => el('th', {scope: 'col'}, season && c === 'date' ? SEASON : (HEADS[kind] || {})[c] || COLUMNS[c] || c)))),
@@ -1023,6 +1028,7 @@ MO.chart = (() => {
 				if ('zone_label' in r) r.zone_label = shownName(r.zone_label);
 			}
 			if (result.yearly) result = Object.assign({}, result, {yearly: result.yearly.map((r) => Object.assign({}, r, {region: shownName(r.region)}))});
+			if (result.changes) result = Object.assign({}, result, {changes: result.changes.map((c) => Object.assign({}, c, {region: shownName(c.region)}))});
 			if (result.sen) result = Object.assign({}, result, {sen: result.sen.map((s) => Object.assign({}, s, {region: shownName(s.region)}))});
 		}
 		// the names of the classes of its table: those of the result, in the language of the report (its CSV has them as
@@ -1045,8 +1051,12 @@ MO.chart = (() => {
 			// by zones: whether their trends differ is not read from the test of each one
 			zonesNote = result.zones_note ? [el('p', {class: 'hint'}, result.zones_note)] :
 				inSteps && (result.classes || []).length > 8 ? [el('p', {class: 'hint'}, MORE_CLASSES)] : [];
+		// the trends shown that change within the period, in words (publish._trend_changes)
+		const changesNote = el('div', {});
 		const draw = async (subset) => {
 			box.replaceChildren();
+			changesNote.replaceChildren(...(result.changes || []).filter((c) => subset.some((r) => (r.region || '') === (c.region || '') && (r.key ?? null) === (c.key ?? null)))
+				.map((c) => el('p', {class: 'hint'}, [new Set(subset.map((r) => r.region)).size > 1 && c.region, c.label, c.text].filter(Boolean).join(': '))));
 			note.hidden = !(inSteps && subset.some(lowArea) || ['series', 'doy', 'anomalies'].includes(kind) && !result.bars && subset.some(hollow) ||
 				kind === 'comparison' && subset.length === 1 && (result.yearly || []).some((r) => r.region === subset[0].region && hollow(r)));
 			partialNote.hidden = !(['series', 'doy'].includes(kind) && subset.some(partial) ||
@@ -1121,7 +1131,7 @@ MO.chart = (() => {
 				el('button', {type: 'button', class: 'button small', onclick: () => every(true)}, L('All', 'Todos')),
 				el('button', {type: 'button', class: 'button small', onclick: () => every(false)}, L('None', 'Ninguno'))));
 		}
-		container.append(box, note, partialNote, ...zonesNote);
+		container.append(box, changesNote, note, partialNote, ...zonesNote);
 		await draw(current);
 		views.push(() => draw(current));
 		return {rows, table: () => table(rows, kind, result)};

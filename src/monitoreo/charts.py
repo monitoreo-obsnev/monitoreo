@@ -204,10 +204,14 @@ def _png(fig, path=None):
 
 def trends_png(yearly, trends, path=None, title=None, ylabel=None, dpi=120, source=None, season=None):
 	"""PNG (bytes) of the yearly values of each part of the year (YEARLY: [{region, part, year, value}]) with the Sen
-	line of its trend (TRENDS: rows of monitoreo.trends.trend_rows), a panel per part and a colour per region; hollow,
+	line of its trend (TRENDS: rows of monitoreo.trends.trend_rows), dashed, and where the trend changes within the period, the
+	line of each part of it, solid (trends.change_lines); a panel per part and a colour per region; hollow,
 	the values of a part of the region (timeseries.hollow, with coverage in YEARLY). With the SEASON of the series,
 	if it crosses the new year, its years are seasons ('2022-23')."""
 	from matplotlib.figure import Figure
+
+	from .composite import year_name
+	from .trends import change_lines
 
 	parts = sorted({t['part'] for t in trends})
 	regions = []
@@ -234,9 +238,13 @@ def trends_png(yearly, trends, path=None, title=None, ylabel=None, dpi=120, sour
 			if t and t['slope'] is not None and pts:
 				x0, x1 = pts[0][0], pts[-1][0]
 				ax.plot([x0, x1], [t['intercept'], t['intercept'] + t['slope'] * (x1 - x0)], '--', color=color, lw=1)
+				for a, b, slope, at, _ in change_lines(t):
+					ax.plot([a, b], [at + slope * (x - t['change_year']) for x in (a, b)], '-', color=color, lw=1.6)
 				label = label or t['label']
 				if len(regions) == 1:
 					label += f"  {t['slope']:+.3g}/year, p={t['p_value']:.2g}"
+					if t.get('change_year') is not None:
+						label += f"; changes about {year_name(t['change_year'], season)}"
 		ax.set_title(label, fontsize=8)
 		_year_axis(ax, season, 5)
 		ax.tick_params(labelsize=7)

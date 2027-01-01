@@ -3578,7 +3578,11 @@ mo_download_variables <- function(recipe, area, folder, layer = NULL, only = NUL
 #'   it (Gelman & Stern 2006).
 #' @return A data.frame (region, part (the part of the year as a number: the month, the 16-day period or 0 for
 #'   the year; that of \code{part} of the trend maps), key, label, n, tau, z, p_value, significant, slope (per year), intercept, first_year,
-#'   last_year, n_ratio (n/n* of hamed-rao and mk-ar1), r1 (the lag-1 autocorrelation removed by tfpw), p_ar1, phi) with the attributes yearly (the yearly values), chart and the attributes title, unit, ylabel (title of
+#'   last_year, n_ratio (n/n* of hamed-rao and mk-ar1), r1 (the lag-1 autocorrelation removed by tfpw), p_ar1, phi, and, with
+#'   20 years with data or more, whether the slope changes within the period, e.g. a rise that stopped years ago: p_change (the p-value of that change,
+#'   Beaulieu et al. 2024) and, below \code{alpha}, change_year (about when, the last year before it), slope_until, p_until, slope_since and p_since (Sen's slope
+#'   and its p-value up to that year and after it) and value_until and value_since (those lines in change_year), with a
+#'   warning that says it in words) with the attributes yearly (the yearly values), chart and the attributes title, unit, ylabel (title of
 #'   the y axis of the chart), scale, csv, references and credits (see \code{mo_references()}), and seasonal and
 #'   regional: data.frames of the seasonal Kendall test of each region over the parts of a monthly or 16-day step
 #'   (Hirsch et al. 1982; z_corrected and p_corrected with the covariance of the parts, Hirsch & Slack 1984) and of the
@@ -3594,7 +3598,10 @@ mo_download_variables <- function(recipe, area, folder, layer = NULL, only = NUL
 #'   the method, of the region, of Google Earth Engine and of MonitorEO, and the credits that the terms of use of the
 #'   data ask for. \code{mo_references()} prints them. The files that it writes have a README next to them (attribute or
 #'   element \code{readme}): what each column or band is, with its unit, how it was computed and how to cite it.
-#' @references Gelman, A., & Stern, H. (2006). The difference between "significant" and "not significant" is not itself
+#' @references Beaulieu, C., Gallagher, C., Killick, R., Lund, R., & Shi, X. (2024). A recent surge in global warming is
+#'   not detectable yet. Communications Earth & Environment, 5, 576. \doi{10.1038/s43247-024-01711-1}
+#'
+#' Gelman, A., & Stern, H. (2006). The difference between "significant" and "not significant" is not itself
 #'   statistically significant. The American Statistician, 60(4), 328--331. \doi{10.1198/000313006X152649}
 #'
 #' Holm, S. (1979). A simple sequentially rejective multiple test procedure. Scandinavian Journal of Statistics, 6(2),
