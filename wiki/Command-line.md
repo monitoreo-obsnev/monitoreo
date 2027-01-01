@@ -135,12 +135,15 @@ any, they say so. A sensor Terra or Aqua for a variable of MODIS is an
 error that says both are sensor `Modis` and gives the collection of Aqua (`--collection MODIS/061/MYD13Q1`).
 
 ```
-SITE_ID    NAME                       DESIG                                               COUNTRY  ISO3  REP_AREA
-68175      Parque Nacional de Doñana  Wetland of International Importance (Ramsar Site)   Spain    ESP   1116
-389012     Doñana                     Parque Nacional                                     Spain    ESP   534.2
-555722013  Doñana                     Special Areas of Conservation (Habitats Directive)  Spain    ESP   1281
-555580771  Doñana                     Special Protection Area (Birds Directive)           Spain    ESP   1283
+SITE_ID    NAME                       DESIG                                               COUNTRY  ISO3  REP_AREA  VERTICES
+68175      Parque Nacional de Doñana  Wetland of International Importance (Ramsar Site)   Spain    ESP   1116      6009
+389012     Doñana                     Parque Nacional                                     Spain    ESP   534.2     1336
+555722013  Doñana                     Special Areas of Conservation (Habitats Directive)  Spain    ESP   1281      6318
+555580771  Doñana                     Special Protection Area (Birds Directive)           Spain    ESP   1283      6318
 ```
+
+`VERTICES` is the number of vertices of the outline. An area with very few for its size has `True` in the column
+`COARSE_OUTLINE`, which only comes when there is one: maybe an approximate outline ([Regions](Concepts#regions)).
 
 `monitoreo burnt` finds the burnt areas of EFFIS in a region (from 2016) or a country (from 2000), the largest first; their
 [official perimeter](Concepts#official-perimeters) is `--region '{"effis_id": ID}'`, and that of an activation of

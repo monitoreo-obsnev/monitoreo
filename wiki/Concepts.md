@@ -1725,7 +1725,18 @@ With any of them, `within` keeps only its part inside another region
   accents do not matter (`monfrague` finds *Monfragüe*; `donana`, *Doñana*): in the name, the longest word of the text may
   have at most one accent (of a vowel, ñ or ç) that was not written, or the two of «-ção». When no name has the
   text, the closest ones come (`monfrage` gives *Monfragüe*), marked as suggestions (`closest`): check which one it is before using it. The Earth
-  Engine app does not give the closest ones. Some examples:
+  Engine app does not give the closest ones.
+- **Check the outline before computing, above all in lagoons, lakes and coasts.** Some areas of the WDPA are drawn with very few
+  vertices. The Ramsar site of the Mar Menor (102876) has 13 for 154 km²: it takes in land, salt pans and open sea, and
+  leaves part of the lagoon out. Its Special Area of Conservation (555524031) has 4,650 and follows the shore. The search gives
+  the number of vertices (`VERTICES`, in Python, R, MCP and the command line) and marks in every tool the outlines with very few
+  for their size (`COARSE_OUTLINE`; "maybe an approximate outline"). The rule: the mean distance between vertices (the perimeter
+  divided by their number) is over 15 % of the side of a square of the same area. When the detailed outlines of 20 wetlands of
+  Spain, France, Italy and Portugal were simplified to that point, about 10 % of their area was misplaced, and more beyond it. It is
+  a notice, not a measure of the error: an area whose limits really are straight lines is marked too, and so can be a
+  small round lagoon with a right outline; an outline with many vertices can be misplaced or include land. Look at it
+  on the map.
+- **Some WDPA IDs:**
 
   | Protected area | WDPA ID |
   |---|---|

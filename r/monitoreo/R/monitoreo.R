@@ -970,7 +970,9 @@ not_contained <- function(rows, text, what, hint = NULL) {
 #' @param designation \code{"ramsar"}: only the Ramsar sites (Wetlands of International Importance; those that the
 #'   WDPA has only as points are not there).
 #' @return A data.frame of the protected areas whose name contains \code{text} (SITE_ID is the WDPA ID, for
-#'   \code{mo_wdpa()}), with their designation, IUCN category, country and area (km2). When none does, those with the
+#'   \code{mo_wdpa()}), with their designation, IUCN category, country, area (km2) and the
+#'   vertices of their outline (VERTICES; COARSE_OUTLINE is \code{TRUE} when they are very few for its size: maybe an
+#'   approximate outline, which does not follow the shore of a lake). When none does, those with the
 #'   closest names (a typo), with a message and the column closest.
 #' @references UNEP-WCMC & IUCN (year). Protected Planet: The World Database on Protected Areas (WDPA) [On-line], month
 #'   and year of the version used. Cambridge, UK: UNEP-WCMC and IUCN. \url{https://www.protectedplanet.net}

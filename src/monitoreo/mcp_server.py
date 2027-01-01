@@ -38,7 +38,7 @@ except ImportError:
 	from mcp.server.fastmcp.exceptions import ToolError
 
 from . import about as about_
-from . import assets, catalog, publish, references, services
+from . import assets, catalog, publish, references, services, timeseries
 from . import variable as variables
 
 OUTPUT = os.path.expanduser(os.environ.get('MONITOREO_OUTPUT') or '~/MonitorEO')
@@ -268,7 +268,8 @@ MODIS, the climate or coarse pixels at an annual or monthly step. The large area
 a biome, most seas) are computed by default on pixels of 1 to 10 km (never finer than the data); give scale or
 resolution for others. Over the open sea only the variables with data there have values (today the chlorophyll-a of
 MODIS, Chl-a); the others are of the land and the coastal waters, as their warnings say. Chlorophyll in lakes, reservoirs
-and lagoons: NDCI (the Chl-a of Sentinel-2 is only for the high-mountain lakes of Sierra Nevada). Within cuts the outline of the region; for the pixels
+and lagoons: NDCI (the Chl-a of Sentinel-2 is only for the high-mountain lakes of Sierra Nevada), over an outline that
+follows the shore and with where {"variable": "NDWI", "sensor": "Sentinel-2", "min": 0}, only the water. Within cuts the outline of the region; for the pixels
 of a biome in a country (at the pixel of the layer BIOME) use instead the country with where on the classes of BIOME,
 {"variable": "BIOME", "sensor": "RESOLVE", "classes": [12]}, or zones by its classes.
 Every tool with a region takes where: only the pixels of the region whose variables pass some conditions, e.g. above
@@ -750,10 +751,10 @@ def community_datasets(theme: Optional[str] = None, text: Optional[str] = None, 
 
 @tool
 def find_protected_areas(text: str, limit: int = 10, designation: Optional[str] = None) -> str:
-	"""Protected areas of the World Database on Protected Areas (WDPA) whose name contains TEXT, with their WDPA ID
-	(SITE_ID), designation, IUCN category, country and area (km2). Use the SITE_ID as {"wdpa_id": ...}. designation
-	"ramsar": only the Ramsar sites (Wetlands of International Importance; those that WDPA has only as points are
-	not there). With closest: true, no name contains TEXT: ask which one. TEXT may also be a WDPA ID: its area."""
+	"""Protected areas of WDPA whose name contains TEXT, or of that WDPA ID: SITE_ID (use it as {"wdpa_id": ...}),
+	designation, IUCN category, country, area (km2) and VERTICES of its outline (COARSE_OUTLINE: very few, maybe
+	approximate; not for a lake). designation "ramsar": only Ramsar sites (not those with only a point). With closest:
+	true, no name contains TEXT: ask which one."""
 	_ready()
 	return _text(services.find_protected_areas(text, limit, **({'designation': designation} if designation else {})))
 
@@ -859,6 +860,7 @@ def time_series(region: dict, variable: Optional[str] = None, sensor: Optional[s
 		_profile_answer(summary, res)
 	else:
 		summary['rows'] = rows[:MAX_ROWS_SHOWN]
+		summary['extremes'] = timeseries.extremes(rows, step, season, (start, end))  # of all the rows, also those not shown
 		if len(rows) > MAX_ROWS_SHOWN:
 			summary['note'] = f'{len(rows)} rows: the first {MAX_ROWS_SHOWN} are shown, all of them are in the CSV file'
 	out = [_text(summary)]

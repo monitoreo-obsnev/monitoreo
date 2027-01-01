@@ -24602,6 +24602,7 @@ var MonitorEO = (function () {
 	var WDPA_FIELDS = ['SITE_ID', 'NAME', 'NAME_ENG', 'DESIG', 'DESIG_ENG', 'DESIG_TYPE', 'IUCN_CAT', 'ISO3', 'REP_AREA',
 		'STATUS_YR'];
 	var STRICT_IUCN = ['Ia', 'Ib', 'II'];  // areas.STRICT_IUCN
+	var COARSE_SIDE = 0.15, OUTLINE_MAX_ERROR = 100;  // areas.COARSE_SIDE and OUTLINE_MAX_ERROR
 	var DESIG_FIXES = {'Nacional Park': 'National Park'};  // areas.DESIG_FIXES
 	var RAMSAR = 'Ramsar Site';  // in DESIG_ENG: \u00abWetland of International Importance (Ramsar Site)\u00bb
 	var GAUL = {1: 'FAO/GAUL/2025/level1', 2: 'FAO/GAUL/2025/level2'};  // areas.GAUL
@@ -25170,6 +25171,37 @@ var MonitorEO = (function () {
 			.sort('RANK').limit(limit || 20).map(function (x) {
 				return ee.Feature(null, x.toDictionary(WDPA_FIELDS.concat(['GIS_AREA'])));
 			});
+	}
+
+	// areas.with_outlines: an ee.FeatureCollection with the vertices, the perimeter and the area of the outline of each
+	// protected area of IDS, to evaluate after the list of the search (1 or 2 s); then coarseOutlines
+	function wdpaOutlines(ids) {
+		return ee.FeatureCollection(WDPA).filter(ee.Filter.inList('SITE_ID', ids)).map(function (f) {
+			var g = f.geometry();
+			var rings = ee.List(ee.Algorithms.If(g.type().equals('GeometryCollection'), g.geometries().map(function (part) {
+				part = ee.Geometry(part);  // of a collection, which has lines too: only the polygons
+				return ee.Algorithms.If(ee.List(['Polygon', 'MultiPolygon']).contains(part.type()), part.coordinates(), []);
+			}), g.coordinates()));
+			return ee.Feature(null, {SITE_ID: f.get('SITE_ID'), vertices: rings.flatten().length().divide(2),
+				perimeter: g.perimeter(OUTLINE_MAX_ERROR), area: g.area(OUTLINE_MAX_ERROR)});
+		});
+	}
+
+	// {SITE_ID: vertices} of the areas of the evaluated wdpaOutlines with very few vertices for their size
+	// (areas.is_coarse_outline): maybe an approximate outline
+	function coarseOutlines(info) {
+		var total = {}, out = {};
+		info.features.forEach(function (f) {  // the parcels of an area are one region: their sum
+			var p = f.properties, t = total[p.SITE_ID] = total[p.SITE_ID] || [0, 0, 0];
+			t[0] += p.vertices || 0;
+			t[1] += p.perimeter || 0;
+			t[2] += p.area || 0;
+		});
+		Object.keys(total).forEach(function (id) {
+			var t = total[id];
+			if (t[0] && t[2] && t[1] / t[0] > COARSE_SIDE * Math.sqrt(t[2])) out[id] = t[0];
+		});
+		return out;
 	}
 
 	// areas.wdpa_rank: the strict reserves and national parks (IUCN Ia, Ib and II) first, each from the largest
@@ -30791,7 +30823,7 @@ var MonitorEO = (function () {
 		checkClassStats: checkClassStats, classConditions: classConditions, classZone: classZone,
 		classZoneRows: classZoneRows, emptyZones: emptyZones, classAreaLegend: classAreaLegend, classGroupRows: classGroupRows,
 		utmOf: utmOf, spellings: spellings, namePattern: namePattern, referenceDays: referenceDays,
-		findProtectedAreas: findProtectedAreas, wdpaRow: wdpaRow, wdpaGeometries: wdpaGeometries, wdpaRegion: wdpaRegion,
+		findProtectedAreas: findProtectedAreas, wdpaRow: wdpaRow, wdpaOutlines: wdpaOutlines, coarseOutlines: coarseOutlines, wdpaGeometries: wdpaGeometries, wdpaRegion: wdpaRegion,
 		ecoregionAt: ecoregionAt, bboxRegion: bboxRegion, findAdminUnits: findAdminUnits, adminRegion: adminRegion,
 		MUNICIPALITIES: MUNICIPALITIES, ADMIN_DATASETS: ADMIN_DATASETS, municipalityPlain: municipalityPlain,
 		findMunicipalities: findMunicipalities, municipalityCodes: municipalityCodes,
@@ -30937,7 +30969,7 @@ var MonitorEO = (function () {
 			firstSteps: 'Primeros pasos: 1) Regi\u00f3n: busca un \u00e1rea y el\u00edgela en la lista (u otro tipo de regi\u00f3n). ' +
 				'2) Variable y periodo. 3) Abre Mapa, Serie temporal u otro an\u00e1lisis m\u00e1s abajo y pulsa su bot\u00f3n.',
 			navMap: 'Mapa', navControls: '\u2630 Opciones', navResults: 'Resultados', searchHint: 'Nombre, p. ej. Sierra Nevada',
-			chooseArea: 'Elige el \u00e1rea', none: 'Ning\u00fan \u00e1rea protegida tiene ese texto en su nombre (las tildes no importan): prueba con otra graf\u00eda o con una parte del nombre.',
+			coarseOutline: 'solo %s v\u00e9rtices, quiz\u00e1 un contorno aproximado', chooseArea: 'Elige el \u00e1rea', none: 'Ning\u00fan \u00e1rea protegida tiene ese texto en su nombre (las tildes no importan): prueba con otra graf\u00eda o con una parte del nombre.',
 			clickHelp: 'Pulsa en el mapa sobre la ecorregi\u00f3n.', useView: 'Usar la vista del mapa', mode_biome: 'Bioma',
 			biomeHelp: 'Pulsa en el mapa sobre el bioma: su parte en la vista del mapa (un bioma entero abarca ' +
 				'continentes).', noBiome: 'Ning\u00fan bioma en ese punto (\u00bfel mar?).',
@@ -31463,7 +31495,7 @@ var MonitorEO = (function () {
 			firstSteps: 'First steps: 1) Region: search an area and choose it in the list (or another kind of region). ' +
 				'2) Variable and period. 3) Open Map, Time series or another analysis below and click its button.',
 			navMap: 'Map', navControls: '\u2630 Options', navResults: 'Results', searchHint: 'Name, e.g. Sierra Nevada',
-			chooseArea: 'Choose the area', none: 'No protected area has that text in its name (accents do not matter): try another spelling or a part of the name.',
+			coarseOutline: 'only %s vertices, maybe an approximate outline', chooseArea: 'Choose the area', none: 'No protected area has that text in its name (accents do not matter): try another spelling or a part of the name.',
 			clickHelp: 'Click on the map over the ecoregion.', useView: 'Use the map view', mode_biome: 'Biome',
 			biomeHelp: 'Click on the map over the biome: its part in the map view (a whole biome spans continents).',
 			noBiome: 'No biome at that point (the sea?).',
@@ -32791,6 +32823,27 @@ var MonitorEO = (function () {
 			});
 			if (!state.wdpaItems.length) return regionNotice(t('none'), true);
 			render();
+			markOutlines(state.wdpaItems);
+		});
+	}
+
+	// The mark of the protected areas of the list ITEMS whose outline has very few vertices for its size, when Earth Engine
+	// answers and that list is still there; without an answer, the list as it is
+	var wdpaSelect = null;  // the list of protected areas on the panel
+
+	function markOutlines(items) {
+		mo.wdpaOutlines(items.map(function (i) { return i.value; })).evaluate(function (info, error) {
+			if (error || !info || state.wdpaItems !== items) return;
+			var coarse = mo.coarseOutlines(info);
+			if (!Object.keys(coarse).length) return;
+			items = state.wdpaItems = items.map(function (i) {
+				return coarse[i.value] ? {value: i.value, label: i.label + ' \u00b7 ' + fmt(t('coarseOutline'), coarse[i.value])} : i;
+			});
+			if (wdpaSelect) {  // only its items: drawing the panel again would lose what the user is writing
+				var chosen = wdpaSelect.getValue();
+				wdpaSelect.items().reset(items);
+				if (chosen !== null && chosen !== undefined) wdpaSelect.setValue(chosen, false);
+			}
 		});
 	}
 
@@ -32918,9 +32971,10 @@ var MonitorEO = (function () {
 			w.push(ui.Checkbox({label: t('ramsar'), value: state.ramsar, style: SMALL,
 				onChange: function (v) { state.ramsar = v; }}));
 			if (state.wdpaItems && state.wdpaItems.length) {
-				w.push(ui.Select({items: state.wdpaItems, placeholder: t('chooseArea'),
+				wdpaSelect = ui.Select({items: state.wdpaItems, placeholder: t('chooseArea'),
 					value: chosenIn(state.wdpaItems, 'wdpa_id', state.wdpaId),
-					onChange: chooseWdpa, style: {width: '320px'}}));
+					onChange: chooseWdpa, style: {width: '320px'}});
+				w.push(wdpaSelect);
 			}
 		} else if (state.mode === 'admin') {
 			var municipal = Number(state.adminLevel) === 3;  // the municipalities of Spain: no country to give

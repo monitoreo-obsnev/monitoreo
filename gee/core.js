@@ -4611,6 +4611,7 @@ var MonitorEO = (function () {
 	var WDPA_FIELDS = ['SITE_ID', 'NAME', 'NAME_ENG', 'DESIG', 'DESIG_ENG', 'DESIG_TYPE', 'IUCN_CAT', 'ISO3', 'REP_AREA',
 		'STATUS_YR'];
 	var STRICT_IUCN = ['Ia', 'Ib', 'II'];  // areas.STRICT_IUCN
+	var COARSE_SIDE = 0.15, OUTLINE_MAX_ERROR = 100;  // areas.COARSE_SIDE and OUTLINE_MAX_ERROR
 	var DESIG_FIXES = {'Nacional Park': 'National Park'};  // areas.DESIG_FIXES
 	var RAMSAR = 'Ramsar Site';  // in DESIG_ENG: «Wetland of International Importance (Ramsar Site)»
 	var GAUL = {1: 'FAO/GAUL/2025/level1', 2: 'FAO/GAUL/2025/level2'};  // areas.GAUL
@@ -5179,6 +5180,37 @@ var MonitorEO = (function () {
 			.sort('RANK').limit(limit || 20).map(function (x) {
 				return ee.Feature(null, x.toDictionary(WDPA_FIELDS.concat(['GIS_AREA'])));
 			});
+	}
+
+	// areas.with_outlines: an ee.FeatureCollection with the vertices, the perimeter and the area of the outline of each
+	// protected area of IDS, to evaluate after the list of the search (1 or 2 s); then coarseOutlines
+	function wdpaOutlines(ids) {
+		return ee.FeatureCollection(WDPA).filter(ee.Filter.inList('SITE_ID', ids)).map(function (f) {
+			var g = f.geometry();
+			var rings = ee.List(ee.Algorithms.If(g.type().equals('GeometryCollection'), g.geometries().map(function (part) {
+				part = ee.Geometry(part);  // of a collection, which has lines too: only the polygons
+				return ee.Algorithms.If(ee.List(['Polygon', 'MultiPolygon']).contains(part.type()), part.coordinates(), []);
+			}), g.coordinates()));
+			return ee.Feature(null, {SITE_ID: f.get('SITE_ID'), vertices: rings.flatten().length().divide(2),
+				perimeter: g.perimeter(OUTLINE_MAX_ERROR), area: g.area(OUTLINE_MAX_ERROR)});
+		});
+	}
+
+	// {SITE_ID: vertices} of the areas of the evaluated wdpaOutlines with very few vertices for their size
+	// (areas.is_coarse_outline): maybe an approximate outline
+	function coarseOutlines(info) {
+		var total = {}, out = {};
+		info.features.forEach(function (f) {  // the parcels of an area are one region: their sum
+			var p = f.properties, t = total[p.SITE_ID] = total[p.SITE_ID] || [0, 0, 0];
+			t[0] += p.vertices || 0;
+			t[1] += p.perimeter || 0;
+			t[2] += p.area || 0;
+		});
+		Object.keys(total).forEach(function (id) {
+			var t = total[id];
+			if (t[0] && t[2] && t[1] / t[0] > COARSE_SIDE * Math.sqrt(t[2])) out[id] = t[0];
+		});
+		return out;
 	}
 
 	// areas.wdpa_rank: the strict reserves and national parks (IUCN Ia, Ib and II) first, each from the largest
@@ -10800,7 +10832,7 @@ var MonitorEO = (function () {
 		checkClassStats: checkClassStats, classConditions: classConditions, classZone: classZone,
 		classZoneRows: classZoneRows, emptyZones: emptyZones, classAreaLegend: classAreaLegend, classGroupRows: classGroupRows,
 		utmOf: utmOf, spellings: spellings, namePattern: namePattern, referenceDays: referenceDays,
-		findProtectedAreas: findProtectedAreas, wdpaRow: wdpaRow, wdpaGeometries: wdpaGeometries, wdpaRegion: wdpaRegion,
+		findProtectedAreas: findProtectedAreas, wdpaRow: wdpaRow, wdpaOutlines: wdpaOutlines, coarseOutlines: coarseOutlines, wdpaGeometries: wdpaGeometries, wdpaRegion: wdpaRegion,
 		ecoregionAt: ecoregionAt, bboxRegion: bboxRegion, findAdminUnits: findAdminUnits, adminRegion: adminRegion,
 		MUNICIPALITIES: MUNICIPALITIES, ADMIN_DATASETS: ADMIN_DATASETS, municipalityPlain: municipalityPlain,
 		findMunicipalities: findMunicipalities, municipalityCodes: municipalityCodes,

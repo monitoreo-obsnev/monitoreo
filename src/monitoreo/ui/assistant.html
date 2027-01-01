@@ -1767,11 +1767,13 @@ function areasCard(e) {
   const list = el('div', {class: 'examples'});
   for (const a of e.areas) {
     const name = a.NAME + (a.DESIG ? ' (' + a.DESIG + ')' : '');
-    const label = (country, matches) => [a.NAME, a.DESIG, country || a.ISO3,
+    const label = (country, matches, coarse) => [a.NAME, a.DESIG, country || a.ISO3,
       a.REP_AREA != null ? fmt(a.REP_AREA) + ' km²' : null].filter(Boolean).join(' · ') + ` (WDPA ${a.SITE_ID})`
+      + (a.COARSE_OUTLINE ? ' · ' + coarse : '')  // very few vertices for its size (areas.is_coarse_outline)
       + (a.match ? matches : '');
-    const text = label(a.COUNTRY, ' · matches your request');
-    TITLES.set(text, numbersEs(label(a.COUNTRY_ES || a.COUNTRY, ES[' · matches your request'])));  // as tr finds it
+    const text = label(a.COUNTRY, ' · matches your request', `only ${a.VERTICES} vertices, maybe an approximate outline`);
+    TITLES.set(text, numbersEs(label(a.COUNTRY_ES || a.COUNTRY, ES[' · matches your request'],
+      `solo ${a.VERTICES} vértices, quizá un contorno aproximado`)));  // as tr finds it
     const b = el('button', {type: 'button', class: a.match ? 'match' : '', text});
     b.onclick = () => {  // also while something is computed: then it is sent when that ends
       list.querySelectorAll('button.chosen').forEach(c => c.classList.remove('chosen'));

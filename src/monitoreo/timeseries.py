@@ -187,6 +187,40 @@ def partial(row):
 	return row.get('value') is not None and bool(row.get('partial'))
 
 
+def extremes(rows, step, season=None, period=None, today=None):
+	"""The highest, the lowest and the last step of each region (and variable) of ROWS, a series by STEP and SEASON:
+	[{region, highest, lowest, last, left_out}], each step as {date, name (composite.step_name), value} and, in the highest
+	and the lowest, ties: how many other steps have the same value. The steps that see less of the region than the others
+	(low_coverage) and the incomplete ones (partial, and the years, seasons and months that the PERIOD (start, end) cuts or
+	that are not over TODAY: classes.cut_steps) do not count: left_out, how many. Without the series with fewer than two whole
+	steps with a value."""
+	from . import classes
+	cut = set()
+	if period and all(period) and step in ('annual', 'monthly', '16-day'):
+		wins = composite.windows([str(d)[:10] for d in period], season)
+		steps = [(a.isoformat(), b.isoformat()) for w in wins for _, a, b in ([w] if step == 'annual' else composite.bins(w, step))]
+		cut = {a for a, _ in classes.cut_steps(steps, step, period, season, today)}
+	groups = {}
+	for r in rows:
+		if isinstance(r.get('value'), (int, float)) and math.isfinite(r['value']):
+			groups.setdefault((r.get('region'), r.get('variable')), []).append(r)
+	out = []
+	for (region, name), found in groups.items():
+		whole = sorted((r for r in found if not r.get('low_coverage') and not partial(r)
+		                and str(r['date'])[:10] not in cut), key=lambda r: str(r['date']))
+		if len(whole) < 2:
+			continue
+
+		def one(r, ties=True):
+			n = sum(1 for x in whole if math.isclose(x['value'], r['value'], rel_tol=1e-9)) - 1 if ties else 0
+			return {'date': str(r['date'])[:10], 'name': composite.step_name(r['date'], step, season), 'value': r['value'],
+			        **({'ties': n} if n else {})}
+		out.append({'region': region, **({'variable': name} if name else {}), 'highest': one(max(whole, key=lambda r: r['value'])),
+		            'lowest': one(min(whole, key=lambda r: r['value'])), 'last': one(whole[-1], False),
+		            'left_out': len(found) - len(whole)})
+	return out
+
+
 # The cloud mask of MAIAC (MCD19A2, the ARSL) has tests that keep the smoke and the dust, but at 1 km the brightness and
 # the contrast of a dense plume compete with those of a cloud (Lyapustin et al. 2018), and pixels of smoke without clouds
 # may be filtered as cloud (Ye et al. 2022). In the dust episode of March 2022 over Sierra Nevada, the 15th and 16th had

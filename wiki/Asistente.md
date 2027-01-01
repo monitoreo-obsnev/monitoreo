@@ -372,6 +372,23 @@ flechas izquierda y derecha, Inicio y Fin pasan de una a otra. Un lector de pant
 cálculo, y lee los nombres de los grupos de botones (las acciones de la conversación, los
 controles del mapa, la comparación de dos mapas) y de las ventanas (Crear informe, Enviar los registros).
 
+### ¿Qué año tuvo más? La línea clave de una serie
+
+Debajo de la respuesta, la página escribe el paso más alto, el más bajo y el último de cada serie temporal, con sus valores:
+*"Resultado 1: Máximo: 2020 (-0,006); mínimo: 2022 (-0,039); último: 2026 (-0,026)"* (el NDCI del agua del Mar Menor, en su Zona
+Especial de Conservación, de julio a octubre). La escribe MonitorEO a partir de todos los pasos de la serie; el modelo de lenguaje no ve esas cifras. No cuentan los
+pasos incompletos (el mes en curso, un año cortado por el periodo) ni los que ven menos del área que los demás, y la línea dice cuántos son. Que un año sea el más alto no quiere
+decir que se distinga del siguiente ni que haya una tendencia: para eso, pide la tendencia.
+
+### Lagos, lagunas y embalses
+
+Un mismo humedal suele tener varias figuras en WDPA, y no todas siguen su orilla. La lista de la búsqueda marca las que tienen muy pocos
+vértices para su tamaño (*"solo 13 vértices, quizá un contorno aproximado"*), y el asistente recomienda la que sigue la orilla (ver
+[Conceptos](Conceptos#regiones)). Además calcula el NDCI solo sobre el agua, con una condición sobre el NDWI de
+Sentinel-2 (0 o más, de media en todo el periodo del resultado): los mismos píxeles en todos sus años. El agua muy turbia o somera, con
+plantas o con una floración persistente puede quedar por debajo de 0 y no contar: ahí pide el mismo cálculo con -0,1, o sin la condición,
+y compara. Lo que se ha calculado está en **Cómo se calcula**.
+
 ### Las cifras clave de una tendencia
 
 Debajo de la respuesta, la página escribe la línea clave de cada tabla de tendencias que la respuesta ha calculado o

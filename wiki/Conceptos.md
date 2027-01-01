@@ -1754,7 +1754,18 @@ Con cualquiera de ellas, `within` deja solo su parte dentro de otra región
   mayúsculas ni las tildes (`monfrague` encuentra *Monfragüe*; `donana`, *Doñana*): la palabra más larga del texto puede
   tener en el nombre como mucho una tilde (de las vocales, la ñ o la ç) que no se haya escrito, o las dos de «-ção». Si ningún nombre tiene
   el texto, salen los más parecidos (`monfrage` da *Monfragüe*), marcados como sugerencias (`closest`): comprueba cuál es
-  antes de usarlo. La app de Earth Engine no da los parecidos. Algunos ejemplos:
+  antes de usarlo. La app de Earth Engine no da los parecidos.
+- **Comprueba el contorno antes de calcular, sobre todo en lagunas, lagos y costas.** Algunas áreas de WDPA están dibujadas
+  con muy pocos vértices. El sitio Ramsar del Mar Menor (102876) tiene 13 para 154 km²: toma tierra, salinas y mar abierto, y
+  deja fuera parte de la laguna. Su Zona Especial de Conservación (555524031) tiene 4650 y sigue la orilla. La búsqueda da el
+  número de vértices (`VERTICES`, en Python, R, MCP y la línea de comandos) y marca en todas las herramientas los contornos con
+  muy pocos para su tamaño (`COARSE_OUTLINE`; «quizá un contorno aproximado»). La regla: la distancia media entre vértices (el
+  perímetro dividido por su número) pasa del 15 % del lado de un cuadrado de la misma superficie. Al simplificar los contornos
+  detallados de 20 humedales de España, Francia, Italia y Portugal hasta ese punto, en torno al 10 % de su superficie quedaba mal
+  situada, y más por encima de él. Es un aviso, no una medida del error: un área cuyos límites son de verdad líneas rectas también sale
+  marcada, y una laguna pequeña y redonda puede salir con un contorno correcto; un contorno con muchos vértices puede
+  estar mal situado o incluir tierra. Míralo en el mapa.
+- **Algunos ID de WDPA:**
 
   | Área protegida | ID de WDPA |
   |---|---|

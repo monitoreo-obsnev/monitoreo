@@ -369,6 +369,24 @@ Home and End move between them. A screen reader announces the status of a comput
 it), and reads the names of the groups of buttons (the actions of the conversation, the controls of the map, the
 comparison of two maps) and of the windows (Create report, Send the logs).
 
+### Which year had the most? The key line of a series
+
+Below the answer, the page writes the highest, the lowest and the last step of each time series, with their values: *"Result 1:
+Highest: 2020 (-0.006); lowest: 2022 (-0.039); last: 2026 (-0.026)"* (the NDCI of the water of the Mar Menor, in its Special
+Area of Conservation, July to October).
+MonitorEO writes it from all the steps of the series; the language model does not see those figures. The incomplete steps (the month in progress, a year that the period cuts) and
+those that see less of the area than the others do not count, and the line says how many they are. That a year is the highest
+does not mean that it differs from the next one, nor that there is a trend: for that, ask for the trend.
+
+### Lakes, lagoons and reservoirs
+
+The same wetland usually has several designations in the WDPA, and not all of them follow its shore. The list of the search marks those
+with very few vertices for their size (*"only 13 vertices, maybe an approximate outline"*), and the assistant recommends the
+one that follows the shore (see [Concepts](Concepts#regions)). It also computes the NDCI only over the water, with a
+condition on the NDWI of Sentinel-2 (0 or more, on average over the whole period of the result): the same pixels in all its years. Very turbid or
+shallow water, or water with plants or a lasting bloom, can stay below 0 and not count: there ask for the same with -0.1, or without the
+condition, and compare. What was computed is in **How it is computed**.
+
 ### The key figures of a trend
 
 Below the answer, the page writes the key line of each trend table that the answer computed or names: *"Result 1: Sen's

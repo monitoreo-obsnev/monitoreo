@@ -48,6 +48,13 @@ WDPA = 'WCMC/WDPA/current/polygons'
 WDPA_FIELDS = ['SITE_ID', 'NAME', 'NAME_ENG', 'DESIG', 'DESIG_ENG', 'DESIG_TYPE', 'IUCN_CAT', 'ISO3', 'REP_AREA',
                'STATUS_YR']
 STRICT_IUCN = ['Ia', 'Ib', 'II']  # strict nature reserves, wilderness areas and national parks: first in a search
+# An outline of WDPA drawn with few vertices for its size: the mean distance between them (its perimeter / its vertices) is
+# more than COARSE_SIDE times the side of a square of its area. Detailed outlines of 20 wetlands of Spain, France, Italy
+# and Portugal, simplified until they pass it, had some 10 % of their area misplaced or more (2027-01-01); the Ramsar site of the Mar
+# Menor (13 vertices, 154 km²) is at 0.34, its Special Area of Conservation (4,650 vertices) at 0.001. An area whose limits are
+# really straight lines passes it too and is right, so the tools say «maybe»
+COARSE_SIDE = 0.15
+OUTLINE_MAX_ERROR = 100  # metres: tolerance of the perimeters and areas measured for it
 DESIG_FIXES = {'Nacional Park': 'National Park'}  # misspellings of DESIG_ENG in WDPA (checked 2026-12-21)
 RAMSAR = 'Ramsar Site'  # in DESIG_ENG of WDPA: «Wetland of International Importance (Ramsar Site)»
 # FAO GAUL 2025: the first (states, regions, provinces...) and second (districts, provinces, municipalities...) levels
@@ -976,7 +983,9 @@ def find_protected_areas(text, limit=20, designation=None):
 	(monitoreo.placenames): [{SITE_ID (the WDPA ID), NAME, COUNTRY (the name of that of its ISO3 code), ...}]; with
 	DESIGNATION 'ramsar', only the Ramsar sites (Wetlands of International Importance). When no name contains TEXT, the
 	areas with the closest names (a typo), each with closest: True. With a WDPA ID as TEXT ('555524031', 'WDPA
-	555524031'), the area of that number."""
+	555524031'), the area of that number. Each one also with the VERTICES of its outline and, when they are very few for its
+	size (is_coarse_outline), COARSE_OUTLINE: True: maybe an approximate outline, which cuts or goes beyond the shore of a
+	lake."""
 	fc = ee.FeatureCollection(WDPA)
 	if designation:
 		if str(designation).strip().lower() != 'ramsar':
@@ -989,8 +998,51 @@ def find_protected_areas(text, limit=20, designation=None):
 		return [wdpa_row(x['properties']) for x in found.getInfo()['features']]
 	number = re.fullmatch(r'\s*(?:WDPA\s*)?(\d+)\s*', str(text), re.I)
 	if number:
-		return rows(fc.filter(_wdpa_filter([int(number[1])])), limit)
-	return _found(fc, ['NAME', 'NAME_ENG'], text, limit, rows)
+		return with_outlines(rows(fc.filter(_wdpa_filter([int(number[1])])), limit))
+	return with_outlines(_found(fc, ['NAME', 'NAME_ENG'], text, limit, rows))
+
+
+def with_outlines(rows):
+	"""The protected areas ROWS (find_protected_areas) with the VERTICES of their outline and, in those that
+	is_coarse_outline says, COARSE_OUTLINE: True. A request of its own by their SITE_IDs (1 or 2 s; inside the search it took
+	some 15 s more); if it fails, ROWS as they are."""
+	ids = sorted({r['SITE_ID'] for r in rows if r.get('SITE_ID') is not None})
+	if not ids:
+		return rows
+	try:
+		found = ee.FeatureCollection(WDPA).filter(ee.Filter.inList('SITE_ID', ids)).map(_outline).getInfo()['features']
+	except (ee.EEException, OSError):  # (OSError: the network) the list is useful without them
+		return rows
+	total = {}
+	for p in (f['properties'] for f in found):  # the parcels of an area are one region: their sum
+		t = total.setdefault(p['SITE_ID'], [0, 0, 0])
+		for i, k in enumerate(('vertices', 'perimeter', 'area')):
+			t[i] += p.get(k) or 0
+	out = []
+	for r in rows:
+		vertices, perimeter, area = total.get(r.get('SITE_ID'), (0, 0, 0))
+		out.append(dict(r, **({'VERTICES': int(vertices)} if vertices else {}),
+		                **({'COARSE_OUTLINE': True} if is_coarse_outline(vertices, perimeter, area) else {})))
+	return out
+
+
+def _outline(f):
+	"""The SITE_ID of the protected area F of WDPA (ee.Feature) with the vertices of its polygons (the first one of each
+	ring counts twice, as it closes it), their perimeter (m) and their area (m²)."""
+	g = f.geometry()
+
+	def coordinates(part):  # of a collection, which has lines too: only the polygons
+		part = ee.Geometry(part)
+		return ee.Algorithms.If(ee.List(['Polygon', 'MultiPolygon']).contains(part.type()), part.coordinates(), [])
+	rings = ee.List(ee.Algorithms.If(g.type().equals('GeometryCollection'), g.geometries().map(coordinates),
+	                                 g.coordinates()))
+	return ee.Feature(None, {'SITE_ID': f.get('SITE_ID'), 'vertices': rings.flatten().length().divide(2),
+	                         'perimeter': g.perimeter(OUTLINE_MAX_ERROR), 'area': g.area(OUTLINE_MAX_ERROR)})
+
+
+def is_coarse_outline(vertices, perimeter, area):
+	"""Whether an outline of VERTICES, PERIMETER (m) and AREA (m²) has very few vertices for its size (COARSE_SIDE)."""
+	return bool(vertices and area) and perimeter / vertices > COARSE_SIDE * math.sqrt(area)
 
 
 def wdpa_names(ids):

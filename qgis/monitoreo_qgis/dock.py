@@ -5017,7 +5017,9 @@ class MonitorEODock(QDockWidget):
 			self.wdpa.clear()
 			for p in parks:
 				self.wdpa.addItem(f"{p['NAME']} · {p.get('DESIG', '')} · {p.get('COUNTRY') or p.get('ISO3', '')} · {p.get('REP_AREA', 0):,.0f} km² "
-				                  f"(WDPA {p['SITE_ID']})", int(p['SITE_ID']))
+				                  f"(WDPA {p['SITE_ID']})" + (  # areas.is_coarse_outline
+				                  ' · ' + tr('only {} vertices, maybe an approximate outline').format(p['VERTICES']) if p.get('COARSE_OUTLINE') else ''),
+				                  int(p['SITE_ID']))
 			what = ('Ramsar site', 'Ramsar sites') if more else ('protected area', 'protected areas')
 			self.message(*found_text(parks, text, *what))
 

@@ -2039,8 +2039,13 @@ def _compute(args, services):
 		more = {'designation': 'ramsar'} if args.ramsar else {}
 		areas = services.find_protected_areas(args.text, args.limit, **more)
 		_not_contained(areas, args.text, 'Ramsar site' if args.ramsar else 'protected area')
-		_table(_fmt(areas),
-		       ['SITE_ID', 'NAME', 'DESIG', 'COUNTRY', 'ISO3', 'REP_AREA'])
+		_table(_fmt(areas), ['SITE_ID', 'NAME', 'DESIG', 'COUNTRY', 'ISO3', 'REP_AREA'] + [
+			k for k in ('VERTICES', 'COARSE_OUTLINE') if any(a.get(k) for a in areas)])
+		coarse = [a for a in areas if a.get('COARSE_OUTLINE')]
+		if coarse:
+			sys.stdout.flush()
+			print('COARSE_OUTLINE: very few vertices for its size, maybe an approximate outline. For a lake, a lagoon or a coast '
+			      'use one that follows the shore.', file=sys.stderr)
 		return
 	if args.cmd == 'units':
 		code = 'ADMIN3_CODE' if args.level == 3 else f'GAUL{args.level}_CODE'
