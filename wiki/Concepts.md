@@ -3545,7 +3545,8 @@ June, the corrected p of 2000 to 2400 m against 2400 m or more is 0.066 with the
 
 **How to read it**
 
-- `significant` true: there is evidence that the trends of those two zones differ. Its `slope` is by how much, in the units of the variable per
+- `significant` true: there is evidence that the trends of those two zones differ, if `p_ar1_adjusted` is also below `alpha`; if it
+  is not, it is a hint. Its `slope` is by how much, in the units of the variable per
   year (negative: the first zone goes down more, or up less, than the second).
 - `significant` false: it is **not shown** that they differ. It does not prove that they are equal: with few years the test
   only sees big differences.
@@ -3556,7 +3557,8 @@ June, the corrected p of 2000 to 2400 m against 2400 m or more is 0.066 with the
 - Years that depend on those before give too many differences, as in any Mann-Kendall test: 15 % instead of 5 % with an
   autocorrelation of 0.3, 38 % with 0.6. So
   `zone_differences` also has `p_ar1` (MK-AR1, see [above](#autocorrelated-yearly-values-mk-ar1-hamed-rao-and-tfpw)) and
-  `p_ar1_adjusted`, corrected with Holm: with it, 7 and 10 %. A **warning** says how many differences do not resist it.
+  `p_ar1_adjusted`, corrected with Holm: with it, 7 and 10 %. The note (`zones_note`) says «differs» when some
+  difference resists it and «may differ», a hint, when none does, and a **warning** says how many do not.
   `'hamed-rao'` (22 and 37 %, and 12 % without autocorrelation) and `'tfpw'` (17 and 48 %) do not solve it (simulations of 26
   years and three zones). If the
   differences come in runs of years, take the result as a hint, not as a proof.

@@ -1885,9 +1885,9 @@ def zones_note(differences, alpha=0.05, lang='en'):
 
 
 def differences_note(differences, alpha=0.05, lang='en', what='zones'):
-	"""zones_note of the DIFFERENCES between zones, or between the regions of region_differences (WHAT 'regions'). That of the
-	regions also says which of the significant ones do not hold with mk-ar1, which the zones have in a warning
-	(zones_ar1_warning)."""
+	"""zones_note of the DIFFERENCES between zones, or between the regions of region_differences (WHAT 'regions'). It
+	also says which of the significant ones do not hold with mk-ar1 (the trend «may differ» if none does): in the tools that
+	show the note apart from the warnings (zones_ar1_warning), it is all that is read."""
 	es, regions = lang == 'es', what == 'regions'
 	one, many = (('región', 'regiones') if regions else ('zona', 'zonas')) if es else ('region', 'regions') if regions else ('zone', 'zones')
 	if regions:  # as the pairs of zones of a single feature
@@ -1904,8 +1904,8 @@ def differences_note(differences, alpha=0.05, lang='en', what='zones'):
 		return (f'Las tendencias de las {many} no se pueden comparar: no hay dos {many} con bastantes años en común.' if es else
 		        f'The trends of the {many} cannot be compared: no two {many} have enough years in common.')
 	found = [r for r in tested if r['significant']]
-	unknown = [r for r in found if regions and r['p_ar1_adjusted'] is None]  # too few years for mk-ar1
-	lost = [r for r in found if regions and r['p_ar1_adjusted'] is not None and r['p_ar1_adjusted'] >= alpha]
+	unknown = [r for r in found if r.get('p_ar1_adjusted', 1) is None]  # too few years for mk-ar1 (not in the results of old versions)
+	lost = [r for r in found if r.get('p_ar1_adjusted') is not None and r['p_ar1_adjusted'] >= alpha]
 	groups = len({(r['region'], r['part']) for r in tested})  # each feature and part of the year, tested apart
 	how = (f'prueba de la tendencia de su diferencia cada año, p corregida de Holm < {level}' if es else
 	       f'test of the trend of their yearly difference, Holm-corrected p < {level}')

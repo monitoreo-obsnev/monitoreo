@@ -1839,8 +1839,9 @@ SHORT_PERIOD = (' It is the mean of a few years: if the user asked about a droug
                 '(anomalies, step "annual", the same season and reference, up to today) and answer with them.')
 TOLD_SUMMARY = 20  # rows of the summary of an area by class by steps (regions, classes) that the model gets
 # and of a trend by zones: whether the zones differ is not read from the trend of each one
-ZONE_FIGURES = (' Under it, the page also writes whether the trends of the zones differ (the test of their yearly difference): '
-                'refer the user to that for «does it depend on the zone?», never to a zone being significant and another not.')
+ZONE_FIGURES = (' Under it, the page also writes whether the trends of the zones differ (the test of their yearly difference), and whether '
+                'that holds when each year depends on the one before: refer the user to that for «does it depend on the zone?», with the same '
+                'caution («may differ» is a hint, not a difference shown), never to a zone being significant and another not.')
 # and of a trend of a few areas, as a place and its control (trends.region_differences)
 PAIR_FIGURES = (' Under it, the page also writes whether the trends of these areas differ (the test of their yearly difference, which '
                 'compares their slopes), and whether that holds when each year depends on the one before: refer the user to that, with the same '
