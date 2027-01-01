@@ -400,6 +400,21 @@ each band and the trend of the yearly difference between them, and the page writ
 one band is significant and another is not does not show it, and the page also says so under the trends of several areas (see
 [Concepts](Concepts#trends-by-zones-does-the-trend-depend-on-the-elevation)).
 
+**Has it risen more in one place than in another, or than in its control?** Ask it in those words too (*"Has the albedo risen in
+El Ejido, compared with Tabernas?"*): with a cloud model, the assistant computes both places together and with the same pixels,
+and the page writes below whether their trends differ, with the **homogeneity test** of van Belle and Hughes
+([Concepts](Concepts#a-common-trend-of-several-series-seasonal-and-regional-kendall)). A land cover class (irrigated land,
+greenhouses) serves for both only if both have it; if not, it computes both whole and, if it helps, the class apart. When they
+cannot be computed together it explains why, and the page warns that no test compares them. Read the result with care:
+
+- The test compares how **steady** each trend is, not its **slope**. Two places that rise steadily can come out as equal even if one
+  rises much faster, and with the same slope a place whose years vary more can come out as different. Always look at the two Sen's
+  slopes too.
+- If the years depend on the one before, it finds too many differences; the page says so when it seems so.
+- With several parts of the year (the months), the page corrects the p-values for their number with
+  [Holm (1979)](https://www.jstor.org/stable/4615733). The column `homogeneous` of the tables of the other tools does not have
+  that correction.
+
 If you ask for a trend «since 2000», without an end, it covers up to the **last complete season**: the snow cover days from
 October to May end, in December 2026, with the season of October 2025 to May 2026, not with the first months of the one in
 progress. Without a season, at least up to the last whole year. For another end, give it: «from 2000 to 2020», «without the last season». A season that crosses the new
@@ -890,8 +905,9 @@ the credits (`map_layer` with `figure`; see [Concepts](Concepts#figures-of-the-m
 
 **Create report (N)** gathers everything, without you choosing anything: every result (also the map views and the
 series of a pixel that you saved) with its chart or map and its table of values, and a section **Data and methods**. It
-asks for a title and for the language of the report, English or Spanish (by default, Spanish if the window or your last
-question is in Spanish), saves it in
+suggests a short title, with the variable, the place and the years (*"Albedo, El Ejido and Tabernas, 1985-2026"*), which you can
+change; your question goes whole in a line of its own, under the title. It also asks for the language of the report, English or
+Spanish (by default, Spanish if the window or your last question is in Spanish), saves it in
 `~/MonitorEO/informes` and opens it in the browser. It is a single HTML file, with the charts and maps inside, that can
 be moved, sent or opened offline. The PDF needs no printer, nor a PDF printer: click **Print or save as PDF** and, as
 the destination, **Save as PDF**, which every browser has (in Firefox, **Save to PDF**; in Safari, the menu **PDF** at
@@ -905,8 +921,8 @@ sheet (how it was computed), the chart or the map, its table of values (the long
 values are also in the CSV), the link to its section of the manual and the Python call that reproduces it. At the end
 come the references, the credits of the data, the citation of MonitorEO, the funding and the logos. The report has no
 text from the model and no interpretation of the results. A report in Spanish has its texts, methods and tables in
-Spanish and its numbers with a decimal comma; the names of the places and of the classes of each land cover map, the
-references and the Python code stay as they are in the data.
+Spanish and its numbers with a decimal comma; the classes of CORINE have their names in Spanish. The names of the places and of the classes of
+the other land cover maps, the references and the Python code stay as they are in the data.
 
 To leave something out, ask for it in the chat before pressing **Create report**: *"the report only with results 2 and
 3"*, *"without the tables"*, *"without result 1"*, *"without the data and methods"*. The assistant keeps it (a notice

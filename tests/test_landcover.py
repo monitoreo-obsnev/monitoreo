@@ -193,8 +193,8 @@ def test_the_classes_in_the_texts():
 	assert '324 Transitional woodland-shrub' in ' '.join(readme.text('map_layer', dict(args, where=[ONLY_TREES]), {}).split())
 	two = dict(ONLY_TREES, classes=[312, 'shrubland', 313, 121])
 	assert report_es.fact('Pixels of the region', 'only where ' + landcover.text(two))[1] == (
-		'solo donde la cubierta del suelo es 312 Coniferous forest, matorral, 313 Mixed forest o 121 Industrial or '
-		'commercial units (CORINE Land Cover 2018)')
+		'solo donde la cubierta del suelo es 312 Bosques de coníferas, matorral, 313 Bosque mixto o 121 Zonas industriales '
+		'y comerciales (CORINE Land Cover 2018)')
 
 
 @pytest.mark.parametrize('condition, message', [

@@ -644,6 +644,9 @@ names of its buttons in bold. Do not add details of the page that are neither be
 - Never tell the user to write options, code or JSON: you set the options of a computation yourself (for example the \
 filters) and say in words what you did.
 PAGE_RULE
+- In Spanish, as the page writes: address the user as «tú», never «usted»; decimal comma and no point nor comma for the thousands (1635 ha, \
+12 571,7 ha; never 1.635 nor 1,635.0), figures of the same kind with the same decimals; and no words left in English: the classes of \
+CORINE by their Spanish names (landcover_maps gives them; 212, terrenos regados permanentemente), and a unit of level 3 is «un municipio».
 - When a computation is done, say where the result is and, if it helps, in one sentence how to look at it (‹Query pixel› \
 on the map, ‹How it is computed› in its card, ‹Create report›), never its values.
 - Warn about the usual pitfalls when they apply: in high mountains snow and clouds leave few valid pixels in winter; \
@@ -749,6 +752,11 @@ filter (quality) shows how much it removes.
 compare always go in one call, so that all have the same pixel size; if they cannot (a protected area and a rectangle), \
 give every call the same scale (metres). In recovery_metrics, an affected area and a control given as rectangles are \
 two boxes, and affected and control are their names; never give a ring instead of a control that the user names.
+- A place compared with another or with its control («has it risen in El Ejido, compared with Tabernas?»): one trend_table with both in \
+region ({"admin3": ["04902", "04088"]}), the same where (or none) for both, never one masked and the other whole: then the page writes \
+whether their trends differ (a homogeneity test): refer to it. A land cover goes in where only if both places have it \
+(if you do not know, area_by_class of that map over both): if only one has it (greenhouses, rice), compute both whole in one call and, if it helps, \
+the cover apart. When they cannot share a call or the pixels, say why and that nothing tests whether those trends differ.
 - Name a rectangle or a point as the user calls it: {"bbox": [west, south, east, north], "name": "Casa de Campo"}.
 - trend_map with fdr or alpha, after a trend, opens the map of that same result with only its significant pixels.
 - «Does the change depend on the elevation?», «is the forest changing more than the grassland?»: one trend_table with zones \
@@ -758,6 +766,8 @@ pair of zones, and the page writes under your answer whether their trends differ
 significant in some zones, areas or periods and not in others is no evidence that they differ (Gelman & Stern 2006): \
 never conclude it, nor let the user do so, from separate trends; and no significant difference does not prove that they \
 are equal.
+- The Mann-Kendall test takes the years as independent: it is the one without correction. MK-AR1 (p_ar1) is the one corrected for \
+the autocorrelation («corregida por autocorrelación»: each year depends on the one before). Never name one as the other.
 - On a map of many pixels some come out significant by chance: for the pixels where the change is real, give fdr \
 (0.1; the false discovery rate of Benjamini-Hochberg) to trend_map, download_trend, and compare_map and \
 download_comparison with z true (its p-value: Student's t of the difference of the means of the years).
@@ -1709,6 +1719,15 @@ TOLD_SUMMARY = 20  # rows of the summary of an area by class by steps (regions, 
 # and of a trend by zones: whether the zones differ is not read from the trend of each one
 ZONE_FIGURES = (' Under it, the page also writes whether the trends of the zones differ (the test of their yearly difference): '
                 'refer the user to that for «does it depend on the zone?», never to a zone being significant and another not.')
+# and of a trend of several areas (trends.regions_note: the homogeneity test)
+REGION_FIGURES = (' Under it, the page also writes whether the trends of these areas differ (the homogeneity test of van Belle and Hughes) '
+                  'and what that test cannot tell: refer the user to that, never to one area being significant and another not. That test compares '
+                  'how steady the trends are, not how fast: for «which one rises more?», refer also to the slope of each area, and never say '
+                  'that the test tells which one rises more.')
+# under those of the same trend in other areas, each in a computation of its own
+SEPARATE = {'en': 'The results {} were computed apart, over different areas or pixels: no test says here whether their trends differ.',
+            'es': 'Los resultados {} se han calculado por separado, en zonas o píxeles distintos: aquí ninguna prueba dice si sus '
+                  'tendencias son distintas.'}
 # under the figures of the trends of several areas, when only some are significant
 NOT_A_DIFFERENCE = {'en': 'That one trend is significant and another is not does not show that they differ.',
                     'es': 'Que una tendencia sea significativa y otra no, no demuestra que sean distintas.'}
@@ -1718,13 +1737,13 @@ MAX_FIGURES = 4  # rows of a trend table (regions, parts of the year) whose figu
 def disagree(items):
 	"""Whether, in the trends of ITEMS (results of trend_table), one is significant and another one is not that differ only in
 	their area or only in their part of the year or season, those of the same variable: what reads as «it changes here and
-	not there» (NOT_A_DIFFERENCE). Not those of the zones of a table, whose difference is tested."""
+	not there» (NOT_A_DIFFERENCE). Not those of the zones or of the areas of a table, whose difference is tested."""
 	rows = []
 	for item in items:
 		result, args = item.get('result'), item.get('args') or {}
 		if item.get('tool') != 'trend_table' or not isinstance(result, dict) or result.get('zone_differences') is not None:
 			continue
-		alpha = float(item.get('alpha') or args.get('alpha') or ALPHA)
+		alpha, tested = float(item.get('alpha') or args.get('alpha') or ALPHA), bool(trends.regions_note(result))
 		what = json.dumps([args.get(k) for k in ('variable', 'sensor', 'collection', 'image', 'band', 'metric', 'stat', 'test',
 		                                          'deseasonalize')], default=str)
 		where = json.dumps([args.get('region'), args.get('where')], sort_keys=True, default=str)
@@ -1732,12 +1751,63 @@ def disagree(items):
 			if isinstance(r, dict) and isinstance(r.get('p_value'), (int, float)) and math.isfinite(r['p_value']):
 				yes = r['p_value'] < alpha and not (r.get('significant') is False and r['p_value'] < float(args.get('alpha') or ALPHA))
 				rows.append((what, (where, r.get('region')), json.dumps([args.get('season'), args.get('step') or 'annual', r.get('part'),
-				                                                         r.get('label')]), yes))
+				                                                         r.get('label')]), yes, tested))
 	seen = {}
-	for what, area, part, yes in rows:
+	for what, area, part, yes, tested in rows:
 		seen.setdefault((what, 'area', area), set()).add(yes)
-		seen.setdefault((what, 'part', part), set()).add(yes)
+		if not tested:  # its areas are, by the homogeneity test
+			seen.setdefault((what, 'part', part), set()).add(yes)
 	return any(len(v) > 1 for v in seen.values())
+
+
+def _area_keys(region):
+	"""The areas of REGION, a key for each one whatever its spelling («04902», 4902 and [4902] are the same)."""
+	if not isinstance(region, dict):
+		return {json.dumps(region, default=str)}
+	rest = {k: v for k, v in region.items() if v is not None}
+	if isinstance(rest.get('boxes'), dict):
+		rest.pop('boxes')
+		return {json.dumps([list(box), rest], sort_keys=True, default=str) for box in region['boxes'].values()}
+	rest.pop('name', None)
+	key = next((k for k in ('wdpa_id', 'ecoregion_id', 'biome_id', 'country', 'admin1', 'admin2', 'admin3', 'sea') if k in rest), None)
+	if key is None:
+		return {json.dumps(rest, sort_keys=True, default=str)}
+	codes = rest.pop(key)
+	return {json.dumps([key, str(c).strip().lstrip('0').upper(), rest], sort_keys=True, default=str)
+	        for c in (codes if isinstance(codes, (list, tuple)) else [codes])}
+
+
+def apart(items):
+	"""Of ITEMS, the trend tables of the same thing (variable, metric, season, step, years) in different areas, or in different pixels of
+	them (where), which no test compares (SEPARATE): the lists of their numbers, one for each thing. Not those whose areas
+	are all in a table of several areas, with its test, unless it is of other pixels than theirs."""
+	seen = {}
+	for item in items:
+		args = item.get('args') or {}
+		if item.get('tool') == 'trend_table' and isinstance(item.get('result'), dict):
+			what = json.dumps([args.get(k) for k in ('variable', 'sensor', 'collection', 'image', 'band', 'metric', 'stat', 'season',
+			                                          'start', 'end', 'deseasonalize', 'test')] + [args.get('step') or 'annual'], default=str)
+			where = json.dumps([args.get(k) or None for k in ('where', 'exclude_landcover')], sort_keys=True, default=str)
+			seen.setdefault(what, []).append((item['id'], {(a, where) for a in _area_keys(args.get('region'))},
+			                                  bool(trends.regions_note(item['result']))))
+	out = []
+	for tables in seen.values():
+		tested, ids = [x for _, x, test in tables if test], set()
+		for i, (a, x, _) in enumerate(tables):
+			for b, y, _ in tables[i + 1:]:
+				places, pixels = {k for k, _ in x | y}, {w for _, w in x | y}
+				if x != y and not any(x | y <= t or len(pixels) > 1 and places <= {k for k, _ in t} for t in tested):
+					ids |= {a, b}
+		if ids:
+			out.append(sorted(ids))
+	return out
+
+
+def table_figures(args, result):
+	"""What the model gets of a trend table, after its receipt: that the page writes its figures and, by zones or of several
+	areas, whether they differ."""
+	more = ZONE_FIGURES if args.get('zones') else REGION_FIGURES if trends.regions_note(result) else ''
+	return FIGURES + more
 
 
 def key_figures(item, lang='en'):
@@ -1813,8 +1883,9 @@ def key_figures(item, lang='en'):
 	end = ''  # whether the zones differ, or that these figures do not say whether the areas do
 	if result.get('zone_differences') is not None:
 		end = ' ' + trends.zones_note(result['zone_differences'], table_alpha, lang)
-	elif disagree([item]):
-		end = ' ' + NOT_A_DIFFERENCE[lang]
+	else:
+		tested = trends.regions_note(result, table_alpha, lang)  # of several areas
+		end = (f' {tested}' if tested else '') + (' ' + NOT_A_DIFFERENCE[lang] if disagree([item]) else '')
 	if len(rows) == 1:
 		text = one(rows[0])
 		return text[0].upper() + text[1:] + '.' + end
@@ -3497,6 +3568,8 @@ class Assistant:
 			return
 		if name == 'list_variables':
 			args['lang'] = 'en'  # hidden from the model
+		if name == 'landcover_maps':  # the names of the classes of CORINE in the language of the user, for the answer
+			args['lang'] = self.user_language()
 		if name in RESULTS + TOLD + TASKS and self.unknown_units(args):
 			self._tool_message(name, f'Error: the administrative unit {self.unknown_units(args)[0]} is not known: search '
 			                         'it by its name with find_admin_units and use the code it gives.')
@@ -3844,8 +3917,8 @@ class Assistant:
 			text = receipt(n, item['title']) + partial_text(item['result']) + gaps_text(item['tool'], item['args'], item['result'])
 		if not kept and not part and not item.get('map'):
 			self.figures.append(n)
-			self._tool_message(name, text + trend_text('soon', trend_filter(item)) + FIGURES + (
-				ZONE_FIGURES if item['args'].get('zones') else '') + warnings_text(warned))
+			self._tool_message(name, text + trend_text('soon', trend_filter(item)) + table_figures(item['args'], item['result'])
+			                   + warnings_text(warned))
 			self.prepare_map(item)
 			return
 		yield {'type': 'status', 'text': MAP_STATUS['trend_table']}
@@ -3898,7 +3971,7 @@ class Assistant:
 		self.figures.append(n)
 		self._tool_message(name, text + trend_text(shown, kept or trend_filter(item)) + (
 			f' It opens at the trend of its part of the year ({part.split(":")[1]}).' if (event or {}).get('open', {}).get('key')
-			else '') + FIGURES + (ZONE_FIGURES if item['args'].get('zones') else '') + warnings_text([*warned, *new]))
+			else '') + table_figures(item['args'], item['result']) + warnings_text([*warned, *new]))
 
 	def map_event(self, item):
 		"""The event for the page of the map of the period of the result ITEM (see period_map)."""
@@ -3918,9 +3991,13 @@ class Assistant:
 				events.append({'type': 'figures', 'id': n, 'text': f'Result {n}: {text}',
 				               'text_es': f"Resultado {n}: {key_figures(item, 'es')}"})
 		mine = [r for r in self.results if r['id'] in {e['id'] for e in events}]
+		tables = {r['id'] for r in mine if r['tool'] == 'trend_table'}
+		separate = apart(mine)
+		last = next((e for e in reversed(events) if e['id'] in tables), None)  # under a trend, not under a series
+		for ids in separate:
+			last['text'] += ' ' + SEPARATE['en'].format(f"{', '.join(map(str, ids[:-1]))} and {ids[-1]}")
+			last['text_es'] += ' ' + SEPARATE['es'].format(f"{', '.join(map(str, ids[:-1]))} y {ids[-1]}")
 		if disagree(mine) and not any(NOT_A_DIFFERENCE['en'] in e['text'] for e in events):  # each one in its result
-			tables = {r['id'] for r in mine if r['tool'] == 'trend_table'}
-			last = [e for e in events if e['id'] in tables][-1]  # under a trend, not under a series
 			last['text'] += ' ' + NOT_A_DIFFERENCE['en']
 			last['text_es'] += ' ' + NOT_A_DIFFERENCE['es']
 		yield from events
@@ -4259,6 +4336,10 @@ class Assistant:
 			                       'more': max(0, len(rows) - MAX_ROWS_SHOWN),
 			                       'words_es': report_es.words((labels, rows[:MAX_ROWS_SHOWN])) if rows else {},
 			                       'caption_es': trends.zones_note(result['zone_differences'], float(args.get('alpha') or ALPHA), 'es')}
+		note = trends.regions_note(result, float(args.get('alpha') or ALPHA)) if tool == 'trend_table' and isinstance(result, dict) else None
+		if note:  # of several areas: whether they differ
+			card['regions_note'] = note
+			card['regions_note_es'] = trends.regions_note(result, float(args.get('alpha') or ALPHA), 'es')
 		if table:
 			labels, rows = table
 			card['table'] = {'labels': labels, 'rows': rows[:MAX_ROWS_SHOWN], 'more': max(0, len(rows) - MAX_ROWS_SHOWN),
@@ -4570,6 +4651,19 @@ class Assistant:
 			+ (', and the section of the data and methods' if c.get('methods', True) else
 			   ', without the section of the data and methods')
 
+	def report_ids(self):
+		"""The numbers of the results of the report: all, or those asked for in the chat (report_choice)."""
+		c = self.report_choice or {}
+		ids = c.get('results') or [r['id'] for r in self.results]
+		return [i for i in ids if i not in (c.get('exclude') or [])]
+
+	def report_title(self, lang='en', ids=None):
+		"""A short title for the report of the results IDS (report_ids) in LANG, from their calls: the variables, the places and the years,
+		«Albedo, El Ejido and Tabernas, 1985-2026»; that of any report without them."""
+		ids = self.report_ids() if ids is None else ids
+		return report.short_title([r for r in self.results if r['id'] in ids], self.all_names(), lang, [
+			(v['file'], k) for k, v in self.layers.items()])
+
 	def write_report(self, title, ids=None, tables=None, methods=None, lang='en'):
 		"""Write the report and return its path: by default everything (every result, with its table of values, and
 		the section of the data and methods), or what the user asked for in the chat (report_choice); IDS, TABLES (the
@@ -4577,8 +4671,7 @@ class Assistant:
 		'en' or 'es' (the dialog Create report)."""
 		c = self.report_choice or {}
 		if ids is None:
-			ids = c.get('results') or [r['id'] for r in self.results]
-			ids = [i for i in ids if i not in (c.get('exclude') or [])]
+			ids = self.report_ids()
 		if tables is None:
 			tables = ids if c.get('tables', True) else ()
 		if methods is None:
@@ -4589,7 +4682,7 @@ class Assistant:
 			                 '): ask in the chat for other results, or for the whole report')
 		if not items:
 			raise ValueError('there are no results for the report')
-		return report.write(items, title=title or self.question, question=self.question,
+		return report.write(items, title=title or self.report_title(lang, ids), question=self.question,
 		                    project=self.settings.get('project'), shared=not self.settings.get('project'),
 		                    names=self.all_names(), methods=methods, lang=lang)
 
@@ -4709,6 +4802,14 @@ class Assistant:
 		"""The messages of the user, without the notes of the application (see chat) nor the text of their documents
 		(document_message): what they wrote."""
 		return [m['content'].split(NOTE)[0] for m in self.messages if m['role'] == 'user' and not m.get('document')]
+
+	def user_language(self):
+		"""'es' or 'en': the language of the user, of their last message that tells it («ok» or «1» do not)."""
+		for text in reversed(self.said()):
+			lang = manual.language(text)
+			if lang == 'es' or len(re.findall(r'[^\W\d_]{2,}', text)) > 3:
+				return lang
+		return 'en'
 
 	def user_text(self):
 		return ' '.join(self.said())
@@ -5596,6 +5697,9 @@ def make_app(assistant, token, port):
 		webbrowser.open(pathlib.Path(path).resolve().as_uri())
 		return JSONResponse({'path': path, 'url': _file_url(path), 'missing': missing})
 
+	async def report_title(request):
+		return JSONResponse({lang: assistant.report_title(lang) for lang in UI_LANGUAGES})
+
 	async def add_layer(request):
 		if int(request.headers.get('content-length') or 0) > MAX_LAYER:
 			raise ValueError(f'the layer takes more than {MAX_LAYER // 2 ** 20} MB')
@@ -5676,6 +5780,7 @@ def make_app(assistant, token, port):
 		Route('/api/quit', guarded(quit_app), methods=['POST']),
 		Route('/api/update', guarded(update_app), methods=['POST']),
 		Route('/api/report', guarded(make_report), methods=['POST']),
+		Route('/api/report/title', guarded(report_title)),
 		Route('/api/logs', guarded(show_logs)),
 		Route('/api/logs/send', guarded(send_logs), methods=['POST']),
 		Route('/api/pull', guarded(pull), methods=['POST']),

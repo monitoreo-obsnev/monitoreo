@@ -365,6 +365,89 @@ def write(items, path=None, title=None, question=None, project=None, names=None,
 	return path
 
 
+TITLE_PLACES = 3  # places (and variables) that a short title names; the others are counted
+
+
+def _title_places(region, names, layers):
+	"""The names alone of the places of REGION for a short title («El Ejido», not «El Ejido (Almería), municipality of Spain (IGN)»):
+	none of an outline, a point or a code without a name of its own. With within, «Name (the place it is within)», or that
+	place if the region has no name. NAMES: those the assistant found; LAYERS: {file: name}."""
+	from . import municipalities, seas
+	given = areas.given_names(region)
+	if given:
+		out = [g for g in given if g.lower() not in ('affected', 'control')]  # their part in the recovery, not a place
+	elif 'wdpa_id' in region:
+		out = [names.get(str(i)) for i in _codes(region['wdpa_id'])]
+	elif 'wdpa_name' in region:
+		out = _codes(region['wdpa_name'])
+	elif 'ecoregion_id' in region:
+		out = [areas.ecoregion_name(i) for i in _codes(region['ecoregion_id'])]
+	elif 'biome_id' in region:
+		out = [areas.biome_name(i) for i in _codes(region['biome_id'])]
+	elif 'country' in region:
+		out = [names.get(f'country:{str(c).upper()}', str(c).upper()) for c in _codes(region['country'])]
+	elif 'admin1' in region or 'admin2' in region:  # «Almería, Andalucía, Spain»
+		level = 'admin1' if 'admin1' in region else 'admin2'
+		out = [str(names.get(f'{level}:{c}') or '').split(', ')[0] for c in _codes(region[level])]
+	elif 'admin3' in region:
+		codes = [str(c).strip().zfill(5) for c in _codes(region['admin3'])]
+		out = [names.get(f'admin3:{c}') or municipalities.label(c) for c in codes]
+	elif 'sea' in region:
+		out = [names.get(f'sea:{c}') or seas.name_of(c) for c in _sea_codes(region['sea'])]
+	elif region.get('ems') is not None:
+		out = [str(region['ems']).upper()]
+	elif region.get('effis_id') is not None:
+		out = [f'EFFIS {c}' for c in _codes(region['effis_id'])]
+	elif region.get('file') is not None:
+		path = str(region['file'])
+		out = [layers.get(path) or os.path.splitext(os.path.basename(path))[0]]
+	else:
+		out = []
+	out = [x for x in (str(n or '').split(' (')[0].strip() for n in out) if x]
+	if isinstance(region.get('within'), dict):
+		within = _title_places(region['within'], names, layers)
+		out = [f"{x} ({', '.join(within)})" for x in out] if out and within else out or within
+	return out
+
+
+def _title_list(names, lang, more):
+	"""NAMES in words, «A, B and C»; of more than TITLE_PLACES, the first ones and how many MORE (its plural)."""
+	es, left = lang == 'es', len(names) - TITLE_PLACES
+	if left > 0:
+		names = [*names[:TITLE_PLACES - 1], f'{left + 1} {more} más' if es else f'{left + 1} more {more}']
+	if len(names) < 2:
+		return ''.join(names)
+	join = 'and' if not es else 'e' if re.match(r'h?[ií](?![aeou])', names[-1], re.I) else 'y'
+	return f"{', '.join(names[:-1])} {join} {names[-1]}"
+
+
+def short_title(items, names=None, lang='en', layers=()):
+	"""A short title for the report of ITEMS, from their calls: the variables, the places and the years, «Albedo, El Ejido and
+	Tabernas, 1985-2026» (see write). LAYERS: [(file, name)] of the layers of the user."""
+	es, layers = lang == 'es', dict(layers)
+	variables, places, years = [], [], []
+	for item in items:
+		args = item.get('args') or {}
+		name = args.get('variable') or (fire_variable(args) if item.get('tool') == 'burn_severity' else None)
+		if name:
+			entry = publish_entry(name, args.get('sensor')) or {}
+			full = entry.get('vname') if es else entry.get('vname_en')
+			index = entry.get('index') or str(name)
+			variables.append(index if not full or len(full) > 30 or '(' in full else
+			                 ' '.join([full.split()[0], *(w.lower() if w.istitle() else w for w in full.split()[1:])]))
+		elif args.get('landcover'):
+			variables.append('Usos del suelo' if es else 'Land cover')
+		region = args.get('region') if isinstance(args.get('region'), dict) else args.get('area')
+		if isinstance(region, dict):
+			places += _title_places(region, names or {}, layers)
+		years += [int(str(args[k])[:4]) for k in ('start', 'end', 'other_start', 'other_end', 'year', 'other_year')
+		          if re.match(r'\d{4}', str(args.get(k) or ''))]
+	variables, places = list(dict.fromkeys(variables)), list(dict.fromkeys(places))
+	out = [_title_list(variables, lang, 'variables'), _title_list(places, lang, 'zonas' if es else 'areas'),
+	       '' if not years else str(min(years)) if min(years) == max(years) else f'{min(years)}-{max(years)}']
+	return ', '.join(x for x in out if x) or _words(_spanish(lang))('MonitorEO report')
+
+
 def html_report(items, title, question=None, project=None, names=None, date=None, shared=False, methods=True,
                 lang='en'):
 	"""The HTML of the report (see write)."""
@@ -1318,7 +1401,7 @@ def short_where(where, exclude_landcover=None, lang='en'):
 		if not isinstance(c, dict):
 			continue
 		if landcover.is_landcover(c):
-			parts.append(landcover.short(c, lang))
+			parts.append(landcover.in_spanish(landcover.short(c, lang)) if es else landcover.short(c, lang))
 			continue
 		if control.is_strata(c):
 			parts.append('estratos del anillo de control' if es else 'strata of the control ring')
@@ -1531,6 +1614,10 @@ def _item(item, n, names, annex, refs=(), es=None):
 			part = f" ({t(result['rows_note'])})" if tool == 'anomalies' and result.get('rows_note') else ''
 			out.append(f'<p class="note">{t("Table of {} rows: in the annex (table {}).").format(len(rows), n)}{_e(part)}</p>')
 			annex.append(f'<h3>{t("Table {}.").format(n)} {_e(title)}</h3>' + _table(labels, rows))
+	if tool == 'trend_table' and isinstance(result, dict) and result.get('regional'):  # of several regions: whether they differ
+		from .trends import regions_note
+		note = regions_note(result, float(args.get('alpha') or 0.05), 'es' if es else 'en')
+		out.append(f'<p class="note">{_e(note)}</p>' if note else '')
 	differences = differences_table(result) if tool == 'trend_table' and item.get('table', True) else None
 	if differences:  # whether the trend differs between the zones: under the trend of each one
 		caption, labels, rows = differences
