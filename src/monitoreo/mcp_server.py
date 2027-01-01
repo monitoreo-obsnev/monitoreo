@@ -1519,7 +1519,7 @@ def trend_table(region: dict, variable: Optional[str] = None, sensor: Optional[s
 	test: 'mk', 'mk-ar1' (autocorrelated years), 'hamed-rao' or 'tfpw'. With 20 years or more, change_year: when the
 	slope changes, if it does; slope_since, p_since: the trend since then. deseasonalize (annual): each year from its
 	monthly anomalies. zones (as region_stats): the trend of each elevation band or land cover and zone_differences,
-	whether they differ. With 2 to 4 features (a place and its control), region_differences: whether they do. Required: region, start and end, and variable and sensor or collection and band."""
+	whether they differ. With 2 to 4 features, region_differences too. Required: region, start and end, and variable and sensor or collection and band."""
 	source = _source(variable, sensor, collection, image, band, band_scale, band_offset, unit,
 	                 band_reducer=band_reducer)
 	_dates(variable, sensor, source, 'trends', start=start, end=end)
