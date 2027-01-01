@@ -204,6 +204,7 @@ A part of a result keeps these attributes (its title, unit, references, credits,
 | `mo_image_count()` | The valid observations per pixel of each step as bars, and the coverage (fraction of the region with data) as a red line on a right axis from 0 to 1; a panel per region |
 | `mo_area_by_class()` | The hectares of each class in its colour, with its %, a panel per region; with `other_year`, the 15 largest changes from one class to another, in the colour of the class they go to. The colours are in the attribute `classes` (class, label, colour) |
 | `mo_burn_severity()` | The hectares of each class in the colours of its legend, a panel per region; for the RBR, its range in each region (minimum to maximum, p10 to p90 and the median) |
+| `mo_trend_table()` | The value of each year (points) and the line of Sen (dashed), with those of each part of the period (solid) if the trend changes within it, a panel per part of the year and a colour per region; with one region, its slope per year and its p-value |
 
 ```r
 x <- mo_anomalies(mo_wdpa(555700945), "NDVI", "Modis", "2001-01-01", "2024-12-31", step = "annual")
@@ -212,6 +213,8 @@ lc <- mo_area_by_class(mo_wdpa(389011), landcover = "CORINE", year = 2018)
 attr(lc, "classes")                              # each class with the colour of its broad land cover
 mo_plot(lc) + ggplot2::labs(subtitle = "CORINE 2018")
 ```
+
+Any other table gives an error that names the argument `chart` of its function, which saves the chart as a PNG.
 
 If the R package and the Python package monitoreo are not the same version, the first call warns and points to
 `mo_install()`: install both of the same release.

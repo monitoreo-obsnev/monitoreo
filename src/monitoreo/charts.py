@@ -7,6 +7,7 @@ import contextvars
 import datetime as dt
 import io
 import re
+import statistics
 import textwrap
 
 from . import composite, timeseries
@@ -237,7 +238,10 @@ def trends_png(yearly, trends, path=None, title=None, ylabel=None, dpi=120, sour
 			t = next((t for t in trends if t['region'] == region and t['part'] == part), None)
 			if t and t['slope'] is not None and pts:
 				x0, x1 = pts[0][0], pts[-1][0]
-				ax.plot([x0, x1], [t['intercept'], t['intercept'] + t['slope'] * (x1 - x0)], '--', color=color, lw=1)
+				# Sen's intercept (trends.sen) at the first year with a value: that of the row is at the first year of the
+				# period, which may have none (the line came out moved)
+				y0 = statistics.median(v - t['slope'] * (x - x0) for x, v in pts)
+				ax.plot([x0, x1], [y0, y0 + t['slope'] * (x1 - x0)], '--', color=color, lw=1)
 				for a, b, slope, at, _ in change_lines(t):
 					ax.plot([a, b], [at + slope * (x - t['change_year']) for x in (a, b)], '-', color=color, lw=1.6)
 				label = label or t['label']

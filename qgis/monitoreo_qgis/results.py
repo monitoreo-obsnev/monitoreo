@@ -10,7 +10,7 @@ frame. The results of the data of Earth Engine outside the catalog (given by the
 variable, named by their ID and band, with the unit given (if any) and without true colour. Each window says, under
 its first line, which data its values come from («Data: ...», data_source: the Earth Engine collections and their
 product level, as its chart) and the warnings of its period, in orange (days without images of its data: see
-monitoreo.coverage), and ends with the references of its result (monitoreo.references), with the links of their
+monitoreo.coverage; several of them, in a line that opens their list), and ends with the references of its result (monitoreo.references), with the links of their
 DOIs, and the parameters of its analysis (monitoreo.parameters), which Copy parameters and Save parameters… give as
 JSON and which are saved next to its CSV, GeoTIFF, GIF or perimeter (<name>.parameters.json)."""
 
@@ -25,7 +25,7 @@ from qgis.PyQt.QtCore import QPointF, QRectF, QSize, Qt
 from qgis.PyQt.QtGui import QColor, QFont, QFontMetrics, QIcon, QMovie, QPainter, QPainterPath, QPen, QPixmap, QPolygonF
 from qgis.PyQt.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QFileDialog, QHBoxLayout, QLabel,
                                  QPushButton, QSizePolicy, QSplitter, QTableWidget, QTableWidgetItem, QTextBrowser,
-                                 QVBoxLayout, QWidget)
+                                 QToolButton, QVBoxLayout, QWidget)
 
 from .i18n import tr
 
@@ -387,21 +387,56 @@ def data_warnings(res):
 	return [str(w) for w in found if w] if isinstance(found, list) else []
 
 
-def notes_label(res):
-	"""A label with the data of the values of the result RES («Data: ...», its data_source) and the warnings of its
-	period, in orange (the colours of the theme: see theme), or None if it has neither."""
+WARNINGS_HEIGHT = 150  # pixels, at most, of the open list of the warnings of a result (it scrolls)
+
+
+def notes_box(res):
+	"""The data of the values of the result RES («Data: ...», its data_source) and the warnings of its period, in orange
+	(the colours of the theme: see theme), over its chart, or None if it has neither. A single warning is there whole;
+	several are a line, «4 warnings», that opens and closes their list, so that they leave their room to the chart."""
 	from html import escape
 	from . import theme
+	warned = data_warnings(res)
+	orange = lambda w: f'<span style="color: {theme.warning()};">⚠ {escape(w)}</span>'
 	parts = [f'<span style="color: {theme.muted()};">Data: {escape(str(res["data_source"]))}</span>'] \
 		if res.get('data_source') else []
-	parts += [f'<span style="color: {theme.warning()};">⚠ {escape(w)}</span>' for w in data_warnings(res)]
-	if not parts:
+	if len(warned) == 1:
+		parts.append(orange(warned[0]))
+	if not parts and not warned:
 		return None
-	label = QLabel('<br>'.join(parts))
-	label.setWordWrap(True)
-	label.setTextFormat(Qt.TextFormat.RichText)
-	label.setObjectName('data_notes')
-	return label
+	box = QWidget()
+	lay = QVBoxLayout(box)
+	lay.setContentsMargins(0, 0, 0, 0)
+	lay.setSpacing(2)
+	if parts:
+		label = QLabel('<br>'.join(parts))
+		label.setWordWrap(True)
+		label.setTextFormat(Qt.TextFormat.RichText)
+		label.setObjectName('data_notes')
+		lay.addWidget(label)
+	if len(warned) > 1:
+		button = QToolButton()
+		button.setObjectName('warnings_button')
+		button.setText('⚠ ' + tr('%n warnings: click to read them').replace('%n', str(len(warned))))
+		button.setCheckable(True)
+		button.setAutoRaise(True)
+		button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+		button.setArrowType(Qt.ArrowType.RightArrow)
+		button.setStyleSheet(f'QToolButton {{ color: {theme.warning()}; font-weight: bold; }}')
+		texts = QTextBrowser()
+		texts.setObjectName('warnings')
+		texts.setHtml(''.join(f'<p style="margin: 0 0 6px 0;">{orange(w)}</p>' for w in warned))
+		texts.setFixedHeight(WARNINGS_HEIGHT)
+		texts.hide()
+
+		def show(opened):
+			button.setArrowType(Qt.ArrowType.DownArrow if opened else Qt.ArrowType.RightArrow)
+			texts.setVisible(opened)
+		button.toggled.connect(show)
+		lay.addWidget(button)
+		lay.addWidget(texts)
+	box.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)  # the rest of the window, for the chart
+	return box
 
 
 def references_box(res):
@@ -725,7 +760,7 @@ class ResultDialog(QDialog):
 			empty.setObjectName('areas_empty')
 			empty.setWordWrap(True)
 			lay.addWidget(empty)
-		notes = notes_label(res)
+		notes = notes_box(res)
 		if notes:
 			lay.addWidget(notes)
 		chart, self.chart = Picture(res['chart'], 940) if res.get('chart') else None, None
@@ -826,7 +861,7 @@ class AnimationDialog(QDialog):
 		              + (f' · {empty} frames without images (grey)' if empty else ''))
 		info.setWordWrap(True)
 		lay.addWidget(info)
-		notes = notes_label(res)
+		notes = notes_box(res)
 		if notes:
 			lay.addWidget(notes)
 		self.picture = QLabel()
@@ -1347,7 +1382,7 @@ class SeriesDialog(QDialog):
 		info = QLabel(series_text(res))
 		info.setWordWrap(True)
 		lay.addWidget(info)
-		notes = notes_label(res)
+		notes = notes_box(res)
 		if notes:
 			lay.addWidget(notes)
 		profile = profile_of(res)  # the seasonal profile by day of the year, a y axis for each variable

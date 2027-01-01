@@ -32,8 +32,9 @@ sobre la ortofoto (`basemap: pnoa`) es su primer mapa sobre la ortofoto del PNOA
 - La zona (con su enlace a la WDPA), su superficie, las variables, los periodos, los análisis, la fecha, la autoría y
   la serie a la que pertenece y sus etiquetas (cada una lleva al catálogo con los informes de esa etiqueta).
 - El resultado.
-- Bajo el título de cada resultado, si los tiene, **sus avisos sobre los datos** («Avisos sobre los datos», con el
-  detalle en inglés, como lo dan las herramientas): días sin imágenes, sensores de Landsat sin armonizar, Landsat 7
+- Bajo el título de cada resultado, si los tiene, **sus avisos sobre los datos** («Avisos sobre los datos», en el
+  idioma del informe; un informe en español publicado antes de enero de 2027 los tiene en inglés hasta que se publica
+  otra vez): días sin imágenes, sensores de Landsat sin armonizar, Landsat 7
   después de 2003 con sus franjas sin datos, un filtro por píxel que quita lo que la variable mide o el mar abierto; y
   bajo el resultado, una línea **Datos:** con las colecciones de Earth Engine de sus valores y su nivel de producto.
 - **Un mapa por cada GeoTIFF**, sobre «Mapa (OpenStreetMap)» u «Ortofoto PNOA (España)» (o «Sin mapa de fondo»): el que
@@ -122,6 +123,9 @@ sobre la ortofoto (`basemap: pnoa`) es su primer mapa sobre la ortofoto del PNOA
   `other_ylim` de la llamada; si no, del mínimo al máximo de su variable), con un selector de la
   región cuando hay varias (ver [Conceptos](Conceptos#perfil-estacional-de-una-o-dos-variables)). Su tabla y su CSV son
   el perfil: una fila por región, variable y paso del año, con los años con valor (`n_years`).
+- **La ficha de una tendencia** anual: su pendiente, su valor p y, si es significativa, si lo sigue siendo cuando cada año
+  depende del anterior (el valor p de MK-AR1; ver
+  [Conceptos](Conceptos#valores-anuales-autocorrelacionados-mk-ar1-hamed-rao-y-tfpw)).
 - **Un gráfico por cada tabla**: las series temporales (con las rectas de Sen de sus tendencias, también las de cada parte del periodo cuando una tendencia cambia dentro de él, que una nota dice con palabras, y, si son largas, una
   vista general para elegir los años), las tendencias de cada mes (en color las significativas), las tendencias de
   una sola parte del año (en cifras), la comparación de dos periodos con su diferencia (con paso anual,
