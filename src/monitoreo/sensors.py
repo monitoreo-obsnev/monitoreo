@@ -320,6 +320,7 @@ NO_HARMONIZE_MEASURES = {
 # footprint, so that filterBounds finds them over any region: they are left out, but over the regions that reach those
 # latitudes (POLAR_TILES), or they would be counted among the images of each region.
 AEROSOLS_COL = 'MODIS/061/MCD19A2_GRANULES'
+ALBEDO_COL = 'MODIS/061/MCD43A3'
 DUPLICATED = [('2003-04', '2003-12'), ('2004-02', '2004-02'), ('2008-01', '2008-04'), ('2022-01', '2022-06'),
               ('2023-08', '2023-08')]
 POLAR_TILES = {'v00_': (80, 90), 'v17_': (-90, -80)}  # {the tiles, in the system:index: their latitudes}
@@ -1244,6 +1245,13 @@ def is_optical_depth(collection, bands):
 	"""Whether BANDS (a list of names) of COLLECTION (its ID) are the aerosol optical depth of MODIS, not another band of
 	AEROSOLS_COL (its water vapour, Column_WV)."""
 	return str(collection) == AEROSOLS_COL and bool(bands) and all(str(b).startswith('Optical_Depth') for b in bands)
+
+
+def is_neutral(collection, bands):
+	"""Whether the changes of BANDS of COLLECTION (data given by their ID) have the neutral colours of those of the catalog
+	(trends.NEUTRAL): the aerosol optical depth (is_optical_depth) and the albedo of MODIS, without its quality bands."""
+	return is_optical_depth(collection, bands) or (
+		str(collection) == ALBEDO_COL and bool(bands) and all(str(b).startswith('Albedo_') for b in bands))
 
 
 def _newest_production(col):

@@ -183,7 +183,7 @@ standard deviation, and the p-value of that prediction (n - 2 degrees of freedom
 }
 \value{
 A list (url, min, max, palette, stretch: how the colour ramp was stretched, with its text, name, unit,
-  bounds, thumbnail, references, credits).
+  bounds, thumbnail, no_data: the percentage of the region without data and why, references, credits).
 }
 \description{
 The variable aggregated over another period minus over the reference period, as Earth Engine tiles (see

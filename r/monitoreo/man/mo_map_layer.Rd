@@ -175,7 +175,7 @@ the legends and the README). The categorical layers (ECOREGION, BIOME) keep the 
 }
 \value{
 A list (url, min, max, palette, stretch: how the colour ramp was stretched, with its text, name, unit,
-  bounds, thumbnail, references, credits).
+  bounds, thumbnail, no_data: the percentage of the region without data and why, references, credits).
 }
 \description{
 The variable aggregated in time on each pixel: the URL of its Earth Engine map tiles (XYZ, valid for some hours) and

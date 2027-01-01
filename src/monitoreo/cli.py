@@ -2111,7 +2111,7 @@ def _compute(args, services):
 			sys.exit(_error(e, args))
 		colours = f"{len(res['classes'])} classes" if res.get('classes') is not None else \
 			f"colours {res['min']:.4g} to {res['max']:.4g} {res['unit']}".rstrip() + _stretch(res)  # categorical: classes
-		print(f"{res['file']}: {res['name']} | {colours}" + _documented(res))
+		print(f"{res['file']}: {res['name']} | {colours}" + _no_data(res) + _documented(res))
 		return
 	progress = lambda d, t: print(f'  {d}/{t} steps', file=sys.stderr)  # noqa: E731
 	if args.cmd == 'image':
@@ -2386,6 +2386,12 @@ def _stretch(res):
 	return f" ({st['text']})" if isinstance(st, dict) and st.get('text') else ''
 
 
+def _no_data(res):
+	"""The share of the region without data in the map RES (its no_data), after ' | ' ('' without it, or without any)."""
+	text = (res.get('no_data') or {}).get('text')
+	return f' | {text}' if text else ''
+
+
 def _axis(lim):
 	"""The range LIM of a y axis, (min, max) or None, in words."""
 	return f'{lim[0]:g} to {lim[1]:g}' if lim else 'from the data'
@@ -2432,7 +2438,7 @@ def _trend_or_compare_map(args, services):
 	colours = f"colours of the {first} {res['min']:.4g} to {res['max']:.4g} {res['unit']}".rstrip() \
 		if res.get('min') is not None else 'no significant pixel' if res.get('none_significant') else 'no valid pixel'
 	print(f"{res['file']}: {res['name']} | {res['grid']['width']} x {res['grid']['height']} pixels of "
-	      f"{res['resolution']:g} m | bands {', '.join(res['bands'])} | {colours}" + _stretch(res) + _documented(res))
+	      f"{res['resolution']:g} m | bands {', '.join(res['bands'])} | {colours}" + _stretch(res) + _no_data(res) + _documented(res))
 
 
 def _image(args, services):
@@ -2458,11 +2464,11 @@ def _image(args, services):
 				print(f"{res['file']}: {res['name']} | {res['grid']['width']} x {res['grid']['height']} pixels of "
 				      f"{res['resolution']:g} m | {len(res['classes'])} classes: "
 				      + '; '.join(c['label'] for c in res['classes'][:10]) + ('...' if len(res['classes']) > 10 else '')
-				      + _documented(res) if res['classes'] else f"{res['file']}: no valid pixel")
+				      + _no_data(res) + _documented(res) if res['classes'] else f"{res['file']}: no valid pixel")
 			else:
 				print(f"{res['file']}: {res['name']} | {res['grid']['width']} x {res['grid']['height']} pixels of "
 				      f"{res['resolution']:g} m | {images} | {_range_label(res)} {res['min']:.4g} to {res['max']:.4g} "
-				      f"{res['unit']}".rstrip() + _documented(res)
+				      f"{res['unit']}".rstrip() + _no_data(res) + _documented(res)
 				      if res['min'] is not None else f"{res['file']}: no valid pixel")
 			if not res['classes'] if res.get('classes') is not None else res['min'] is None:
 				empty.append(res['file'])

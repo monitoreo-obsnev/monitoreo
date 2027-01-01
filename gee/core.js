@@ -1343,7 +1343,7 @@ var MonitorEO = (function () {
 
 	// sensors.DUPLICATED: the months of the aerosols of MODIS with granules (a tile of a day) of two productions in Earth
 	// Engine, first and last; sensors.POLAR_TILES: the tiles of the poles, whose footprint is the whole globe
-	var AEROSOLS_COL = 'MODIS/061/MCD19A2_GRANULES';
+	var AEROSOLS_COL = 'MODIS/061/MCD19A2_GRANULES', ALBEDO_COL = 'MODIS/061/MCD43A3';
 	var DUPLICATED = [['2003-04', '2003-12'], ['2004-02', '2004-02'], ['2008-01', '2008-04'], ['2022-01', '2022-06'],
 		['2023-08', '2023-08']];
 	var POLAR_TILES = [['v00_', 80, 90], ['v17_', -90, -80]];
@@ -7113,10 +7113,16 @@ var MonitorEO = (function () {
 	// to red (warmer) for a temperature, of the catalog or by its ID with its unit, and DIVERGING for the others
 	var DIVERGING_TEMPERATURE = ['053061', '2166ac', '4393c3', '92c5de', 'd1e5f0', 'f7f7f7', 'fddbc7', 'f4a582', 'd6604d',
 		'b2182b', '67001f'];
-	// trends.DIVERGING_AEROSOLS and AEROSOLS: from purple (less) to orange (more), neither better nor worse
-	var DIVERGING_AEROSOLS = ['2d004b', '542788', '8073ac', 'b2abd2', 'd8daeb', 'f7f7f7', 'fee0b6', 'fdb863', 'e08214',
+	// trends.DIVERGING_NEUTRAL, NEUTRAL and sensors.is_neutral: from purple (less) to orange (more), neither better nor worse
+	var DIVERGING_NEUTRAL = ['2d004b', '542788', '8073ac', 'b2abd2', 'd8daeb', 'f7f7f7', 'fee0b6', 'fdb863', 'e08214',
 		'b35806', '7f3b08'];
-	var AEROSOLS = ['ARSL'];
+	var NEUTRAL = ['ARSL', 'ALBEDO'];
+	function isNeutral(e) {
+		if (!e) return false;
+		if (!e.custom) return NEUTRAL.indexOf(e.index) >= 0;
+		return isAerosols(e) || (e.col === ALBEDO_COL && (e.band instanceof Array ? e.band : String(e.band || '').split(',')).every(
+			function (b) { return b.trim().indexOf('Albedo_') === 0; }));
+	}
 	// trends.DIVERGING_CHLOROPHYLL and CHLOROPHYLL: from blue (less) to brown (more): more of it is not better
 	var DIVERGING_CHLOROPHYLL = ['053061', '2166ac', '4393c3', '92c5de', 'd1e5f0', 'f5f5f5', 'f6e8c3', 'dfc27d', 'bf812d',
 		'8c510a', '543005'];
@@ -7125,7 +7131,7 @@ var MonitorEO = (function () {
 	var TEMPERATURES = ['LST', 'LST_NIGHT', 'TMEAN', 'TMIN', 'TMAX'];
 	var TEMPERATURE_UNITS = ['°c', 'degc', 'celsius', 'degree_celsius', 'degrees_celsius', 'k', 'kelvin'];
 	function diverging(e) {
-		if (isAerosols(e)) return DIVERGING_AEROSOLS;
+		if (isNeutral(e)) return DIVERGING_NEUTRAL;
 		if (e && !e.custom && CHLOROPHYLL.indexOf(e.index) >= 0) return DIVERGING_CHLOROPHYLL;
 		var warm = e && (e.custom ? TEMPERATURE_UNITS.indexOf(String(e.unit || '').trim().replace(/^\[|\]$/g, '').toLowerCase()) >= 0 :
 			TEMPERATURES.indexOf(e.index) >= 0);
@@ -10968,10 +10974,60 @@ var MonitorEO = (function () {
 
 	// The percentiles PCTS (default STRETCH, 1 and 99) of a single band image over REGION ({value_lo, value_hi}), to
 	// evaluate: then visParams
-	function percentiles(img, region, scale, pcts) {
-		return ee.Image(img).rename('value').reduceRegion({reducer: stretchReducer(checkPercentiles(pcts)),
-			geometry: region, scale: scale, bestEffort: true, maxPixels: 1e6, tileScale: 4});
+	// With COUNTED, also the pixels with data and all those of REGION, or of KEPT (the mask whereMask of the conditions, or
+	// null), for noData: {value_count, all_count} (without PCTS, only them: PCTS null)
+	function percentiles(img, region, scale, pcts, counted, kept) {
+		img = ee.Image(img).rename('value');
+		var reducer = counted && pcts === null ? ee.Reducer.count() : stretchReducer(checkPercentiles(pcts));
+		if (counted) {
+			var every = ee.Image.constant(1);
+			img = img.addBands((kept ? every.updateMask(kept) : every).rename('all'));
+			if (pcts !== null) reducer = reducer.combine(ee.Reducer.count(), null, true);
+		}
+		return img.reduceRegion({reducer: reducer, geometry: region, scale: scale, bestEffort: true, maxPixels: 1e6,
+			tileScale: 4});
 	}
+
+	// maps.no_data_share and coverage.no_data: the pixels of the region without data in a map of the spec S, from the evaluated
+	// STATS (percentiles, COUNTED): {percent, of: 'region' or 'kept', why: null, 'value', 'filters' or 'images', filters,
+	// compared: null, 'periods', 'z' or 'trend', sum}, or null if they were not counted
+	function noData(s, stats, compared) {
+		var has = stats && (stats.value_count === undefined ? stats.value : stats.value_count);
+		var every = stats && (stats.all_count === undefined ? stats.all : stats.all_count);
+		if (!every) return null;
+		var percent = Math.max(0, 100 * (1 - (has || 0) / every)), on = removable(s).map(function (f) { return f.replace('_', ' '); });
+		return {percent: percent, of: s.where && s.where.length ? 'kept' : 'region', compared: compared || null, filters: on, sum: s.metric === 'sum',
+			why: percent <= 0 ? null : masksAreData(s) ? 'value' : on.length ? 'filters' : 'images'};
+	}
+
+	// coverage.no_data_text and report_es.no_data: the sentence of SAID (noData) in LANG ('en' or 'es'), or '' without any
+	function noDataText(said, lang) {
+		if (!said || !said.why) return '';
+		var p = said.percent, kept = said.of === 'kept', many = said.filters.length > 1, z = said.compared === 'z', trend = said.compared === 'trend';
+		var n = p < 9.95 ? p.toFixed(1) : p.toFixed(0), periods = said.compared === 'periods', out, few;
+		if (lang === 'es') {
+			out = (p < 0.1 ? 'Menos del 0,1' : p >= 99.5 && p < 100 ? 'Más del 99' : 'El ' + n.replace('.', ',')) + ' % de ' +
+				(kept ? 'los píxeles que dejan las condiciones' : 'la región') + ' no tiene';
+			if (said.why === 'value') return out + ' ningún valor en el mapa.';
+			out += ' datos en ' + (periods ? 'uno de los dos periodos, o en ninguno' : 'el mapa') + ': ';
+			few = z ? ', o lo tienen muy pocos años de la referencia' : trend ? ', o lo tienen muy pocos años' : '';
+			if (said.why === 'images') return out + 'ninguna imagen tiene ahí un valor' + few + '.';
+			var names = said.filters.map(function (f) { return FILTERS_ES[f] || f; }).join(', ');
+			return out + (many ? 'los filtros por píxel (' + names + ') quitaron' : 'el filtro por píxel (' + names + ') quitó') +
+				' esos píxeles de todas las imágenes, o ' + (said.sum ? 'de demasiadas para una suma completa, o ' : '') + 'ninguna imagen tiene ahí un valor' + few + '. Compáralo con el mapa sin ' +
+				(many ? 'los filtros.' : 'el filtro.');
+		}
+		out = (p < 0.1 ? 'Less than 0.1' : p >= 99.5 && p < 100 ? 'More than 99' : n) + '% of ' +
+			(kept ? 'the pixels that the conditions keep have' : 'the region has');
+		if (said.why === 'value') return out + ' no value in the map.';
+		out += ' no data in ' + (periods ? 'one of the two periods, or in both' : 'the map') + ': ';
+		few = z ? ', or too few years of the reference do' : trend ? ', or too few years do' : '';
+		if (said.why === 'images') return out + 'no image has a value there' + few + '.';
+		return out + 'the pixel filter' + (many ? 's' : '') + ' (' + said.filters.join(', ') + ') removed ' + (kept ? 'them' : 'it') +
+			' from every image, or ' + (said.sum ? 'from too many for a whole sum, or ' : '') + 'no image has a value there' + few + '. Compare with the map without the filter' + (many ? 's.' : '.');
+	}
+	var FILTERS_ES = {clouds: 'nubes', water: 'agua', snow: 'nieve', aerosols: 'aerosoles',
+		'view zenith': 'ángulo cenital de visión'};
 
 	// maps.vis_params from the evaluated percentiles STATS ({value_lo, value_hi}) or VMIN and VMAX (either of them, the
 	// other end from its percentile); the range of the catalog (ENTRY: minp, maxp; 0 to 1 without them) when Earth
@@ -11317,7 +11373,7 @@ var MonitorEO = (function () {
 		burnOffset: burnOffset, lessOffset: lessOffset, OFFSET_NONE: OFFSET_NONE,
 		stepCounts: stepCounts, ramp: ramp, rampColour: rampColour, transitionChart: transitionChart, STRETCH: STRETCH, checkPercentiles: checkPercentiles, checkRange: checkRange,
 		stretchReducer: stretchReducer, stretchOf: stretchOf, frameImages: frameImages, frameRanges: frameRanges,
-		ordered: ordered, frameVis: frameVis, percentiles: percentiles, visParams: visParams, spread: spread,
+		ordered: ordered, frameVis: frameVis, percentiles: percentiles, noData: noData, noDataText: noDataText, visParams: visParams, spread: spread,
 		rampEntry: rampEntry, linearEntry: linearEntry, isLog: isLog, logColours: logColours, legendColours: legendColours,
 		CV: CV, SPREAD: SPREAD, isCv: isCv, cv: cv, cvNumber: cvNumber, statValue: statValue,
 		RGB: RGB, RGB_BANDS: RGB_BANDS, RGB_METRICS: RGB_METRICS, RGB_STRETCH: RGB_STRETCH, RGB_RANGE: RGB_RANGE,

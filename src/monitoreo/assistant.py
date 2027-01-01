@@ -4404,6 +4404,8 @@ class Assistant:
 					                                         f"{card['legend']['unit'] or ''}".rstrip())
 				card['legend']['stretch'] = stretch_text({**result, **style})
 				card['legend']['stretch_es'] = stretch_text({**result, **style}, 'es')
+			if card.get('legend'):
+				card['legend'].update(no_data_legend(result))
 			if isinstance(item.get('under'), dict):  # a view of the map over the true colour of its images
 				card['under'] = {'text': report.map_style('rgb_map', args, item['under'])['text']}
 			if tool == 'timelapse' and isinstance(result.get('gif'), str):  # the animation itself, not its last frame
@@ -4498,6 +4500,8 @@ class Assistant:
 				out['legend'].update(metric=metric[0].upper() + metric[1:], metric_es=metric_es[0].upper() + metric_es[1:])
 		elif m['tool'] == 'rgb_map':  # the true colour of the images: the range of its reflectance, without colours
 			out['legend'] = {'text': report.map_style(m['tool'], m['args'], result)['text']}
+		if out.get('legend'):
+			out['legend'].update(no_data_legend(result))
 		return out
 
 	def map_of(self, rid, key=None):
@@ -5435,6 +5439,12 @@ def legend_classes(classes):
 		es = report_es.class_label(label)
 		out.append({'label': label, 'color': c['color'], **({'label_es': es} if es != label else {})})
 	return out
+
+
+def no_data_legend(result):
+	"""The keys of a legend that say the share of the region without data in the map RESULT (its no_data), or {}."""
+	said = result.get('no_data') if isinstance(result, dict) else None
+	return {'no_data': said['text'], 'no_data_es': report_es.no_data(said)} if isinstance(said, dict) and said.get('text') else {}
 
 
 def stretch_text(result, lang='en'):

@@ -184,7 +184,7 @@ standard deviation.}
 }
 \value{
 A list (file, bands, grid, resolution, native_resolution, name, unit, min, max, palette, stretch: how the
-  colour ramp was stretched, with its text, references, credits).
+  colour ramp was stretched, with its text, no_data: the percentage of the region without data and why, references, credits).
 }
 \description{
 A GeoTIFF with the bands difference (other - reference), reference and other, with its references in its metadata.

@@ -156,6 +156,7 @@ def test_a_comparison_in_z_gives_the_unit_of_its_variable(tmp_path, monkeypatch)
 		services.make_spec(v, s, start, end, metric='sum'), None, None, 11132, 'z'))
 	monkeypatch.setattr(services, 'download', lambda *a, **k: _tif(path, services.Z_BANDS))
 	monkeypatch.setattr(services, '_file_colours', lambda *a, **k: ({}, {}))
+	monkeypatch.setattr(services, '_file_no_data', lambda *a, **k: {})
 	res = services.download_comparison(**args, path=path)
 	assert res['unit'] == '[unitless]' and res['variable_unit'] == '[mm]'
 

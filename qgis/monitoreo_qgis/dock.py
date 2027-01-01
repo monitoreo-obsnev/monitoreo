@@ -1620,6 +1620,12 @@ def stretch_note(res):
 	return f'colours from {lo:.4g} to {hi:.4g}' + (f' ({text})' if text else '')
 
 
+def no_data_note(res):
+	"""The sentence of the share of the region without data in the map RES (its no_data), or ''."""
+	said = res.get('no_data')
+	return (said.get('text') or '') if isinstance(said, dict) else ''
+
+
 class ColourRange(QWidget):
 	"""Colour range of the maps of a group of the panel: the percentiles (low and high, by default maps.STRETCH, 1 and
 	99) of the values of each map between which its colour ramp is stretched, and an optional minimum and maximum
@@ -6141,19 +6147,19 @@ class MonitorEODock(QDockWidget):
 		else:
 			pseudocolor(layer, *given_colours(colors, res['min'], res['max']), res['palette'])
 		bands = ', '.join(res.get('bands') or [])
-		note = stretch_note(res) if res.get('classes') is None else ''
+		note, empty = stretch_note(res) if res.get('classes') is None else '', no_data_note(res)
 		# (the data of Earth Engine outside the catalog may have no unit: none was given)
 		layer.setAbstract(f"MonitorEO: {res['name']} {unit_text(res)}, pixels of {res['resolution']:g} m"
 		                  + (f", {res['images']:,} images" if res.get('images') is not None else '')
 		                  + (f", bands {bands}" if bands else '') + (f". Colour ramp: {note}" if note else '')
-		                  + f". Temporary GeoTIFF: {res['file']}" + references_text(res))
+		                  + (f'. {empty[:-1]}' if empty else '') + f". Temporary GeoTIFF: {res['file']}" + references_text(res))
 		if period:
 			dated(layer, *period)
 		add_layer(layer, group)
 		if zoom:
 			self.zoom_to(layer.extent(), layer.crs())
 		self.message(f"Layer added: {name}, pixels of {res['resolution']:g} m" + (f", {note}" if note else '')
-		             + '. Query the values with the Identify Features tool', 'Success', 10)
+		             + (f'. {empty[:-1]}' if empty else '') + '. Query the values with the Identify Features tool', 'Success', 10)
 
 	def add_rgb_layer(self, res, name=None, group=None, stretch=None, zoom=True, period=None):
 		"""Add the GeoTIFF of a true colour (services.download_rgb: the bands red, green and blue, reflectance) with the
@@ -6220,15 +6226,16 @@ class MonitorEODock(QDockWidget):
 			shown = f"from {res['min']:.4g} to {res['max']:.4g} {unit}"
 		else:  # a true colour
 			colours = shown = rgb_caption(res['min'], res['max'], res.get('stretch'))
-		layer.setAbstract(f"MonitorEO: {res['name']} {unit}".rstrip() + f". {colours}. Earth Engine tiles, valid for a "
-		                  'few hours.' + references_text(res))
+		empty = no_data_note(res)
+		layer.setAbstract(f"MonitorEO: {res['name']} {unit}".rstrip() + f". {colours}. " + (f'{empty} ' if empty else '')
+		                  + 'Earth Engine tiles, valid for a few hours.' + references_text(res))
 		if period:
 			dated(layer, *period)
 		add_layer(layer, group)
 		if zoom:
 			self.zoom_to(QgsRectangle(*res['bounds']), QgsCoordinateReferenceSystem('EPSG:4326'))
 		self.message(f"Tile layer added: {name} ({shown}; no queryable values: the GeoTIFF could not be downloaded: "
-		             f"{res.get('error')})", 'Warning', 15)
+		             f"{res.get('error')})" + (f'. {empty}' if empty else ''), 'Warning', 15)
 
 	def result_group(self, res):
 		"""The group of the layer tree with the maps of the result RES (made the first time, on top)."""

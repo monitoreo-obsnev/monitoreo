@@ -258,6 +258,7 @@ LABELS = {
 	'Part of the year': 'Parte del año', 'Pixels of the region': 'Píxeles de la región',
 	'Classes of the land cover map': 'Clases del mapa de usos del suelo', 'Data': 'Datos',
 	'Data source': 'Fuente de los datos', 'Warnings': 'Avisos', 'Colours': 'Colores', 'Landsat 7': 'Landsat 7',
+	'Pixels without data': 'Píxeles sin datos',
 	'Base map': 'Mapa base', 'Download': 'Descargar', 'GeoTIFF': 'GeoTIFF', 'CV (%)': 'CV (%)', 'z': 'z', 'p': 'p',
 }
 CELLS = {**{c['key']: c['es'].lower() for c in landcover.classes()}, 'year': 'año', **dict(zip(MONTHS, MONTHS_ES)), **SEVERITY_CLASSES_ES, 'yes': 'sí', 'no': 'no', 'Year': 'Año',
@@ -720,6 +721,8 @@ def fact(name, text, args=None, result=None, names=None):
 		       'Parks et al. 2014)')
 	elif name == 'Colours':
 		out = colours(text, result or {})
+	elif name == 'Pixels without data':
+		out = no_data((result or {}).get('no_data')) or text
 	elif name == 'Method':
 		out = method(text)
 	if out is None:
@@ -750,6 +753,25 @@ def colours(text, result):
 	st = result.get('stretch') if isinstance(result.get('stretch'), dict) else None
 	how = stretch(st) or how if st else 'el mismo en todos los fotogramas' if how == 'the same in every frame' else how
 	return f'{head}: {how}' if how else head
+
+
+def no_data(said):
+	"""coverage.no_data_text of SAID (coverage.no_data) in Spanish, or None."""
+	if not isinstance(said, dict) or not said.get('why'):
+		return None
+	p = said['percent']
+	pct = 'Menos del 0,1 %' if p < 0.1 else 'Más del 99 %' if 99.5 <= p < 100 else \
+		'El ' + (f'{p:.1f}' if p < 9.95 else f'{p:.0f}').replace('.', ',') + ' %'
+	kept = said['of'] == 'kept'
+	part = f"{pct} de {'los píxeles que dejan las condiciones' if kept else 'la región'} no tiene"
+	if said['why'] == 'value':
+		return f'{part} ningún valor en el mapa.'
+	part += f" datos en {'uno de los dos periodos, o en ninguno' if said.get('compared') == 'periods' else 'el mapa'}: "
+	few = {'z': ', o lo tienen muy pocos años de la referencia', 'trend': ', o lo tienen muy pocos años'}.get(said.get('compared'), '')
+	if said['why'] == 'images':
+		return f'{part}ninguna imagen tiene ahí un valor{few}.'
+	return (f"{part}{warnings_es._filters(', '.join(said['filters']))} esos píxeles de todas las imágenes, o {'de demasiadas para una suma completa, o ' if said.get('sum') else ''}ninguna imagen tiene ahí "
+	        f"un valor{few}. Compáralo con el mapa sin {'los filtros' if len(said['filters']) > 1 else 'el filtro'}.")
 
 
 def legend(text):
