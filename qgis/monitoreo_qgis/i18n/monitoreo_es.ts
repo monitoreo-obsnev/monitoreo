@@ -444,6 +444,26 @@
             <translation>Máximo de la rampa de colores (opcional: vacío, del percentil alto)</translation>
         </message>
         <message>
+            <source>The region: those added, all computed at once</source>
+            <translation>La región: las añadidas, que se calculan todas a la vez</translation>
+        </message>
+        <message>
+            <source>Remove</source>
+            <translation>Quitar</translation>
+        </message>
+        <message>
+            <source>Take the one selected out of the region</source>
+            <translation>Quita de la región la seleccionada</translation>
+        </message>
+        <message>
+            <source>Clear</source>
+            <translation>Vaciar</translation>
+        </message>
+        <message>
+            <source>Take all of them out: the region is again the one chosen in the list above</source>
+            <translation>Quita todas: la región vuelve a ser la elegida en la lista de arriba</translation>
+        </message>
+        <message>
             <source>empty: shared account of MonitorEO · or your Google Cloud project</source>
             <translation>vacío: cuenta compartida de MonitorEO · o tu proyecto de Google Cloud</translation>
         </message>
@@ -496,6 +516,14 @@
             <translation>Buscar</translation>
         </message>
         <message>
+            <source>Add</source>
+            <translation>Añadir</translation>
+        </message>
+        <message>
+            <source>Add the area chosen to the region, to compute several at once (a row and a line of each): search for the next one and add it too</source>
+            <translation>Añade el área elegida a la región, para calcular varias a la vez (una fila y una línea de cada una): busca la siguiente y añádela también</translation>
+        </message>
+        <message>
             <source>Area</source>
             <translation>Espacio</translation>
         </message>
@@ -504,20 +532,8 @@
             <translation>ISO3</translation>
         </message>
         <message>
-            <source>Add</source>
-            <translation>Añadir</translation>
-        </message>
-        <message>
             <source>Add the unit chosen to the region, to compute several at once (a row and a line of each): search for the next one and add it too</source>
             <translation>Añade la unidad elegida a la región, para calcular varias a la vez (una fila y una línea de cada una): busca la siguiente y añádela también</translation>
-        </message>
-        <message>
-            <source>Clear</source>
-            <translation>Vaciar</translation>
-        </message>
-        <message>
-            <source>Take out the units added: the region is again the one chosen in the list</source>
-            <translation>Quita las unidades añadidas: la región vuelve a ser la elegida en la lista</translation>
         </message>
         <message>
             <source>Unit</source>
@@ -1160,6 +1176,10 @@
             <translation>Serie (CSV)</translation>
         </message>
         <message>
+            <source>no region chosen</source>
+            <translation>sin región elegida</translation>
+        </message>
+        <message>
             <source>Index</source>
             <translation>Índice</translation>
         </message>
@@ -1340,6 +1360,10 @@
             <translation>Abrir parámetros</translation>
         </message>
         <message>
+            <source>choose the region</source>
+            <translation>elige la región</translation>
+        </message>
+        <message>
             <source>The dates of the images are not known, or it is a fixed layer without dates</source>
             <translation>No se conocen las fechas de las imágenes, o es una capa fija sin fechas</translation>
         </message>
@@ -1362,6 +1386,14 @@
         <message>
             <source>Authenticated with Earth Engine: choose your project</source>
             <translation>Autenticado en Earth Engine: elige tu proyecto</translation>
+        </message>
+        <message>
+            <source>Search for a protected area and choose it in the list, then add it</source>
+            <translation>Busca un área protegida, elígela en la lista y luego añádela</translation>
+        </message>
+        <message>
+            <source>That area is already in the region</source>
+            <translation>Esa área ya está en la región</translation>
         </message>
         <message>
             <source>Search for an administrative unit and choose it in the list, then add it</source>
@@ -1424,6 +1456,10 @@
             <translation>mancha mínima</translation>
         </message>
         <message>
+            <source>choose the region: that of the parameters was not applied</source>
+            <translation>elige la región: la de los parámetros no se ha aplicado</translation>
+        </message>
+        <message>
             <source>An image has no dates: only a fixed image (maps and their statistics)</source>
             <translation>Una imagen no tiene fechas: solo una imagen fija (mapas y sus estadísticas)</translation>
         </message>
@@ -1442,10 +1478,6 @@
         <message>
             <source>Shared account of MonitorEO (empty project)</source>
             <translation>Cuenta compartida de MonitorEO (proyecto vacío)</translation>
-        </message>
-        <message>
-            <source>Region: </source>
-            <translation>Región: </translation>
         </message>
         <message>
             <source>No step has a z: the reference needs at least 3 years with a value of each part of the year</source>

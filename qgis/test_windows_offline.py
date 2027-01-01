@@ -27,7 +27,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from qgis.core import QgsApplication  # noqa: E402
 from qgis.PyQt.QtGui import QColor, QImage  # noqa: E402
-from qgis.PyQt.QtWidgets import QLabel, QPushButton, QSplitter, QTableWidget, QToolButton  # noqa: E402
+from qgis.PyQt.QtWidgets import QLabel, QPushButton, QScrollArea, QSplitter, QTableWidget, QToolButton  # noqa: E402
 
 from qgis_prefix import set_prefix  # noqa: E402
 
@@ -35,7 +35,7 @@ app = QgsApplication([], True)
 set_prefix(QgsApplication, APP)
 app.initQgis()
 
-from monitoreo import charts, parameters  # noqa: E402
+from monitoreo import charts, classes, parameters  # noqa: E402
 from monitoreo_qgis import results  # noqa: E402
 
 folder = tempfile.mkdtemp()
@@ -91,6 +91,35 @@ for warned in ([], WARNINGS):
 	widths.append(dialog.findChild(QLabel, 'chart').pixmap().width())
 assert widths[1] > 0.8 * widths[0], widths
 check(results.SeriesDialog(series(9, chart=None)), 'series without its PNG')
+
+# a chart of several panels (the area of three classes by year): as wide as the window, scrolling what does not fit, in a
+# higher window; that of one panel, whole, as before
+steps = [{'region': 'park', 'date': f'{y}-01-01', 'class': k, 'label': label, 'ha': 100.0 * k + y - 2000, 'percent': 10.0,
+          'coverage': 1.0} for y in range(2001, 2025) for k, label in ((1, 'below 0.1'), (2, '0.1 to 0.2'), (3, '0.2 or more'))]
+tall = os.path.join(folder, 'tall.png')
+charts.area_steps_png(steps, {}, tall, 'Area by class')
+areas = {'kind': 'areas', 'rows': steps, 'title': 'LSWI Landsat', 'label': 'Area by class', 'unit': '[unitless]', 'scale': 30,
+         'references': REFERENCES, 'warnings': WARNINGS, 'chart': tall, 'summary': [
+	         {'region': name, 'class': k, 'label': label} for name in ('park', 'buffer') for k, label in enumerate('abc')]}
+summary_text, classes.summary_text = classes.summary_text, lambda i: f"{i['region']}, {i['label']}: " + 'the first and last hectares ' * 9
+dialog = results.ResultDialog(areas)
+check(dialog, 'area by class of three classes by year')
+dialog = results.ResultDialog(areas)
+dialog.show()
+app.processEvents()
+chart, place = dialog.findChild(QLabel, 'chart'), dialog.findChild(QScrollArea, 'tall_chart')
+drawn = chart.pixmap().width() / chart.pixmap().devicePixelRatio()
+assert drawn > 0.9 * min(place.viewport().width(), 940) and drawn > 800, (drawn, place.viewport().width())
+assert place.verticalScrollBar().maximum() > 0 or place.viewport().height() >= chart.height()
+lines = dialog.findChild(QLabel, 'areas_summary')  # its key figures, of two regions: some lines, and the others by scrolling
+assert lines.height() > lines.parent().height() and lines.parent().height() < 6 * lines.fontMetrics().lineSpacing()
+assert place.height() >= 220, place.height()
+if os.environ.get('TEST_OUT'):
+	dialog.grab().save(os.path.join(os.environ['TEST_OUT'], 'areas_window.png'))
+one_panel = results.ResultDialog(dict(areas, chart=PNG))
+classes.summary_text = summary_text
+assert one_panel.findChild(QScrollArea, 'tall_chart') is None and one_panel.height() <= dialog.height()
+print(f'area by class of three classes: chart of {drawn:.0f} px wide in a window {dialog.height()} px high')
 
 # the chart gives up its height to the table when the user moves the handle, and is never deformed
 dialog = results.SeriesDialog(series(30))

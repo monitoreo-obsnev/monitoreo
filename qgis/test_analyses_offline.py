@@ -460,12 +460,61 @@ for text in ('04902', '04088'):
 	dock.search_admin()
 	dock.add_admin()
 assert dock.region() == {'admin3': ['04902', '04088']}, dock.region()
-assert dock.shown(dock.admin_added) and 'El Ejido (Almería), Tabernas (Almería)' in dock.admin_names.text()
+assert dock.shown(dock.admin_added) and dock.admin_added.texts() == ['El Ejido (Almería)', 'Tabernas (Almería)']
 assert dock.region_summary() == 'El Ejido (Almería), Tabernas (Almería)', dock.region_summary()
 dock.set_admin_units([])
 assert dock.region() == {'admin3': '04088'} and not dock.shown(dock.admin_added)
+for text in ('04902', '04088'):  # Remove takes out the one selected
+	dock.admin_text.setText(text)
+	dock.search_admin()
+	dock.add_admin()
+assert not dock.admin_added.remove.isEnabled()
+dock.admin_added.list.setCurrentRow(0)
+dock.admin_added.remove.click()
+assert dock.admin_added.texts() == ['Tabernas (Almería)'] and dock.region() == {'admin3': '04088'}
+dock.set_admin_units([])
 dock.admin_level.setCurrentIndex(0)
 print('region: several municipalities at once')
+# several protected areas: Add, searching between them, Remove and Clear; those of the same name, told apart by their ID
+dock.region_kind.setCurrentIndex(kinds.index('wdpa'))
+real = services.find_protected_areas
+parks = {'Santoña': ('Marismas de Santoña', 555523129), 'Urdaibai': ('Urdaibai', 555523190),
+         'Nevada': ('Sierra Nevada', 389011), 'natural': ('Sierra Nevada', 349467)}
+services.find_protected_areas = lambda text, limit, **more: [
+	{'NAME': parks[text][0], 'DESIG': 'Ramsar Site', 'ISO3': 'ESP', 'REP_AREA': 37.0, 'SITE_ID': str(parks[text][1])}]
+add = next(b for b in dock.wdpa_field.findChildren(QPushButton) if b.text() == 'Add')
+dock.wdpa.clear()
+add.click()
+assert messages[-1].startswith('Warning: Search for a protected area') and not dock.wdpa_areas
+for text in ('Santoña', 'Urdaibai'):
+	dock.wdpa_text.setText(text)
+	dock.search_wdpa()
+	wait()
+	add.click()
+assert dock.region() == {'wdpa_id': [555523129, 555523190]}, dock.region()
+assert dock.shown(dock.wdpa_added) and dock.wdpa_added.texts() == [
+	'Marismas de Santoña · Ramsar Site (WDPA 555523129)', 'Urdaibai · Ramsar Site (WDPA 555523190)']
+assert dock.region_summary() == 'Marismas de Santoña, Urdaibai', dock.region_summary()
+add.click()
+assert messages[-1] == 'Info: That area is already in the region' and len(dock.wdpa_areas) == 2
+dock.wdpa_added.list.setCurrentRow(0)
+dock.wdpa_added.remove.click()
+assert dock.region() == {'wdpa_id': 555523190} and dock.shown(dock.wdpa_added)
+next(b for b in dock.wdpa_added.findChildren(QPushButton) if b.text() == 'Clear').click()
+assert not dock.wdpa_areas and not dock.shown(dock.wdpa_added) and dock.region() == {'wdpa_id': 555523190}
+for text in ('Nevada', 'natural'):
+	dock.wdpa_text.setText(text)
+	dock.search_wdpa()
+	wait()
+	add.click()
+assert dock.region_summary() == 'Sierra Nevada (WDPA 389011), Sierra Nevada (WDPA 349467)', dock.region_summary()
+if os.environ.get('TEST_OUT'):
+	dock.resize(460, 700)
+	dock.region_box.grab().save(os.path.join(os.environ['TEST_OUT'], 'areas.png'))
+dock.set_wdpa_areas([])
+services.find_protected_areas = real
+dock.region_kind.setCurrentIndex(kinds.index('admin'))
+print('region: several protected areas at once')
 dock.admin_country.setText('')
 dock.admin_text.setText('')
 dock.admin.clear()
