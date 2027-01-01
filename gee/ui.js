@@ -5306,7 +5306,8 @@
 			mo.withNotes(runNotes, function () {
 				[mo.testWarning(test, state.lang), mo.ar1Warning(rows, null, test, state.lang),
 					mo.changeWarning(rows, null, unit, s.season, state.lang), zoned ? mo.zonesAr1Warning(differences, null, state.lang) : null,
-					zoned ? mo.smallZonesWarning(small, state.lang) : null].forEach(function (w) { if (w) mo.noteWarning(w); });
+					zoned ? mo.smallZonesWarning(small.filter(function (r) { return !r.compared; }), state.lang) : null,
+					zoned ? mo.smallZonesWarning(small.filter(function (r) { return r.compared; }), state.lang) : null].forEach(function (w) { if (w) mo.noteWarning(w); });
 			});
 			var changes = rows.some(function (r) { return mo.changeLine(r, r.change_year) !== null; });
 			var cols = [t('part'), 'n', 'τ', 'Z', 'p', t('significantShort'), 'p (MK-AR1)', 'φ', unit ? 'Sen (' + unit + '/' +

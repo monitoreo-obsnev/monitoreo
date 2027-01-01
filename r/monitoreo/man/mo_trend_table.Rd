@@ -216,7 +216,7 @@ A data.frame (region, part (the part of the year as a number: the month, the 16-
   chi2_homogeneity, p_homogeneity (independent series), p_homogeneity_corrected (with their covariance) and
   homogeneous (FALSE, with a warning, if they differ at alpha: read the trend of each one, not the common one).
   With two to four regions (a place and its control), also region_differences, the trend of the yearly difference
-  between each pair of them (region minus other_region), with p_adjusted and p_ar1_adjusted (Holm 1979), which words
+  between each pair of them (region minus other_region), with p_adjusted and p_ar1_adjusted (Holm 1979, over the pairs and the parts of the year), which words
   that warning, and regions_note, what it lets say: that test compares how steady the trends are, not their slopes.
   With \code{zones}, also zone_differences (instead of regional and region_differences), zones_note (what they let
   say) and small_zones. With \code{csv}, differences_csv is the file of the differences.

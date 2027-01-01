@@ -1788,13 +1788,17 @@ REGIONS_COMPARED = 4  # features whose trends are compared in pairs (6): with mo
 
 def region_differences(yearly, step, first=None, min_years=MIN_YEARS, alpha=0.05, test='mk', deseasonalize=False):
 	"""zone_differences between the regions of YEARLY ([{region, part, year, value}]), 2 to REGIONS_COMPARED of them: [{region,
-	other_region, part, key, label, n, ... p_ar1_adjusted}], of region minus other_region, Holm over the pairs of each part of
-	the year; [] with fewer regions or more. The regions are in the order of the table of trend_rows, that of their names."""
+	other_region, part, key, label, n, ... p_ar1_adjusted}], of region minus other_region, Holm over all the pairs and parts of
+	the year, since a single answer is read from them (by parts alone, 2 regions with the same trends differed in some month in 34 %
+	of the simulations); [] with fewer regions or more, or with two of the same name, which cannot be told apart. The regions are in
+	the order of the table of trend_rows, that of their names."""
 	names = sorted({r['region'] for r in yearly})
-	if not 2 <= len(names) <= REGIONS_COMPARED:
+	if not 2 <= len(names) <= REGIONS_COMPARED or len({(r['region'], r['year'], r['part']) for r in yearly}) < len(yearly):
 		return []
 	rows = zone_differences([dict(r, feature='', zone=names.index(r['region']), zone_label=r['region']) for r in yearly],
 	                        step, first, min_years, alpha, test, deseasonalize)
+	for r, p, ar1 in zip(rows, holm([r['p_value'] for r in rows]), holm([r['p_ar1'] for r in rows])):
+		r.update(p_adjusted=p, significant=bool(p is not None and p < alpha), p_ar1_adjusted=ar1)
 	return [{'region': r['zone_label'], 'other_region': r['other_zone_label'],
 	         **{k: v for k, v in r.items() if k not in ('region', 'zone', 'zone_label', 'other_zone', 'other_zone_label')}}
 	        for r in rows]
@@ -1824,7 +1828,7 @@ def _size(v):
 
 
 def small_zones_warning(small, option=True):
-	"""The warning of the SMALL zones ([{region, zone_label, zone_ha, zone_percent, compared}]), or None. OPTION: say how to
+	"""The warning of the SMALL zones ([{region, zone_label, zone_ha, zone_percent, compared}], all compared or none), or None. OPTION: say how to
 	compare them too (the tools whose zones take all_pairs)."""
 	if not small:
 		return None
@@ -1853,14 +1857,15 @@ def zones_ar1_warning(differences, alpha=0.05):
 MAX_PAIRS = 4  # pairs of zones that the note names
 
 
-def _too_few_years(tested, alpha):
+def _too_few_years(tested, alpha, together=False):
 	"""Whether no pair of TESTED (rows of zone_differences) could be significant with the Mann-Kendall test, even if its
-	differences always rose: the lowest p-value of their years, times the pairs of their feature and part, is ALPHA or more."""
+	differences always rose: the lowest p-value of their years, times the pairs of their feature and part (of all the parts, if they are
+	corrected TOGETHER), is ALPHA or more."""
 	pairs = {}
 	for r in tested:
 		if any(r.get(k) not in (None, '') for k in ('n_ratio', 'r1')):  # another test
 			return False
-		pairs.setdefault((r['region'], r['part']), []).append(int(float(r['n'])))
+		pairs.setdefault((r['region'], None if together else r['part']), []).append(int(float(r['n'])))
 
 	def lowest(n):
 		return mann_kendall(list(range(n)), list(range(n)))[3]
@@ -1892,6 +1897,7 @@ def differences_note(differences, alpha=0.05, lang='en', what='zones'):
 		return (f'Las tendencias de las {many} no se pueden comparar: no hay dos {many} con bastantes años en común.' if es else
 		        f'The trends of the {many} cannot be compared: no two {many} have enough years in common.')
 	found = [r for r in tested if r['significant']]
+	unknown = [r for r in found if regions and r['p_ar1_adjusted'] is None]  # too few years for mk-ar1
 	lost = [r for r in found if regions and r['p_ar1_adjusted'] is not None and r['p_ar1_adjusted'] >= alpha]
 	groups = len({(r['region'], r['part']) for r in tested})  # each feature and part of the year, tested apart
 	how = (f'prueba de la tendencia de su diferencia cada año, p corregida de Holm < {level}' if es else
@@ -1902,9 +1908,9 @@ def differences_note(differences, alpha=0.05, lang='en', what='zones'):
 		       f'test of the trend of their yearly difference: {p}, at the level {level}')
 	of = (f"{len(found)} de {len(tested)} {'par' if len(tested) == 1 else 'pares'} de {many}" if es else
 	      f"{len(found)} of {len(tested)} pair{'' if len(tested) == 1 else 's'} of {many}")
-	if groups > 1:  # the correction is of the pairs of each one
+	if groups > 1:  # the correction is of the pairs of each one (of the regions, of all of them)
 		of = (f'{len(found)} de {len(tested)} comparaciones' if es else f'{len(found)} of {len(tested)} comparisons')
-	if not found and _too_few_years(tested, alpha):
+	if not found and _too_few_years(tested, alpha, regions):
 		return (f'Hay pocos años para saber si la tendencia cambia entre {many} ({of}): ni la diferencia más clara saldría '
 		        f'significativa. Que una {one} tenga una tendencia significativa y otra no, no es prueba de una diferencia.' if es else
 		        f'There are too few years to know whether the trend differs between {many} ({of}): not even the clearest '
@@ -1934,19 +1940,20 @@ def differences_note(differences, alpha=0.05, lang='en', what='zones'):
 		'significativa y la otra no.' if es else f' In the other pairs it is not shown, even if the trend of one {one} is ' \
 		'significant and that of the other is not.'
 	if lost:
-		p = f" ({_p_text(lost[0]['p_ar1_adjusted'], alpha, number)})" if len(found) == 1 else ''
+		p = f", {_p_text(lost[0]['p_ar1_adjusted'], alpha, number)}" if len(found) == 1 else ''
 		which = '' if len(lost) == len(found) else f' ({listed(lost)})'
 		some = '' if not which else f' en {len(lost)} de ellos' if es else f' in {len(lost)} of them'
 		rest = (f' Pero la diferencia no se sostiene{some} si cada año depende del anterior (MK-AR1{p}){which}: tómala como un indicio, no como '
 		        'una diferencia demostrada.' if es else
 		        f' But the difference does not hold{some} when each year depends on the one before (MK-AR1{p}){which}: take it as a hint, not '
 		        'as a difference shown.') + rest
-	if groups > 1:
+	if unknown:
+		rest = (f' Con menos de {AR1_YEARS} años no se puede comprobar si se sostiene cuando cada año depende del anterior (MK-AR1).' if es else
+		        f' With fewer than {AR1_YEARS} years, whether it holds when each year depends on the one before (MK-AR1) cannot be checked.') + rest
+	if groups > 1 and not regions:
 		chance = f"{float(f'{alpha * groups:.2g}'):g}"
-		each = ('Cada parte del año' if regions else 'Cada polígono y parte del año') if es else \
-			'Each part of the year' if regions else 'Each feature and part of the year'
-		rest += (f" {each} se prueba aparte: de {groups}, en hasta unos {chance.replace('.', ',')} saldría "
-		         'alguna diferencia solo por azar.' if es else f' {each} is tested apart: of {groups}, up '
+		rest += (f" Cada polígono y parte del año se prueba aparte: de {groups}, en hasta unos {chance.replace('.', ',')} saldría "
+		         'alguna diferencia solo por azar.' if es else f' Each feature and part of the year is tested apart: of {groups}, up '
 		         f'to about {chance} would show some difference by chance alone.')
 	if lost and len(lost) == len(found):
 		return (f'La tendencia podría ser distinta en {of} ({how}): {listed(found)}.' if es else

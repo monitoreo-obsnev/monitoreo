@@ -66,6 +66,24 @@ def test_the_same_slope_with_other_noise_is_not_told_as_a_difference():
 	assert homogeneous > 15 and differ <= 8
 
 
+def test_the_months_are_corrected_together():
+	"""A single answer is read from the twelve months: with Holm in each month alone, two places with the same trends
+	differed in some month in 34 % of the simulations."""
+	false = 0
+	for seed in range(60):
+		rng = random.Random(seed)
+		yearly = [{'region': r, 'part': m, 'year': y, 'value': rng.gauss(0, 1)} for r in 'ab' for m in range(1, 13) for y in range(2000, 2026)]
+		rows = trends.region_differences(yearly, 'monthly')
+		assert [r['p_adjusted'] for r in rows] == trends.holm([r['p_value'] for r in rows])
+		false += any(r['significant'] for r in rows)
+	assert len(rows) == 12 and false <= 8
+	assert 'by chance alone' not in trends.differences_note(rows, what='regions')
+
+
+def test_regions_of_the_same_name_are_not_compared():
+	assert trends.region_differences(_series((0.1, 0, 0), names=('Park', 'Park', 'control')), 'annual') == []
+
+
 def _told(p, p_ar1, homogeneous=False):
 	return {'regional': [{'part': 0, 'label': 'year', 'homogeneous': homogeneous, 'p_homogeneity': 0.01,
 	                      'p_homogeneity_corrected': 0.011}], 'seasonal': [], 'region_differences': [_row(p, p_ar1)]}
@@ -109,7 +127,9 @@ def test_the_warning_of_several_parts_of_the_year():
 def test_the_note_of_a_place_and_its_control():
 	hint = trends.regions_note(_told(0.03, 0.14))
 	assert hint.startswith('The trend may differ in 1 of 1 pair of regions (test of the trend of their yearly difference: p = 0.03')
-	assert 'affected and control' in hint and 'MK-AR1 (' in hint.replace('MK-AR1)', '') or 'MK-AR1, p = 0.14' in hint
+	assert 'affected and control' in hint and '(MK-AR1, p = 0.14)' in hint
+	assert 'With fewer than 8 years' in trends.regions_note(_told(0.01, None))
+	assert 'Con menos de 8 años' in trends.regions_note(_told(0.01, None), lang='es')
 	assert 'tómala como un indicio' in trends.regions_note(_told(0.03, 0.14), lang='es')
 	assert trends.regions_note(_told(0.03, 0.01)).startswith('The trend differs in 1 of 1 pair')
 	assert trends.regions_note(_told(0.3, 0.4)).startswith('The trend is not shown to differ between regions')
@@ -197,6 +217,8 @@ def test_the_service_leaves_them_out_of_the_pairs_not_of_the_table(monkeypatch):
 	assert [r['zone_label'] for r in res['rows']] == labels and [r['zone_ha'] for r in res['rows']] == list(ha.values())
 	assert [(r['zone_label'], r['other_zone_label']) for r in res['zone_differences']] == [('Trees', 'Shrubs')]
 	assert [(r['zone_label'], r['compared']) for r in res['small_zones']] == [('Water', False)]
+	with pytest.raises(ValueError, match='all_pairs is for the zones of trend_table'):
+		services.region_stats({'bbox': [0, 0, 1, 1]}, 'LSWI', 'Landsat', '2020-01-01', '2020-12-31', zones={**zones, 'all_pairs': True})
 	with pytest.warns(coverage.SmallZonesWarning, match='all the same'):
 		every = call({**zones, 'all_pairs': True})
 	assert len(every['zone_differences']) == 3 and every['small_zones'][0]['compared']
@@ -240,6 +262,8 @@ def test_the_earth_engine_app_says_the_same():
 	"""The port in gee/core.js: the same differences, notes and warnings, in both languages."""
 	series = [_series(s, phi=phi, seed=i) for i, (s, phi) in enumerate([
 		((0.1, 0), 0), ((0, 0), 0), ((0.04, 0), 0.5), ((0.05, 0), 0.6), ((0.1, 0, 0, 0.04), 0.3), ((0, 0, 0, 0, 0), 0), ((0.05, 0, 0), 0.5)])]
+	series += [_series((0.3, 0), years=range(2000, 2007)), _series((0.1, 0), names=('Park', 'Park')),
+	           [dict(r, part=m, value=r['value'] * m) for m in (1, 2, 3) for r in _series((0.05, 0, 0), seed=m)]]
 	notes = [[_row(p, q)] for p, q in ((0.03, 0.14), (0.0496, 0.0502), (0.0004, 0.002), (0.3, 0.4), (0.04, None), (None, None))]
 	notes += [[_row(0.01, 0.02, m), _row(0.03, 0.2, m, a='north'), _row(0.6, 0.7, m, a='south')] for m in (1,)]
 	areas = [{'Park': {'1': 30000.0, '2': 6000.0, '5': 70.0, '6': 1.1}}, {'A': {'1': 29.9, '2': 30.0}, 'B': {'1': 9990.0, '2': 10.0}}]

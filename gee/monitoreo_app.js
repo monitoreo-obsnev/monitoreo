@@ -28437,9 +28437,9 @@ var MonitorEO = (function () {
 	}
 
 	// trends._too_few_years
-	function tooFewYears(tested, alpha) {
+	function tooFewYears(tested, alpha, together) {
 		if (tested.some(function (r) { return typeof r.n_ratio === 'number' || typeof r.r1 === 'number'; })) return false;
-		var g = groupBy(tested, function (r) { return JSON.stringify([r.region, r.part]); });
+		var g = groupBy(tested, function (r) { return JSON.stringify([r.region, together ? null : r.part]); });
 		return g.order.every(function (k) {
 			var years = [], n = Math.max.apply(null, g.groups[k].map(function (r) { return r.n; }));
 			for (var i = 0; i < n; i++) years.push(i);
@@ -28448,16 +28448,26 @@ var MonitorEO = (function () {
 	}
 
 	// trends.region_differences: zoneDifferences between 2 to REGIONS_COMPARED regions of YEARLY ([{region, part, year, value}]),
-	// of region minus other_region; [] with fewer or more
+	// of region minus other_region, Holm over all the pairs and parts of the year; [] with fewer, more or of the same name
 	var REGIONS_COMPARED = 4;
 	function regionDifferences(yearly, step, first, lang, minYears, alpha, test, deseasonalize) {
 		var names = [];
 		yearly.forEach(function (r) { if (names.indexOf(r.region) < 0) names.push(r.region); });
 		names.sort();
-		if (names.length < 2 || names.length > REGIONS_COMPARED) return [];
-		return zoneDifferences(yearly.map(function (r) {
+		var once = {}, again = yearly.some(function (r) {
+			var k = JSON.stringify([r.region, r.year, r.part]), had = once[k];
+			once[k] = true;
+			return had;
+		});
+		if (names.length < 2 || names.length > REGIONS_COMPARED || again) return [];
+		var rows = zoneDifferences(yearly.map(function (r) {
 			return {feature: '', region: r.region, zone: names.indexOf(r.region), zone_label: r.region, part: r.part, year: r.year, value: r.value};
-		}), step, first, lang, minYears, alpha, test, deseasonalize).map(function (r) {
+		}), step, first, lang, minYears, alpha, test, deseasonalize);
+		var ps = holm(rows.map(function (r) { return r.p_value; })), ar1 = holm(rows.map(function (r) { return r.p_ar1; }));
+		return rows.map(function (r, i) {
+			r.p_adjusted = ps[i];
+			r.significant = ps[i] !== null && ps[i] < (alpha || 0.05);
+			r.p_ar1_adjusted = ar1[i];
 			var out = {region: r.zone_label, other_region: r.other_zone_label};
 			Object.keys(r).forEach(function (k) {
 				if (['region', 'zone', 'zone_label', 'other_zone', 'other_zone_label'].indexOf(k) < 0) out[k] = r[k];
@@ -28547,6 +28557,7 @@ var MonitorEO = (function () {
 				'The trends of the ' + many + ' cannot be compared: no two ' + many + ' have enough years in common.';
 		}
 		var found = tested.filter(function (r) { return r.significant; });
+		var unknown = found.some(function (r) { return regions && r.p_ar1_adjusted === null; });  // too few years for mk-ar1
 		var lost = found.filter(function (r) { return regions && r.p_ar1_adjusted !== null && r.p_ar1_adjusted >= alpha; });
 		var groups = groupBy(tested, function (r) { return JSON.stringify([r.region, r.part]); }).order.length;
 		var how = es ? 'prueba de la tendencia de su diferencia cada a\u00f1o, p corregida de Holm < ' + level :
@@ -28560,7 +28571,7 @@ var MonitorEO = (function () {
 		if (groups > 1) {  // the correction is of the pairs of each one
 			of = found.length + (es ? ' de ' : ' of ') + tested.length + (es ? ' comparaciones' : ' comparisons');
 		}
-		if (!found.length && tooFewYears(tested, alpha)) {
+		if (!found.length && tooFewYears(tested, alpha, regions)) {
 			return es ? 'Hay pocos a\u00f1os para saber si la tendencia cambia entre ' + many + ' (' + of + '): ni la diferencia m\u00e1s clara saldr\u00eda ' +
 				'significativa. Que una ' + one + ' tenga una tendencia significativa y otra no, no es prueba de una diferencia.' :
 				'There are too few years to know whether the trend differs between ' + many + ' (' + of + '): not even the clearest ' +
@@ -28587,18 +28598,21 @@ var MonitorEO = (function () {
 			'is significant and that of the other is not.';
 		if (lost.length) {
 			var p = found.length === 1 ? ', ' + pText(lost[0].p_ar1_adjusted, alpha, es) : '';
-			p = p ? ' (' + p.slice(2) + ')' : '';
 			var which = lost.length === found.length ? '' : ' (' + listed(lost) + ')';
 			var some = !which ? '' : es ? ' en ' + lost.length + ' de ellos' : ' in ' + lost.length + ' of them';
 			rest = (es ? ' Pero la diferencia no se sostiene' + some + ' si cada a\u00f1o depende del anterior (MK-AR1' + p + ')' + which +
 				': t\u00f3mala como un indicio, no como una diferencia demostrada.' : ' But the difference does not hold' + some +
 				' when each year depends on the one before (MK-AR1' + p + ')' + which + ': take it as a hint, not as a difference shown.') + rest;
 		}
-		if (groups > 1) {
+		if (unknown) {
+			rest = (es ? ' Con menos de ' + AR1_YEARS + ' a\u00f1os no se puede comprobar si se sostiene cuando cada a\u00f1o depende del anterior (MK-AR1).' :
+				' With fewer than ' + AR1_YEARS + ' years, whether it holds when each year depends on the one before (MK-AR1) cannot be checked.') + rest;
+		}
+		if (groups > 1 && !regions) {
 			var chance = String(Number((alpha * groups).toPrecision(2)));
-			rest += es ? (regions ? ' Cada parte del a\u00f1o' : ' Cada pol\u00edgono y parte del a\u00f1o') + ' se prueba aparte: de ' + groups +
+			rest += es ? ' Cada pol\u00edgono y parte del a\u00f1o se prueba aparte: de ' + groups +
 				', en hasta unos ' + chance.replace('.', ',') + ' saldr\u00eda alguna diferencia solo por azar.' :
-				(regions ? ' Each part of the year' : ' Each feature and part of the year') + ' is tested apart: of ' + groups +
+				' Each feature and part of the year is tested apart: of ' + groups +
 				', up to about ' + chance + ' would show some difference by chance alone.';
 		}
 		var head = lost.length && lost.length === found.length ? (es ? 'La tendencia podr\u00eda ser distinta en ' : 'The trend may differ in ') :
@@ -36782,7 +36796,8 @@ var MonitorEO = (function () {
 			mo.withNotes(runNotes, function () {
 				[mo.testWarning(test, state.lang), mo.ar1Warning(rows, null, test, state.lang),
 					mo.changeWarning(rows, null, unit, s.season, state.lang), zoned ? mo.zonesAr1Warning(differences, null, state.lang) : null,
-					zoned ? mo.smallZonesWarning(small, state.lang) : null].forEach(function (w) { if (w) mo.noteWarning(w); });
+					zoned ? mo.smallZonesWarning(small.filter(function (r) { return !r.compared; }), state.lang) : null,
+					zoned ? mo.smallZonesWarning(small.filter(function (r) { return r.compared; }), state.lang) : null].forEach(function (w) { if (w) mo.noteWarning(w); });
 			});
 			var changes = rows.some(function (r) { return mo.changeLine(r, r.change_year) !== null; });
 			var cols = [t('part'), 'n', '\u03c4', 'Z', 'p', t('significantShort'), 'p (MK-AR1)', '\u03c6', unit ? 'Sen (' + unit + '/' +

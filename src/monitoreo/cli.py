@@ -1885,10 +1885,13 @@ def _run(args, checked, services):
 	if isinstance(res, dict) and isinstance(res.get('rows'), list):
 		shown['rows'] = len(res['rows'])
 	print(json.dumps(shown, ensure_ascii=False, indent=1, default=str))
-	for key in ('rows', 'zone_differences', 'profile', 'episodes', 'classes', 'stats') if JSON_TABLES is not None else ():
+	for key in ('rows', 'zone_differences', 'region_differences', 'small_zones', 'profile', 'episodes', 'classes', 'stats') if JSON_TABLES is not None else ():
 		table = (res or {}).get(key)
 		if isinstance(table, list) and table and all(isinstance(r, dict) for r in table):
 			_table(table, list(dict.fromkeys(c for r in table for c in r)), key)
+	for key in ('zones_note', 'regions_note') if JSON_TABLES is not None else ():
+		if (res or {}).get(key):
+			JSON_TABLES[key] = res[key]
 	if checked['not_applied']:
 		print(f"WARNING: computed without: {parameters.text(checked['not_applied'])}", file=sys.stderr)
 

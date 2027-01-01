@@ -244,7 +244,7 @@ COLUMNS_REGION_DIFFERENCES = {
 	**COLUMNS_DIFFERENCES, 'region': 'region whose trend is compared', 'other_region': 'region that it is compared with',
 	'n': 'years with data in both regions',
 	'tau': "Kendall's tau of the yearly differences (region minus other_region) against the years (-1 to 1)",
-	'p_adjusted': 'p_value corrected with Holm (1979) for the number of pairs of regions of its part of the year',
+	'p_adjusted': 'p_value corrected with Holm (1979) for the number of pairs of regions and parts of the year',
 	'significant': 'p_adjusted below alpha (True or False): only then the trends of the two regions are shown to differ',
 	'slope': "Sen's slope of the yearly difference, region minus other_region{uy}",
 	'first_year': 'first year with data in both regions', 'last_year': 'last year with data in both regions',

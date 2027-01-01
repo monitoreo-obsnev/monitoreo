@@ -3607,12 +3607,13 @@ Sierra Nevada (2005–2020), el oeste daba p = 0,0003 suponiendo meses independi
 <a id="un-lugar-y-su-control"></a>**Un lugar y su control: ¿son distintas sus tendencias?** Con una región de dos a cuatro polígonos (un lugar y su [anillo
 de control](#el-anillo-de-control), dos parques), la tabla de tendencias da también la tendencia de la diferencia de cada año
 entre cada par de ellos: `region_differences`, de `region` menos `other_region`, calculada como la de las
-[zonas](#tendencias-por-zonas-depende-la-tendencia-de-la-altitud) (años pareados, pendiente de Sen, Holm sobre los pares, MK-AR1),
+[zonas](#tendencias-por-zonas-depende-la-tendencia-de-la-altitud) (años pareados, pendiente de Sen, MK-AR1), con Holm sobre todos
+los pares y partes del año, porque de ellos se lee una sola respuesta,
 y `regions_note`, que dice lo que permiten afirmar:
 
 | La nota dice | Cuándo | Cómo leerlo |
 |---|---|---|
-| La tendencia es distinta | `p_adjusted` y `p_ar1_adjusted` menores que `alpha` | hay indicios de que las pendientes son distintas |
+| La tendencia es distinta | `p_adjusted` y `p_ar1_adjusted` menores que `alpha` (con menos de 8 años no se puede calcular MK-AR1, y la nota lo dice) | hay indicios de que las pendientes son distintas |
 | La tendencia podría ser distinta | solo `p_adjusted` | un indicio débil: no se sostiene si cada año depende del anterior |
 | No se demuestra que la tendencia cambie | ninguna | no se demuestra, que no es lo mismo que ser iguales |
 
@@ -3620,7 +3621,7 @@ Compara las pendientes, y la prueba de homogeneidad que sigue compara lo constan
 de dos regiones con la misma pendiente, una de ellas con el triple de ruido que la otra, la prueba de homogeneidad encontró una
 diferencia en el 23 % de los casos con 26 años y en el 68 % con 42 (el 10 % si comparten casi toda su variación), y la tendencia
 de la diferencia en el 4 %. Por eso, con dos a cuatro regiones, el aviso de la prueba de homogeneidad dice lo que la diferencia
-respalda. Con más regiones hay demasiados pares y queda solo la prueba de homogeneidad. Con una autocorrelación de 0,6, la
+respalda. Con más regiones hay demasiados pares y queda solo la prueba de homogeneidad, como con dos polígonos del mismo nombre. Con una autocorrelación de 0,6, la
 diferencia da entre el 28 y el 52 % de diferencias falsas con Mann-Kendall y entre el 5 y el 12 % con MK-AR1. Que la tendencia de un lugar y la de su control
 sean distintas no dice por sí solo la causa: antes tenían que parecerse.
 

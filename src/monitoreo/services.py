@@ -3617,6 +3617,8 @@ def region_stats(region, variable=None, sensor=None, start=None, end=None, metri
 	elif codes:
 		_check_code_stats(source['image'], stats)
 	zone_cuts = zones_of(zones)
+	if zones and zones.get('all_pairs') is not None:
+		raise ValueError('all_pairs is for the zones of trend_table, which compares them in pairs: leave it out')
 	if zones and not (isinstance(zone_cuts, dict) and zone_cuts.get('landcover')):  # its metric, temporal, filters...
 		_zone_spec(zones, {'period': [start, end] if start and end else None})  # refused before Earth Engine too
 	spec, regions, img, res = _build(region, variable, sensor, start, end, metric, temporal, interannual, season,
@@ -4801,7 +4803,10 @@ def trend_table(region, variable=None, sensor=None, start=None, end=None, step='
 		out['zones_note'] = trends.zones_note(out['zone_differences'], alpha)
 		if small:
 			out['small_zones'] = small
-			coverage._warn(trends.small_zones_warning(small, app() not in ('qgis', 'assistant')), coverage.SmallZonesWarning)
+			for compared in (False, True):  # (in a feature with no other pair, they are)
+				text = trends.small_zones_warning([r for r in small if r['compared'] == compared], app() not in ('qgis', 'assistant'))
+				if text:
+					coverage._warn(text, coverage.SmallZonesWarning)
 	else:  # a place and its control: whether their trends differ
 		differences = trends.region_differences(units, step, first, alpha=alpha, test=test, deseasonalize=deseasonalize)
 		if differences:

@@ -3544,12 +3544,13 @@ covariances.
 <a id="a-place-and-its-control"></a>**A place and its control: do their trends differ?** With a region of two to four polygons (a place and its [control
 ring](#the-control-ring), two parks), the trend table also gives the trend of the yearly difference between each pair of
 them: `region_differences`, of `region` minus `other_region`, computed as that of the
-[zones](#trends-by-zones-does-the-trend-depend-on-the-elevation) (paired years, Sen's slope, Holm over the pairs, MK-AR1),
+[zones](#trends-by-zones-does-the-trend-depend-on-the-elevation) (paired years, Sen's slope, MK-AR1), with Holm over all the
+pairs and parts of the year, since a single answer is read from them,
 and `regions_note`, which says what they let say:
 
 | The note says | When | How to read it |
 |---|---|---|
-| The trend differs | `p_adjusted` and `p_ar1_adjusted` below `alpha` | there is evidence that the slopes differ |
+| The trend differs | `p_adjusted` and `p_ar1_adjusted` below `alpha` (with fewer than 8 years MK-AR1 cannot be computed, and the note says it) | there is evidence that the slopes differ |
 | The trend may differ | only `p_adjusted` | a hint: it does not hold when each year depends on the one before |
 | The trend is not shown to differ | neither | not shown, which is not that they are equal |
 
@@ -3557,7 +3558,7 @@ It compares the slopes, and the homogeneity test that follows compares how stead
 regions with the same slope, one of them with three times the noise of the other, the homogeneity test found a difference
 in 23 % of the cases with 26 years and in 68 % with 42 (10 % if both share most of their variation), and the trend of the
 difference in 4 %. So with two to four regions the warning of the homogeneity test says what the difference supports. With
-more regions there are too many pairs, and only the homogeneity test remains. With an autocorrelation of 0.6, the
+more regions there are too many pairs, and only the homogeneity test remains, as with two polygons of the same name. With an autocorrelation of 0.6, the
 difference gives 28 to 52 % of false differences with Mann-Kendall and 5 to 12 % with MK-AR1. A difference in trend between a place and its control does not
 say by itself what caused it: they must have been alike before.
 
