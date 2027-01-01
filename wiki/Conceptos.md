@@ -3149,8 +3149,7 @@ Qué mirar antes de comparar dos pasos:
   demasiado bajas, o tiene datos en pocos de sus días, y pueden ser las de otra época del año; se dibuja hueco y queda fuera de las cifras clave.
 - **Pasos incompletos** (`partial`: 1): el periodo corta el año o el mes, o aún no ha terminado; también quedan fuera.
 - Un paso sin ningún dato no tiene hectáreas, no 0. Una línea bajo la tabla dice por qué: no hay imágenes en él, o ninguno de
-  sus píxeles es válido (nubes, filtros de píxeles o máscara); con varias regiones no distingue estas dos causas, porque las imágenes se
-  cuentan sobre todas juntas. Con Landsat dice también si Landsat 7 puede rellenarlo: p. ej. el verano de 2012, entre
+  sus píxeles es válido (nubes, filtros de píxeles o máscara); con varias regiones, lo dice de cada una. Con Landsat dice también si Landsat 7 puede rellenarlo: p. ej. el verano de 2012, entre
   Landsat 5 y Landsat 8 (`--landsat7-fill`, o `{'landsat7': 'fill'}`).
 
 Los colores de las clases son los del mapa de la variable en el centro de cada clase; la primera y la última, que son

@@ -2,15 +2,14 @@
 away had both the images of the two together. In Python and in gee/core.js, without Earth Engine, and at the end with it."""
 
 import datetime as dt
-import json
 import os
 import shutil
 import warnings
+from unittest import mock
 
-import ee
 import pytest
 
-from monitoreo import classes, composite, coverage, services, variable
+from monitoreo import classes, coverage, services, timeseries, variable
 from test_gaps import _app
 
 TODAY = dt.date(2027, 1, 1)
@@ -112,6 +111,65 @@ def test_the_images_of_several_days_are_in_all_their_steps(monkeypatch):
 	spec = services.make_spec('ET', 'Modis', '2020-01-01', '2020-02-29', metric='sum')
 	assert variable.sum_days(spec) == 8
 	assert variable.step_sizes(spec, 'place', [('2020-01-01', '2020-02-01'), ('2020-02-01', '2020-03-01')]) == [2, 2]
+
+
+def test_no_steps_have_no_images(monkeypatch):
+	"""The years that the period cuts are left out before counting their images: none may be left."""
+	monkeypatch.setattr(variable, 'ee', FakeEE)
+	spec = services.make_spec('NDVI', 'Modis', '2020-03-01', '2021-10-31')
+	assert variable.step_sizes(spec, 'place', []) == [] and variable.step_counts(spec, 'place', []) == {}
+	assert services._gaps(spec, 'place', [], 'mean') == set()
+
+
+def test_each_row_asks_for_the_images_of_its_feature(monkeypatch):
+	"""The geometry with which the images are counted is that of the feature, not that of all the regions."""
+	fake, asked, feature = mock.MagicMock(), [], mock.MagicMock()
+	fake.Feature = lambda f, *a: f
+	for module in (timeseries, variable, timeseries.composite):
+		monkeypatch.setattr(module, 'ee', fake)
+	monkeypatch.setattr(variable, 'step_sizes', lambda spec, region, steps: asked.append(region) or mock.MagicMock())
+	monkeypatch.setattr(variable, 'collection', lambda *a, **k: mock.MagicMock())
+	monkeypatch.setattr(variable, 'step_image', lambda *a, **k: mock.MagicMock())
+	spec, regions = services.make_spec('NDVI', 'Sentinel-2', '2017-07-01', '2018-09-30'), mock.MagicMock()
+	timeseries.table(spec, regions, 'annual', scale=10, steps=STEPS, crs='EPSG:32630')
+	rows, = fake.Image.cat.return_value.reduceRegions.return_value.map.call_args.args
+	assert asked == []
+	rows(feature)
+	assert asked == [feature.geometry()]
+	variable.region_counts(spec, regions, STEPS)
+	regions.map.call_args.args[0](feature)
+	assert asked == [feature.geometry()] * 2
+
+
+def test_the_app_asks_for_the_images_of_each_feature():
+	"""The same in the core of the app, whose regions, features and geometries have here a name."""
+	got = _app("""
+		var asked = [];
+		function thing(name) {
+			return new Proxy(function () {}, {
+				get: function (t, p) {
+					if (p === 'named') return name;
+					if (p === 'geometry') return function () { return thing(name + ' geometry'); };
+					if (p === 'map') return function (f) { f(thing(name === 'regions' || name === 'stats' ? 'feature' : 'image')); return thing(name); };
+					if (p === 'reduceRegions') return function () { return thing('stats'); };
+					if (p === 'filterBounds') return function (g) { asked.push(g.named); return thing(name); };
+					return typeof p === 'symbol' ? undefined : thing(name);
+				},
+				apply: function () { return thing(name); }
+			});
+		}
+		global.ee = new Proxy({}, {get: function (t, p) {
+			return p === 'Feature' ? function (f) { return f || thing('row'); } : thing('ee');
+		}});
+		var s = mo.spec({ref: given.ref, period: ['2017-07-01', '2018-09-30'], metric: 'mean'});
+		mo.regionCounts(s, thing('regions'), given.steps, function () {});
+		out = [asked.slice(), mo.stepSizes(s, thing('regions'), []).named];
+		asked = [];
+		mo.seriesTable(s, thing('regions'), 'mean', 'mean', 10, given.steps, 'EPSG:32630');
+		out.push(asked);
+	""", {'ref': variable.entry_of(services.make_spec('NDVI', 'Landsat', '2017-01-01', '2018-12-31'))['ref'], 'steps': STEPS[1:]})
+	assert set(got[0]) == {'feature geometry'} and got[1] == 'ee'
+	assert set(got[2]) == {'regions geometry', 'feature geometry'}  # the values of all at once, the images of each one
 
 
 # What reads the images of the rows -----------------------------------------------------------------------------------

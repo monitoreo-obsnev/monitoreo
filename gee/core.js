@@ -2626,6 +2626,7 @@ var MonitorEO = (function () {
 	// of several regions together has the images of all of them, and from the dates of its images, asked once
 	var NO_TIME = -1e15;  // milliseconds since 1970, long before every image: Earth Engine has no empty arrays
 	function stepSizes(s, region, steps) {
+		if (!steps.length) return ee.List([]);  // e.g. the years of a period that cuts all of them
 		var plain = {}, several = sumDays(s);
 		for (var k in s) plain[k] = s[k];
 		plain.where = null;

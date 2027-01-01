@@ -1107,6 +1107,8 @@ def step_sizes(spec, region, steps):
 	those of the pixels. In their own collection, that of REGION: the collection of several regions together has the images of
 	all of them. From the dates of its images, asked once: a filter of the collection for each step and region took 104 s for 100
 	regions and 40 months of Sentinel-2, and the dates 4 s."""
+	if not steps:  # e.g. the years of a period that cuts all of them
+		return ee.List([])
 	days = sum_days(spec)
 	first = min(a for a, _ in steps)
 	if days:  # images of several days: from those that begin before the step (composite.sharing)
@@ -1132,12 +1134,14 @@ NO_TIME = -1e15  # milliseconds since 1970, long before every image
 def step_counts(spec, region, steps):
 	"""{first day: the images of SPEC over REGION (ee.Geometry or ee.FeatureCollection, its features together) in each of STEPS
 	([(first day, day after the last)])} (step_sizes, a request to Earth Engine)."""
-	return dict(zip([a for a, _ in steps], step_sizes(spec, region, steps).getInfo()))
+	return dict(zip([a for a, _ in steps], step_sizes(spec, region, steps).getInfo())) if steps else {}
 
 
 def region_counts(spec, regions, steps):
 	"""step_counts of each feature of REGIONS (an ee.FeatureCollection) apart, in their order, in one request."""
-	found = regions.map(lambda f: ee.Feature(None, {'n': step_sizes(spec, ee.Feature(f).geometry(), steps)})).getInfo()['features']
+	from . import timeseries
+	found = timeseries.get_info(regions.map(
+		lambda f: ee.Feature(None, {'n': step_sizes(spec, ee.Feature(f).geometry(), steps)})))['features']
 	return [dict(zip([a for a, _ in steps], f['properties']['n'])) for f in found]
 
 

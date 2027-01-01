@@ -3098,8 +3098,7 @@ What to look at before comparing two steps:
   too low, or has data on few of its days, and they may be those of another time of the year; it is drawn hollow and left out of the key figures.
 - **Incomplete steps** (`partial`: 1): the period cuts the year or the month, or it is not over yet; also left out.
 - A step without any data has no hectares, not 0. A line under the table says why: there are no images in it, or none of their
-  pixels is valid (clouds, the pixel filters or the mask); with several regions it cannot tell these two causes apart, since the
-  images are counted over all of them together. With Landsat it also says when Landsat 7 may fill it: e.g. the summer of 2012, between Landsat 5
+  pixels is valid (clouds, the pixel filters or the mask); with several regions, it says it of each one. With Landsat it also says when Landsat 7 may fill it: e.g. the summer of 2012, between Landsat 5
   and Landsat 8 (`--landsat7-fill`, or `{'landsat7': 'fill'}`).
 
 The colours of the classes are those of the map of the variable at the middle of each class; the first and the last
