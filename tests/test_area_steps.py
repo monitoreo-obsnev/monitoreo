@@ -14,7 +14,7 @@ import warnings
 
 import pytest
 
-from monitoreo import (__version__, charts, classes, cli, composite, coverage, parameters, publish, readme, report, services,
+from monitoreo import (__version__, charts, classes, cli, composite, coverage, parameters, publish, readme, references, report, services,
                        warnings_es)
 
 from test_doy_profile_app import CORE, GEE
@@ -350,6 +350,68 @@ def _same(a, b):
 	return a == b
 
 
+SUMMER = ['06-01', '08-31']
+
+
+def _years(ha, no_data=lambda i: 0.0, first=1985):
+	"""The rows of a class with HA hectares in each year, and the rest of 1,000 ha in the other class, without NO_DATA(i)."""
+	when = [(f'{first + i}-06-01', f'{first + i}-09-01') for i in range(len(ha))]
+	by = [[('a', {1: h, 0: 1000 - h - no_data(i), classes.NO_DATA: no_data(i)})] for i, h in enumerate(ha)]
+	return classes.step_rows(when, by, [(0, 'below 0', {}), (1, '0 or more', {})])
+
+
+def test_the_trend_of_the_hectares_of_each_class():
+	"""The hectares fall 5 a year, but the first and the last year, both odd, say the opposite."""
+	ha = [500 - 5 * i + (i * 7) % 11 for i in range(30)]
+	ha[0], ha[-1] = 300, 480
+	low, high = classes.summary(_years(ha), 'annual', SUMMER)
+	t = high['trend']
+	assert high['changes']['first_last']['ha'] == 180 and t['slope'] == pytest.approx(-5, abs=0.5)
+	assert t['significant'] and t['p_value'] < 0.001 and (t['n'], t['first_year'], t['last_year'], t['unsure']) == (30, 1985, 2014, False)
+	assert low['trend']['slope'] == pytest.approx(-t['slope']) and low['trend']['p_value'] == pytest.approx(t['p_value'])
+	assert '; trend -' in classes.summary_text(high) and 'ha per year, significant (p < 0.001; 1985-2014, 30 years)' in classes.summary_text(high)
+	# only by years, and with enough of them
+	assert classes.summary(_years(ha), 'monthly')[1]['trend'] is None
+	assert classes.summary(_years(ha[:classes.TREND_YEARS - 1]), 'annual')[1]['trend'] is None
+	assert classes.summary(_years(ha[:classes.TREND_YEARS]), 'annual')[1]['trend']['n'] == classes.TREND_YEARS
+	assert '; trend' not in classes.summary_text(classes.summary(_years(ha[:5]), 'annual')[1])
+	same = classes.summary(_years([100.0] * 12), 'annual')[1]['trend']
+	assert same['slope'] == 0 and same['p_value'] == 1 and classes.trend_text(same).startswith('0 ha per year, not significant')
+
+
+def test_a_class_with_no_hectares_in_most_years_says_its_direction():
+	t = classes.summary(_years([0.0] * 25 + [1.0, 2.0, 3.0, 4.0, 5.0]), 'annual')[1]['trend']
+	assert t['slope'] == 0 and t['significant'] and t['tau'] > 0
+	assert '; it rises, although many years are equal' in classes.trend_text(t)
+	from monitoreo import assistant
+	assert 'sube, aunque muchos años son iguales' in assistant.trend_words(t, True)
+
+
+def test_the_trend_of_the_pixels_without_data_is_not_sure():
+	"""The class is always half of what is seen, and every year sees less: its hectares fall, its share does not."""
+	rows = _years([(1000 - 8 * i) / 2 for i in range(20)], lambda i: 8.0 * i)
+	t = classes.summary(rows, 'annual')[1]['trend']
+	assert t['significant'] and t['slope'] == pytest.approx(-4) and t['unsure'] and 'not sure' in classes.trend_text(t)
+
+
+def test_a_trend_of_years_that_depend_on_the_one_before_says_so():
+	t = {'slope': -12.34, 'tau': -0.3, 'p_value': 0.0496, 'significant': True, 'p_ar1': 0.2, 'phi': 0.5, 'n': 30, 'first_year': 1985, 'last_year': 2014,
+	     'unsure': False}
+	assert classes.trend_text(t) == ('-12.3 ha per year, significant (p = 0.0496; 1985-2014, 30 years), but not if each year depends on the '
+	                                 'one before (MK-AR1, p = 0.2)')
+	assert classes.p_text(0.04999) == 'p = 0.04999' and classes.p_text(0.31) == 'p = 0.31' and classes.p_text(1.0) == 'p = 1'
+	assert classes.slope_text(0.0423) == '+0.042' and classes.slope_text(-1234.5) == '-1,234.5'
+
+
+def test_the_trend_of_the_hectares_is_cited():
+	ids = lambda **kw: {r['id'] for r in references.cite('area_by_class', dict(CALL, **kw))['references']}  # noqa: E731
+	long = ids(start='1985-06-01', end='2026-08-31', step='annual', sensor='Landsat')
+	assert {'mann1945', 'sen1968', 'hamed1998'} <= long
+	assert 'mann1945' not in ids(start='2015-10-01', end='2024-05-31', step='annual', sensor='Landsat', season=['10-01', '05-31'])  # 9 winters
+	assert 'mann1945' not in ids(start='2018-09-01', end='2024-09-30', step='annual')
+	assert 'mann1945' not in ids(start='2000-09-01', end='2024-09-30', step='monthly', sensor='Landsat')
+
+
 @node
 def test_the_app_has_the_same_rows_and_key_figures():
 	def steps(period, step, season):
@@ -370,6 +432,14 @@ def test_the_app_has_the_same_rows_and_key_figures():
 		marked = [dict(r, **({'partial': 1} if r['date'] == '2000-10-01' else {}),
 		               **({'low_coverage': 1} if r['date'] == '2004-10-01' else {})) for r in rows]
 		cases.append({'steps': when, 'by': by, 'legend': legend, 'images': images, 'marked': marked, 'season': SNOW, 'want': rows})
+	when = [(f'{1985 + i}-06-01', f'{1985 + i}-09-01') for i in range(14)]  # with a trend: 12 years are used
+	for hidden in (0.0, 30.0):  # the years without data of the second case hide the trend of the first
+		by = [[('a', {0: 50 - 2 * i - (i % 3), 1: 30 + (i * 7) % 5, 2: 20 + 2 * i, classes.NO_DATA: hidden * (i % 2) + hidden * i / 10})]
+		      for i in range(14)]
+		images = {a: i + 1 for i, (a, _) in enumerate(when)}
+		rows = classes.step_rows(when, by, legend, images)
+		marked = [dict(r, **({'low_coverage': 1} if r['date'][:4] in ('1987', '1990') else {})) for r in rows]
+		cases.append({'steps': when, 'by': by, 'legend': legend, 'images': images, 'marked': marked, 'season': SUMMER, 'want': rows})
 	from monitoreo import catalog
 	versions = ['0.3.173', '0.3.52', '0.4.0', 'dev']
 	run = subprocess.run(['node', '-e', SCRIPT, GEE], capture_output=True, text=True, timeout=60,
@@ -380,8 +450,9 @@ def test_the_app_has_the_same_rows_and_key_figures():
 	want = [classes.cut_steps(*c[:4], today=dt.date.fromisoformat(c[4])) for c in cuts]
 	assert _same(want, out['cut']) and any(want)
 	assert _same([c['want'] for c in cases], out['rows'])
-	assert _same([classes.summary(c['marked'], 'annual', SNOW) for c in cases], out['summary'])
-	for c, got in zip(cases, out['empty']):
+	assert _same([classes.summary(c['marked'], 'annual', c['season']) for c in cases], out['summary'])
+	assert [s['trend']['n'] for s in out['summary'][-1]] == [12, 12, 12] and out['summary'][0][0]['trend'] is None
+	for c, got in zip(cases[:2], out['empty']):
 		items = classes.empty_steps(c['marked'], 'annual', SNOW)
 		assert got == [{'regions': None, 'names': [items[0]['name']], 'none': False, 'fill': got[0]['fill'],
 		                'several': len({r['region'] for r in c['marked']}) > 1, 'scene': False}]

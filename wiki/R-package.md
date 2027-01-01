@@ -403,7 +403,7 @@ mo_plot(w)
 ```
 
 With `breaks` and `step` (`"annual"`, `"monthly"` or `"16-day"`), the hectares of each class through time, a row per region, step
-and class, with the attribute `summary` (the first, lowest, highest and last step of each class and their changes); `mo_plot()`
+and class, with the attribute `summary` (the first, lowest, highest and last step of each class, their changes and, by years, the trend of its hectares: `trend_slope`, `trend_p_value`, `trend_p_ar1`); `mo_plot()`
 draws them. See [Concepts](Concepts#area-by-class-through-time).
 
 With `trend = TRUE`, it prints the hectares that chance alone would give (attribute `by_chance`, column `by_chance_ha`); with `fdr = 0.1`,

@@ -431,7 +431,7 @@ monitoreo areas NDWI --sensor Sentinel-2 --region '{"bbox": [-4.23, 36.84, -4.14
 ```
 
 The last one is through time: with `--breaks` and `--step` (`annual`, `monthly` or `16-day`), the hectares of each class in
-each step, here the water of a reservoir each September, and its first, lowest, highest and last step (see
+each step, here the water of a reservoir each September, and its first, lowest, highest and last step, with the trend if they are 10 years or more (see
 [Concepts](Concepts#area-by-class-through-time)). Without `--step`, those of the whole period. `--step` with a land cover map or
 a categorical layer is an error. A line under the table says why a step has no hectares («2012: no images in the season;
 --landsat7-fill may fill it»).

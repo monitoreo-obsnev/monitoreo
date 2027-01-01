@@ -533,7 +533,7 @@ expected to be false (see [Concepts](Concepts#hectares-expected-by-chance-in-the
 
 With the **Breaks**, **A table of** gives the hectares of each class over the whole period or in **each year**, **month** or
 **16 days** (only of the **Season**, if checked), with a chart over time and, above it, the first, lowest, highest and last
-step of each class: e.g. the water of a reservoir each September with NDWI, break `0` and *Each year*. See
+step of each class, with the trend if they are 10 years or more: e.g. the water of a reservoir each September with NDWI, break `0` and *Each year*. See
 [Concepts](Concepts#area-by-class-through-time).
 
 ### 11. Gradients: elevation bands and profiles

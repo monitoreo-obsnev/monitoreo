@@ -211,7 +211,7 @@ def test_the_end_that_the_big_models_choose():
 	                        ({**year, 'start': '2025-06-01'}, '2025-08-31', 'time_series'),  # a later part
 	                        ({**year, 'step': 'daily'}, '2025-08-31', 'time_series'),
 	                        (year, '2025-08-31', 'map_layer'), (year, '2025-08-31', 'compare_series'),
-	                        (year, '2025-08-31', 'anomalies'), ({**year, 'start': 'x'}, '2025-08-31', 'trend_table'),
+	                        ({**year, 'start': 'x'}, '2025-08-31', 'trend_table'),
 	                        ({**year, 'variable': 'nothing'}, '2025-08-31', 'trend_table'),
 	                        ({**SNOW, 'season': ['a', 'b']}, '2025-09-30', 'trend_table')):
 		assert ends(args, end, tool) == end, (args, tool)
@@ -226,6 +226,88 @@ def test_the_end_that_the_big_models_choose():
 	# data that begin after the year asked for, and the data of a year in a single image
 	assert ends({**year, 'sensor': 'Sentinel-2', 'start': '2017-03-28', 'season': ['06-01', '08-31']}, '2025-08-31') == '2026-08-31'
 	assert ends({'variable': 'NPP', 'sensor': 'Modis', 'start': '2001-01-01'}, '2024-12-31') == '2025-12-31'
+
+
+FOREST = {'variable': 'LSWI', 'sensor': 'Landsat', 'start': '1985-06-01', 'season': ['06-01', '08-31'], 'step': 'annual'}
+DROUGHT = ['¿Está perdiendo humedad el bosque de frondosas de Cabañeros en los veranos desde 1985, y cómo le fue en la sequía de 2022 y 2023?']
+AREA = ['¿Ha cambiado la superficie de bosque húmedo de Cabañeros en los veranos desde 1985?']
+NEW_YEAR = dt.date(2027, 1, 1)
+
+
+@pytest.mark.parametrize('cloud', [True, False])
+@pytest.mark.parametrize('tool, said, more', [
+	('trend_table', DROUGHT, {}), ('anomalies', DROUGHT, {}), ('time_series', DROUGHT, {}), ('area_by_class', AREA, {'breaks': [0.1]}),
+	('area_by_class', DROUGHT, {'breaks': [0.1]}), ('area_by_class', AREA, {'trend': True, 'step': None}), ('anomalies', AREA, {})])
+def test_the_last_summer_is_not_lost_when_the_question_names_other_years(tool, said, more, cloud):
+	"""Asked on 1 January 2027, the trend ended on 2025-08-31 and the anomalies on 2026-01-01: the summer of 2026 was missing."""
+	for end in ('2025-08-31', '2026-01-01', '2025-12-31'):
+		assert ends({**FOREST, **more}, end, tool, said, NEW_YEAR, cloud) == '2026-08-31', end
+	assert ends({**FOREST, **more}, '2026-08-31', tool, said, NEW_YEAR, cloud) == '2026-08-31'
+
+
+@pytest.mark.parametrize('cloud', [True, False])
+@pytest.mark.parametrize('said', [
+	'Humedad en los veranos desde 1985 hasta 2025, y en la sequía de 2022', 'LSWI desde 1985 a 2025, con la sequía de 2022 y 2023',
+	'LSWI since 1985 to 2025 and the drought of 2022', 'LSWI del verano desde 1985: 1985-2025, y la sequía de 2022',
+	'LSWI desde el verano de 1985 al de 2025, y 2022', 'LSWI since 1985, ending in 2025; and the drought of 2022',
+	'LSWI desde 1985, sin 2026', 'LSWI desde 1985 comparado con 1984', 'Compara 1985-2000 con 2001-2025',
+	'LSWI desde 1985, sin contar el último verano, y la sequía de 2022',
+	# the ends that the words of an end do not foresee: a later year is an end unless the question tells that it is not
+	'LSWI since 1985-06-01 to 2025-08-31', 'LSWI desde 1985-06 a 2025-08', 'LSWI desde 1985/06/01 al 2025/08/31',
+	'LSWI since June 1, 1985 to August 31, 2025', 'LSWI since June 1985 to August, 2025', 'LSWI since 15 June 1985 to 15th of August 2025',
+	'LSWI desde junio de 1985 a mediados de agosto de 2025', 'LSWI since 1985 to mid 2025', 'LSWI desde 1985 (Landsat 5) a 2025',
+	'LSWI since 1985, stopping in 2025', 'LSWI since 1985, and ending 2025', 'LSWI desde 1985, fin en 2025', 'LSWI desde 1985, y para en 2025', 'LSWI desde 1985; final: 2025',
+	'LSWI desde 1985, y llegando a 2025', 'LSWI desde 1985, siendo 2025 el último', 'LSWI desde 1985, en junio, julio y agosto, a 2025',
+	'LSWI since 1985 in July and August to 2025', 'LSWI desde 1985, y no uses 2026', 'LSWI since 1985, not 2026', 'LSWI since 1985, ignoring 2026',
+	'LSWI desde 1985 menos 2026', 'LSWI desde 1985, descarta 2026', 'LSWI desde 1985, anterior a 2026'])
+def test_a_real_end_stays(said, cloud):
+	assert ends(FOREST, '2025-08-31', 'trend_table', [said], NEW_YEAR, cloud) == '2025-08-31'
+	assert assistant.early_end({**FOREST, 'end': '2025-08-31'}, [said], 'trend_table', NEW_YEAR) is None
+
+
+def test_the_other_years_of_an_open_question():
+	first = ['LSWI since 1985, for the first 41 years']  # the big models know that it is an end
+	assert ends(FOREST, '2025-08-31', said=first, today=NEW_YEAR) == '2025-08-31'
+	assert assistant.early_end({**FOREST, 'end': '2025-08-31'}, first, 'trend_table', NEW_YEAR) is None
+	assert ends(FOREST, '2023-08-31', said=DROUGHT, today=NEW_YEAR) == '2026-08-31'  # cut at the drought, not an end of the user
+	for said in ('LSWI desde 1985 hasta hoy, y en 2022 y 2023', 'LSWI since 1985 until now, and in 2022', 'LSWI since the summer of 1985, and in 2022',
+	             'LSWI desde 1985 y la sequía 2022-2023', '¿Hasta qué punto ha perdido humedad el bosque desde 1985?', 'LSWI desde 1985 hasta este año',
+	             'How did LSWI change through the years since 1985?', 'LSWI since 1985 through now, and in 2022', 'LSWI from 1985 to date, and in 2022',
+	             'LSWI a partir de 1985, y la sequía de 2022', 'LSWI de 1985 en adelante, y la sequía de 2022', 'LSWI since 1985 after the fire of 1985',
+	             'LSWI since 1985-06-01, and how did it respond to the drought of 2022?'):
+		assert ends(FOREST, '2025-08-31', said=[said], today=NEW_YEAR) == '2026-08-31', said
+	for said in ('Nieve desde el invierno 2000-2001', 'Nieve desde el invierno de 2000-2001, y el de 2022', 'Snow since the winter 2000-2001'):
+		assert ends(SNOW, '2025-05-31', said=[said], today=NEW_YEAR) == '2026-05-31', said
+	assert assistant.early_end({**FOREST, 'start': '2022-06-01', 'end': '2022-08-31'}, ['LSWI since 2021, and the summer of 2022?'],
+	                           'time_series', NEW_YEAR) is None
+	# the calls for the other years, or for a part: as the model gave them
+	for cloud in (True, False):
+		for step, tool in (('monthly', 'time_series'), ('monthly', 'anomalies'), ('annual', 'time_series')):
+			args = {**FOREST, 'start': '2022-01-01', 'season': None, 'step': step}
+			assert ends(args, '2022-12-31', tool, ['LSWI since 2021, and in 2022?'], NEW_YEAR, cloud) == '2022-12-31', (step, tool)
+	two = {**FOREST, 'start': '2022-06-01'}
+	for args, end, tool in ((two, '2023-08-31', 'anomalies'), (two, '2023-08-31', 'time_series'), (FOREST, '2005-08-31', 'trend_table'),
+	                        (FOREST, '2023-08-31', 'map_layer'), ({**FOREST, 'step': None, 'breaks': [0.1]}, '2023-08-31', 'area_by_class')):
+		for cloud in (True, False):
+			assert ends(args, end, tool, DROUGHT, NEW_YEAR, cloud) == end, (args, tool)
+	# the anomalies keep an end of today inside a season: they leave it out and say so
+	assert ends(FOREST, '2026-07-10', 'anomalies', DROUGHT, dt.date(2026, 7, 10)) == '2026-07-10'
+	monthly = {**FOREST, 'season': None, 'step': 'monthly'}
+	assert ends(monthly, '2025-12-31', 'anomalies', DROUGHT, NEW_YEAR) == '2027-01-01'
+
+
+def test_an_end_that_stays_early_is_said(ready):
+	from monitoreo import warnings_es
+	early = lambda end, tool='trend_table', said=DROUGHT, **more: assistant.early_end({**FOREST, **more, 'end': end}, said, tool, NEW_YEAR)  # noqa: E731
+	text = early('2005-08-31')
+	assert 'ends on 2005-08-31' in text and 'ended on 2026-08-31' in text
+	assert warnings_es.spanish(text).startswith('este resultado termina el 2005-08-31, pero')
+	assert early('2026-08-31') is None and early('2005-08-31', start='2000-06-01') is None and early('2005-08-31', 'map_layer') is None
+	assert early('2005-08-31', said=['LSWI de 1985 a 2005']) is None and early('2005-08-31', step='monthly') is None
+	a = ready(provider='monitoreo')
+	a.messages.append({'role': 'user', 'content': 'Trend of the Chl-a of the Alboran Sea since 2003, and the bloom of 2010?'})
+	events, told = run(a, 'trend_table', end='2012-12-31')
+	assert 'ends on 2012-12-31, but its data reach' in told and any('ends on 2012-12-31' in e['text'] for e in of(events, 'data_warning'))
 
 
 def test_the_big_models_know_that_the_years_go_together():

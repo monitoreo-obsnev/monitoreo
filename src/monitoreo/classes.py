@@ -35,7 +35,7 @@ import re
 
 import ee
 
-from . import composite, landcover
+from . import composite, landcover, trends
 
 MODES = ('landcover', 'breaks', 'trend', 'classes')
 TREND = [(-1, 'significant decrease', 'd7191c'), (0, 'no significant trend', 'bdbdbd'),
@@ -389,11 +389,70 @@ def empty_text(items, n_regions=1, season=None, fill='quality landsat7 "fill"'):
 	return out
 
 
+TREND_YEARS = 10  # years with enough data that the trend of the hectares needs: with fewer, the normal approximation of the
+# p-value of Mann-Kendall moves away from its exact table (Gilbert, 1987, Statistical Methods for Environmental Pollution
+# Monitoring, section 16.4.2, leaves the table above 10 years), and a few dry or wet years decide the slope
+TREND_ALPHA = 0.05
+
+
+def hectares_trend(used, step):
+	"""The trend over the years of the hectares of a class in the rows USED (step_rows of a region and class, those that
+	summary uses): {slope (Sen, ha per year), tau and p_value (Mann-Kendall), significant (p_value < TREND_ALPHA), p_ar1 and phi (of
+	MK-AR1, which takes into account that each year may depend on the one before), n, first_year, last_year (those in which the
+	season starts), unsure}. UNSURE: the % of the area with data gives another conclusion (another direction, or significant in only
+	one of the two), so the trend may be that of the pixels without data. None if STEP is not 'annual' or with fewer than TREND_YEARS
+	years."""
+	if step != 'annual' or len(used) < TREND_YEARS:
+		return None
+
+	def of(key):
+		return trends.trend_rows([{'region': '', 'part': 0, 'year': int(r['date'][:4]), 'value': r[key]} for r in used], 'annual',
+		                         alpha=TREND_ALPHA, change=False)[0]
+	t = of('ha')
+	unsure = False
+	if any(r.get('no_data_ha') for r in used):
+		share = of('percent')
+		unsure = t['significant'] != share['significant'] or (t['significant'] and t['slope'] * share['slope'] < 0)
+	return {**{k: t[k] for k in ('slope', 'tau', 'p_value', 'significant', 'p_ar1', 'phi', 'n', 'first_year', 'last_year')}, 'unsure': unsure}
+
+
+def p_text(p):
+	"""The p-value P in words: 'p = 0.031', 'p < 0.001'; with the digits that tell it from TREND_ALPHA (0.0496, not 0.05)."""
+	if p < 0.001:
+		return 'p < 0.001'
+	return 'p = ' + next((t for t in (f'{p:.{d}g}' for d in range(2, 8)) if p == TREND_ALPHA or (
+		float(t) != TREND_ALPHA and (float(t) < TREND_ALPHA) == (p < TREND_ALPHA))), f'{p:.8g}')
+
+
+def slope_text(slope):
+	"""The SLOPE of hectares_trend in hectares per year, with its sign: '-12.3', '+0.042', '0'."""
+	if not slope:
+		return '0'
+	return f'{slope:+,.1f}' if abs(slope) >= 10 else f'{slope:+.2g}'
+
+
+def flat(t):
+	"""Whether the trend T (hectares_trend) is significant with a slope of 0: a class with 0 ha in most years. Its direction is that of tau."""
+	return bool(t['significant'] and not t['slope'] and t['tau'])
+
+
+def trend_text(t):
+	"""What the trend T of the hectares (hectares_trend) says: '-12.3 ha per year, significant (p = 0.003; 1985-2026, 42 years)'."""
+	text = (f"{slope_text(t['slope'])} ha per year, {'' if t['significant'] else 'not '}significant ({p_text(t['p_value'])}; "
+	        f"{t['first_year']}-{t['last_year']}, {t['n']} years)")
+	if flat(t):
+		text += f"; it {'rises' if t['tau'] > 0 else 'falls'}, although many years are equal"
+	if t['significant'] and (t['p_ar1'] or 0) >= TREND_ALPHA:
+		text += f", but not if each year depends on the one before (MK-AR1, {p_text(t['p_ar1'])})"
+	return text + (', not sure: the % of the area with data gives another conclusion' if t['unsure'] else '')
+
+
 def summary(rows, step=None, season=None):
 	"""The key figures of ROWS (step_rows) for each region and class: [{region, class, label, first, lowest, highest, last,
-	changes, n_steps, left_out}]. First, lowest, highest and last (the earliest one of equal ones): {date, name (of the step:
+	changes, trend, n_steps, left_out}]. First, lowest, highest and last (the earliest one of equal ones): {date, name (of the step:
 	composite.step_name), ha, coverage, no_data_ha}, or None; changes: first_last, first_lowest and lowest_last, each as
-	change gives it, or None with fewer than two steps. Only of the steps with data whose rows have neither
+	change gives it, or None with fewer than two steps; trend: that of the hectares over the years (hectares_trend), which does not
+	depend on whether the first or the last year was dry, as the changes do. Only of the steps with data whose rows have neither
 	low_coverage (they see less of the region than the others) nor partial (they are not whole); the first days of the others are
 	in left_out."""
 	groups = {}
@@ -405,7 +464,7 @@ def summary(rows, step=None, season=None):
 		one = lambda r: {'date': r['date'], 'name': composite.step_name(r['date'], step, season),  # noqa: E731
 		                 **{k: r[k] for k in ('ha', 'coverage', 'no_data_ha')}}
 		item = {'region': region, 'class': code, 'label': every[0]['label'], 'first': None, 'lowest': None, 'highest': None,
-		        'last': None, 'changes': None, 'n_steps': len(used),
+		        'last': None, 'changes': None, 'trend': hectares_trend(used, step), 'n_steps': len(used),
 		        'left_out': [r['date'] for r in every if r not in used]}
 		if used:
 			first, last = used[0], used[-1]
@@ -420,7 +479,8 @@ def summary(rows, step=None, season=None):
 
 def summary_text(item):
 	"""A line with the key figures of a region and class (ITEM of summary): the first, lowest, highest and last step with their
-	hectares, and the changes in hectares and in % (change_text), those that the pixels without data could turn round said so."""
+	hectares, the changes in hectares and in % (change_text), those that the pixels without data could turn round said so, and the
+	trend over the years (trend_text)."""
 	if not item['first']:
 		return f"{item['region']}, {item['label']}: no step with enough data"
 	of = lambda k: f"{item[k]['ha']:,.1f} ha ({item[k]['name']})"  # noqa: E731
@@ -431,7 +491,8 @@ def summary_text(item):
 			return ''
 		return f' [{change_text(c)} from the {since}' + (', not sure: the pixels without data could turn it round' if c['unsure'] else '') + ']'
 	return (f"{item['region']}, {item['label']}: first {of('first')}, lowest {of('lowest')}{by('first_lowest', 'first')}, highest "
-	        f"{of('highest')}, last {of('last')}{by('first_last', 'first')}{by('lowest_last', 'lowest')}")
+	        f"{of('highest')}, last {of('last')}{by('first_last', 'first')}{by('lowest_last', 'lowest')}"
+	        + (f"; trend {trend_text(item['trend'])}" if item.get('trend') else ''))
 
 
 def low_coverage(cover):

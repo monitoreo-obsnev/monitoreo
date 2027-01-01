@@ -4147,7 +4147,8 @@ def area_by_class(region, variable=None, sensor=None, start=None, end=None, metr
 	no_data_ha (the hectares of the region without data in it) and n_images, and partial (1) in those of an incomplete step
 	and low_coverage (1) in those of a step that sees less than 0.8 of what the best step of their region sees, or few of its days;
 	the features with the same name are numbered. The answer has also 'step', 'season', 'summary' (the first, lowest, highest
-	and last step of each class and the changes between them: monitoreo.classes.summary) and 'partial_steps' (those of
+	and last step of each class, the changes between them and, with the step 'annual' and classes.TREND_YEARS years or more, the trend of
+	its hectares: monitoreo.classes.summary) and 'partial_steps' (those of
 	low_coverage or without data, as in time_series) and 'empty_steps' (why those without hectares have none:
 	monitoreo.classes.empty_steps); give the changes of the summary in ha and in %; the summary leaves out the partial and the low_coverage ones; CHART is a line of the hectares per class. PROGRESS(done, total): the steps computed. Without a STEP, a
 	single table of the whole period.

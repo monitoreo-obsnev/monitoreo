@@ -1684,6 +1684,8 @@ test_that("the area of each class through time: the step reaches the services, k
                                      lowest = key("2018", 300), highest = key("2018", 300), last = key("2022", 150),
                                      changes = list(first_last = list(ha = -150, percent = -50, unsure = FALSE),
                                                     first_lowest = NULL, lowest_last = NULL),
+                                     trend = list(slope = -12.5, p_value = 0.01, p_ar1 = 0.07, significant = TRUE,
+                                                  unsure = FALSE, n = 12L),
                                      n_steps = 2L, left_out = list())),
                  classes = list(list(class = 0L, label = "below 0", colour = "d9d9d9"),
                                 list(class = 1L, label = "0 or more", colour = "2171b5")),
@@ -1702,6 +1704,10 @@ test_that("the area of each class through time: the step reaches the services, k
   expect_equal(key$first_last_percent, c(NA, -50))
   expect_equal(key$last_step, c(NA, "2022"))
   expect_equal(key$first_date, as.Date(c(NA, "2018-09-01")))
+  expect_equal(key$trend_slope, c(NA, -12.5))  # NA without a trend: few years, or another step
+  expect_equal(key$trend_p_ar1, c(NA, 0.07))
+  expect_equal(key$trend_significant, c(NA, TRUE))
+  expect_equal(key$trend_n, c(NA, 12L))
   skip_if_not_installed("ggplot2")
   p <- mo_plot(x)
   expect_equal(nrow(p$data), 6)  # no row for the year without data

@@ -2631,7 +2631,7 @@ def _area_steps(res):
 		for item in res['summary']:
 			print(classes.summary_text(item))
 	else:
-		_table(res['summary'], ['region', 'class', 'label', 'first', 'lowest', 'highest', 'last', 'changes', 'n_steps', 'left_out'],
+		_table(res['summary'], ['region', 'class', 'label', 'first', 'lowest', 'highest', 'last', 'changes', 'trend', 'n_steps', 'left_out'],
 		       name='summary')
 		if empty:
 			_table(empty, ['region', 'date', 'name', 'n_images', 'fill'], name='empty_steps')

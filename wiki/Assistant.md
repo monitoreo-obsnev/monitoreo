@@ -320,7 +320,9 @@ the one that is open.
 ## Use
 
 The window has two parts: on the left, the **conversation**; on the right, the **results**, with the map at the top. In
-a narrow window, the two parts are in tabs (**Conversation** and **Results**).
+a narrow window, the two parts are in tabs (**Conversation** and **Results**). In a narrow or low window, from your first message on,
+the logos, the language, the settings and the text on what the language model gets fold into the button **☰ Menu**, at the top right,
+so that the conversation gets most of the height. **New request** shows them again.
 
 At the top right, **Suggest a change or report an error** shows two links, already filled with the assistant and its
 version: a new issue on GitHub (public, with a GitHub account; you can paste screenshots and follow the answer) or the
@@ -427,6 +429,10 @@ October to May end, in December 2026, with the season of October 2025 to May 202
 progress. Without a season, at least up to the last whole year. For another end, give it: «from 2000 to 2020», «without the last season». A season that crosses the new
 year counts in the year in which it starts, so the snow cover days of 2025 and the melt-out day of 2026 are of the same
 winter.
+
+The same with the series, the anomalies and the area by class of each year, also when the question names other years: *"Is the forest losing
+moisture in the summers since 1985, and how was it in the drought of 2022 and 2023?"* covers up to the last summer that is over.
+If the question gives no end and a result by years still stops before that summer, a warning says so. To stop earlier, write the last year: *"from 1985 to 2020"*.
 
 A comparison of two periods has its key line too, with the mean of each period, their difference and the years of each:
 *"Result 2: 0.460 (2018-2020, 3 years) to 0.383 (2021-2025, 5 years), difference -0.077 (-16.7 %)"*. The percentage is of
@@ -833,6 +839,12 @@ request with every year, also those in between, because the lowest may be one th
 table, a chart and the maps of the first year, the lowest and the last. Below the answer, the page writes the key line,
 computed by MonitorEO from the table and not by the model: the hectares of those three years and their differences, in
 hectares and in %. A year with few data, or not complete, is not used in that line, which says how many there are.
+
+**Has the area changed over the years?** Ask with the first year: *"Has the area of wet forest of Cabañeros changed in the summers since
+1985?"*. With 10 years with data or more, the page also writes the **trend** of the hectares, which uses every year; the difference
+between the first and the last depends on whether those two were dry. With several classes, it is a small table, a row per class:
+its trend in hectares per year, with its p-value, and its first, lowest, highest and last year (see
+[Concepts](Concepts#area-by-class-through-time)).
 
 **A crop.** Ask for it with the place and the years: *"How many hectares of green rice were there each year since 2021 in Isla
 Mayor?"*. The assistant looks first for the class of the crop in the land cover maps, and measures only inside it. In Europe, CORINE

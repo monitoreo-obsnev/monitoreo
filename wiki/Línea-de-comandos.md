@@ -433,7 +433,7 @@ monitoreo areas NDWI --sensor Sentinel-2 --region '{"bbox": [-4.23, 36.84, -4.14
 ```
 
 La última es en el tiempo: con `--breaks` y `--step` (`annual`, `monthly` o `16-day`), las hectáreas de cada clase en cada
-paso, aquí el agua de un embalse cada septiembre, y su primer paso, el menor, el mayor y el último (ver
+paso, aquí el agua de un embalse cada septiembre, y su primer paso, el menor, el mayor y el último, con la tendencia si son 10 años o más (ver
 [Conceptos](Conceptos#superficie-por-clase-en-el-tiempo)). Sin `--step`, las de todo el periodo. `--step` con un mapa de usos del
 suelo o una capa categórica es un error. Una línea bajo la tabla dice por
 qué un paso no tiene hectáreas («2012: no images in the season; --landsat7-fill may fill it»).
