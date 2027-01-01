@@ -1156,6 +1156,24 @@ def dark_water(entry):
 	return entry.get('index') == 'NDWI' and entry.get('sensor') in ('Sentinel-2', 'Landsat')
 
 
+def of_water(entry):
+	"""Whether the variable of ENTRY is of the water itself (the chlorophyll, the open-water NDWI...: MEASURES), so that the land
+	has no meaning in it: what the warnings say of its pixels. Not the NDWI of MODIS, the water of the leaves."""
+	return bool(entry) and measures('water', entry) and (entry.get('index') != 'NDWI' or dark_water(entry))
+
+
+OPEN_SEA_KM = 5  # about a pixel of the Chl-a of MODIS (4.6 km): nearer to the land, the pixel may have a part of it
+
+
+def open_sea_only(entry):
+	"""Whether the variable of ENTRY is made for the open sea: the Chl-a of MODIS. Its algorithm takes the ratio of blue and green
+	for chlorophyll, so the sediments, the dissolved organic matter and the bottom of the coastal and inland waters pass for it
+	(Soja-Woźniak et al. 2014, https://doi.org/10.1117/1.JRS.8.083605, in the Baltic), and the light of the land reaches the
+	sensor from pixels of water even 36 km offshore (Bulgarelli & Zibordi 2018, https://doi.org/10.1016/j.rse.2017.12.021).
+	See services.open_sea."""
+	return bool(entry) and entry.get('index') == 'Chl-a' and entry.get('sensor') == 'Modis'
+
+
 def denominator_mask(entry, data, names):
 	"""Mask of the pixels of DATA (the reflectance of an image; NAMES, {name of the formula: its band}) where the
 	formula of ENTRY has a meaning: those whose 'denominator' is at least its 'min_denominator' (the EVI and the MSI of

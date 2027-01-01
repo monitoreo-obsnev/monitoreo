@@ -104,6 +104,13 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
+### Unreleased
+
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app**: The Chl-a of MODIS warns in a lake, a coastal lagoon or next to the land that it is made for the open sea and is not reliable there, and names the NDCI of Sentinel-2. Nothing said so in the Mar Menor.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app** (fix): When the coverage of a region jumps at a date (the Chl-a of MODIS in the Mar Menor: 3 pixels until 2021, 8 from 2022), the trends, the comparisons, the anomalies and the recovery give that date and suggest the common pixels first. They suggested an annual step to an analysis that already had it; now they never suggest what it already uses.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app** (fix): The warnings of the chlorophyll, the NDCI, the WAVI and the open-water NDWI no longer speak of the driest or greenest pixels, of the relief of a mountain area or of water as the part without data.
+- **Field app**: Version 0.5.24, with the changes above.
+
 ### [v0.3.166](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.166) · 2027-01-01 · package 0.3.176
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app**: The warning of the steps with data on a part of the region names the pixel filter that removes most of the lowest one, and how to turn it off, in the series, the trends, the comparisons, the anomalies, the recovery and the area by class of each step: over the lava of La Palma, «In 2022, the lowest one: the water filter removes 66% of Lava 2021... --no-water... Or remove only the permanent water... --water permanent». It only said not to compare them.
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app, Results viewer**: The charts draw hollow every step that this warning names (data on less than 80 % of what the best step sees), not only those under half of the region, and the CSV and the table of the command line mark them in their column `low_coverage`. The hollow diamonds are still only the steps with a part of their days or images.

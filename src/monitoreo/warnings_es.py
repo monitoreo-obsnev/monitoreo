@@ -230,7 +230,8 @@ def _few(m):
 	named = re.sub(r'; and (\d+) more$', r'; y \1 más', named)
 	data = 'los datos' if m['data'] == 'the data' else m['data']
 	return (f"Menos de {m['n']} píxeles de {data} (de unos {m['km']} km) en: {named}. Los valores son los de unos pocos "
-	        'píxeles grandes, que suavizan las diferencias dentro de ellos (p. ej., el relieve de una zona de montaña): '
+	        'píxeles grandes, que suavizan las diferencias dentro de ellos (p. ej., '
+	        f"{'entre la orilla y el agua abierta' if 'shore' in m['e'] else 'el relieve de una zona de montaña'}): "
 	        'compáralos con medidas de campo antes de usar sus valores absolutos')
 
 
@@ -390,7 +391,9 @@ def _nothing(m):
 _FILL = r'(?P<fill> The images of Landsat 7 may fill them \(quality landsat7: "fill"\)\.)?'
 
 
-_HALF = (r'(?P<half> That is more than half of the steps with a value: .+? keep more of them\.)?'
+_HALF = (r'(?P<half> That is more than half of the steps with a value(?:: (?P<ways>.+?) would keep more of them)?\.)?'
+         r'(?: From (?P<jump>.+?) on, the steps see (?P<sees>more|less) of the region than before, as when the images, their processing or '
+         r'what the pixel filters remove changes: compare (?P<common>the common pixels .+?|only the steps of one side of that date)\.)?'
          r'(?: No year is left of months? (?P<gone>[\d, ]+)\.)?')
 
 
@@ -430,16 +433,36 @@ def _seen(m):
 	more = f", y {m['more']} más con una cobertura mayor" if m['more'] else ''
 	text = (f"{m['n']} de los {m['m']} pasos de {m['v']} {'tiene' if one else 'tienen'} datos en menos del {_comma(m['p'][:-1])} % de "
 	        f"{where}{best}: {_comma(re.sub(r'([0-9])%', r'\1 %', m['steps']))}{more}. ")
-	its = f"{'Su valor es el' if one else 'Sus valores son los'} de los píxeles vistos, que pueden ser los más secos o los más verdes"
+	its = (f"{'Su valor es el' if one else 'Sus valores son los'} de los píxeles vistos, que pueden "
+	       + ('no ser como los demás' if 'not be like the others' in m['end'] else 'ser los más secos o los más verdes'))
 	if m['end'].startswith(('It is not', 'They are not')):
 		return text + (f"No se {'deja' if one else 'dejan'} fuera, porque aquí un píxel sin datos puede ser un resultado, no un hueco: "
 		               f"da min_coverage para dejarlo{'' if one else 's'} fuera.") + _fill(m)
 	if 'do not compare' in m['end']:
 		return f"{text}{its}: no lo{'' if one else 's'} compares con los demás.{_fill(m)}"
 	return (f"{text}{its}, así que se {'deja' if one else 'dejan'} fuera (min_coverage: otra fracción, de todos los píxeles, o 0 para conservarlos todos)."
-	        + (' Son más de la mitad de los pasos con valor: un paso más largo (p. ej. annual, con una temporada), una min_coverage '
-	           'menor (p. ej. 0,5) o common_pixels con min_coverage 0 conservan más.' if m['half'] else '')
+	        + _half(m)
 	        + (f" No queda ningún año de {'los meses' if ',' in m['gone'] else 'el mes'} {m['gone']}." if m['gone'] else '') + _fill(m))
+
+
+_WAYS = (('a longer step (e.g. annual, with a season)', 'un paso más largo (p. ej. annual, con una temporada)'),
+         ('a smaller min_coverage (e.g. 0.5)', 'una min_coverage menor (p. ej. 0,5)'),
+         ('common_pixels with min_coverage 0', 'common_pixels con min_coverage 0'),
+         ('min_coverage 0, as the common pixels are on,', 'min_coverage 0, porque los píxeles comunes están activados,'))
+
+
+def _half(m):
+	"""coverage._most_left_out in Spanish."""
+	ways = [es for en, es in _WAYS if en in (m['ways'] or '')]
+	text = (' Son más de la mitad de los pasos con valor'
+	        + (f": con {' o '.join([', '.join(ways[:-1]), ways[-1]] if len(ways) > 1 else ways)} se conservarían más" if ways else '')
+	        + '.') if m['half'] else ''
+	if m['jump']:
+		text += (f" Desde {m['jump']}, los pasos ven {'más' if m['sees'] == 'more' else 'menos'} región que antes, como cuando cambian las "
+		         'imágenes, su procesado o lo que quitan los filtros de píxeles: compara ' + (
+		             'los píxeles comunes (common_pixels true, con min_coverage 0) y mira si también sus valores saltan en esa fecha.' if m['common'].startswith('the common') else
+		             'solo los pasos de un lado de esa fecha.'))
+	return text
 
 
 def _filled(m):
@@ -459,17 +482,18 @@ def _low_names(text):
 	return re.sub(r'(^|, )(\d+)% of ', r'\1\2 % de ', text)
 
 
+_COVERS = {'water': 'el agua', 'land': 'la tierra'}  # coverage._other_cover
 _LOST = [  # the texts of coverage.lost_text, with those of coverage._why_no_data
-	(r'The others have no data in the images \(e\.g\. water, or the edge of the images\)\.',
-	 lambda m: 'Los demás no tienen datos en las imágenes (p. ej. el agua, o el borde de las imágenes).'),
-	(r'The pixel filters? \((?P<on>.+?)\) may have removed the others.+',
+	(r'The others have no data in the images \(e\.g\. (?P<e>water|land), or the edge of the images\)\.',
+	 lambda m: f'Los demás no tienen datos en las imágenes (p. ej. {_COVERS[m["e"]]}, o el borde de las imágenes).'),
+	(r'The pixel filters? \((?P<on>.+?)\) may have removed the others.+?\(e\.g\. (?P<e>water|land), .+',
 	 lambda m: (f"{_the_filters(m['on'])} {'pueden' if ',' in m['on'] else 'puede'} haber quitado los "
 	            'demás, también con cielo despejado si su indicador de calidad no es lo bastante bueno, o no tienen datos en las '
-	            'imágenes (p. ej. el agua, o su borde): compáralo con el resultado sin los filtros.')),
+	            f'imágenes (p. ej. {_COVERS[m["e"]]}, o su borde): compáralo con el resultado sin los filtros.')),
 	(r'Its pixel filters? \((?P<on>.+?)\) do(?:es)? not explain it: without (?:them|it), (?P<p>\d+)% of (?P<n>.+) has data\. The '
-	 r'rest .+',
+	 r'rest .+?\(e\.g\. (?P<e>water|land), .+',
 	 lambda m: (f"{_the_filters(m['on'])} no {'lo explican: sin ellos' if ',' in m['on'] else 'lo explica: sin él'}, el "
-	            f"{m['p']} % de {m['n']} tiene datos. El resto no los tiene en las imágenes (p. ej. el agua, o su borde).")),
+	            f"{m['p']} % de {m['n']} tiene datos. El resto no los tiene en las imágenes (p. ej. {_COVERS[m['e']]}, o su borde).")),
 	(r'Its pixel filters \((?P<on>.+?)\) remove (?P<p>\d+)% of (?P<n>.+) \((?P<q>\d+)% has data without them\), but several '
 	 r'of them the same pixels: .+',
 	 lambda m: (f"{_the_filters(m['on'])} quitan el {m['p']} % de {m['n']} (el {m['q']} % tiene datos sin ellos), pero varios de ellos los "
@@ -677,8 +701,13 @@ RULES = [  # (the English text whole, a regular expression; the Spanish one, a t
 	           f"Para un mar entero, usa {m['m']}."),
 	(r'(?P<v>.+?) of (?P<s>.+?) is calibrated only for the small high-mountain lakes of Sierra Nevada \(Spain\): .+',
 	 lambda m: f"{m['v']} de {m['s']} solo está calibrada para las pequeñas lagunas de alta montaña de Sierra Nevada (España): en "
-	           'otros sitios sus valores no son clorofila. En el mar, usa Chl-a (Modis); en otros lagos, embalses y lagunas, '
+	           'otros sitios sus valores no son clorofila. En mar abierto, usa Chl-a (Modis); en otros lagos, embalses y lagunas, '
 	           'NDCI (Sentinel-2), un índice y no una concentración.'),
+	(r'(?P<v>.+?) of (?P<s>.+?) is made for the open sea: .+ within about (?P<km>\d+) km of the land .+',
+	 lambda m: f"{m['v']} de {m['s']} está hecha para el mar abierto: en lagos, lagunas costeras y aguas a menos de unos {m['km']} km de "
+	           'la tierra sus valores no son fiables (sus píxeles de 4,6 km mezclan agua y tierra, y los sedimentos, la materia orgánica '
+	           'disuelta y el fondo pueden pasar por clorofila). En aguas turbias o productivas, el NDCI (Sentinel-2, desde 2017) es una alternativa: un '
+	           'índice, no una concentración, que un fondo somero también cambia.'),
 	(r'Over a region with water and land, the (?P<stat>mean|median) NDWI depends on both: .+',
 	 lambda m: f"En una región con agua y tierra, la {'media' if m['stat'] == 'mean' else 'mediana'} del NDWI depende de las dos: "
 	           'también cambia con la tierra que rodea el agua, así que no dice cuánta agua hay. Para las hectáreas de agua abierta de un '
@@ -691,7 +720,7 @@ RULES = [  # (the English text whole, a regular expression; the Spanish one, a t
 	           f"ven las aguas costeras). Sobre un mar, usa {m['m']}."),
 	# monitoreo.timeseries and monitoreo.classes: the pixels with data
 	(r'Fewer than (?P<n>\d+) pixels of (?P<data>.+?) \(of about (?P<km>\S+) km\) in: (?P<named>.+)\. The values are those of a '
-	 r'few big pixels, .+', _few),
+	 r'few big pixels, .+?\(e\.g\. (?P<e>.+?)\): .+', _few),
 	(r'(?P<n>\d+) of the (?P<of>\d+) steps with images have no data, or data on few pixels of the region '
 	 r'\((?P<days>[^)]*)\)\. The cloud mask of the aerosols of MODIS .+ \((?P<id>\S+), band (?P<b>\w+), .+\)',
 	 lambda m: f"{m['n']} de los {m['of']} pasos con imágenes no tienen datos, o los tienen en pocos píxeles de la "
