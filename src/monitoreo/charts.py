@@ -21,7 +21,8 @@ SPANISH = {'Data': 'Datos', 'classes': 'clases', 'regions': 'regiones', ' and ':
            'se ve menos región que en los demás pasos: hectáreas de menos, no comparar',
            'only a part of the days or images of the step: do not compare':
            'solo una parte de los días o imágenes del paso: no comparar',
-           'data on less than 50 % of the region': 'datos en menos del 50 % de la región'}
+           'data on less than 50 % of the region, or than 80 % of what its best step sees':
+           'datos en menos del 50 % de la región, o del 80 % de lo que ve su mejor paso'}
 _lang = contextvars.ContextVar('monitoreo_charts_language', default='en')
 
 
@@ -73,7 +74,8 @@ def bar_width(dates):
 	return 0.8 * (min(gaps) if gaps else 1)
 
 
-HOLLOW_LABEL = 'data on less than 50 % of the region'  # the points drawn hollow (timeseries.hollow)
+# the points drawn hollow (timeseries.hollow): the two rules, so that they are not taken for the steps cut by the period (PARTIAL_LABEL)
+HOLLOW_LABEL = 'data on less than 50 % of the region, or than 80 % of what its best step sees'
 
 
 # the hollow points of the hectares of a class (area_steps_png)
@@ -83,7 +85,7 @@ PARTIAL_LABEL = 'only a part of the days or images of the step: do not compare' 
 
 def _hollow(ax, rows, x, colour, size, zorder=4):
 	"""Draw hollow, over those of a line, the points of ROWS (their X, a function of the row, and their value) of COLOUR
-	and SIZE (points) with the value of less than half of their region (timeseries.hollow) and, as diamonds, those of the
+	and SIZE (points) with the value of a part of their region (timeseries.hollow) and, as diamonds, those of the
 	steps with only a part of their days (timeseries.partial); the set of labels of those drawn."""
 	drawn = set()
 	for label, marker, which in ((HOLLOW_LABEL, 'o', lambda r: timeseries.hollow(r) and not timeseries.partial(r)),
@@ -109,7 +111,7 @@ def _hollow_keys(drawn):
 def time_series_png(rows, path=None, title=None, ylabel=None, width=10, height=4.5, dpi=150, source=None, bars=False,
                     season=None):
 	"""PNG (bytes) of the time series ROWS ([{region, date, value, ...}]): a line per region, with gaps where a step
-	has no value and hollow points for the values of less than half of the region (timeseries.hollow, rows with
+	has no value and hollow points for the values of a part of the region (timeseries.hollow, rows with
 	coverage). With BARS (the snow cover days, metric days), a bar per step from 0, those of the regions side by
 	side, and none where a step has no value. Hollow diamonds (hollow bars), the steps with only a part of their days
 	(timeseries.partial). With the SEASON of an annual series that crosses the new year (composite.season_of), each step
@@ -199,7 +201,7 @@ def _png(fig, path=None):
 def trends_png(yearly, trends, path=None, title=None, ylabel=None, dpi=120, source=None, season=None):
 	"""PNG (bytes) of the yearly values of each part of the year (YEARLY: [{region, part, year, value}]) with the Sen
 	line of its trend (TRENDS: rows of monitoreo.trends.trend_rows), a panel per part and a colour per region; hollow,
-	the values of less than half of the region (timeseries.hollow, with coverage in YEARLY). With the SEASON of the series,
+	the values of a part of the region (timeseries.hollow, with coverage in YEARLY). With the SEASON of the series,
 	if it crosses the new year, its years are seasons ('2022-23')."""
 	from matplotlib.figure import Figure
 
@@ -298,7 +300,7 @@ def _comparison_years(profile, rows, regions, path, title, ylabel, names, width,
 	"""PNG (bytes) of the comparison of two periods with a single part of the year (comparison_png): the value of each
 	year (ROWS), a point of the colour of its period (blue circles, red squares), and the mean of each period (PROFILE),
 	a line over its years with its value; a panel per region (at most COMPARISON_PANELS), on the same y axis. Hollow, the
-	years with data on less than half of the region (timeseries.hollow)."""
+	years with data on a part of the region (timeseries.hollow)."""
 	from matplotlib.figure import Figure
 	from matplotlib.lines import Line2D
 	from matplotlib.patheffects import withStroke
@@ -607,7 +609,7 @@ def _days_axis(ax):
 def doy_png(rows, path=None, title=None, ylabel=None, width=10, height=4.8, dpi=150, ylim=None, source=None):
 	"""PNG (bytes) of a time series (ROWS with year and doy: see timeseries.with_doy) with a line per year over the days
 	of the year, from the oldest year (light) to the newest (dark, thicker), as the day-of-year charts of geemap; a panel
-	per region (the first 4). Hollow, the values of less than half of the region (timeseries.hollow). YLIM: (min, max)
+	per region (the first 4). Hollow, the values of a part of the region (timeseries.hollow). YLIM: (min, max)
 	of the y axis (default: from the data)."""
 	from matplotlib import colormaps
 	from matplotlib.figure import Figure
@@ -760,7 +762,7 @@ def anomalies_png(rows, threshold, path=None, title=None, dpi=150, source=None, 
                   colours=('8c510a', '01665e'), season=None):
 	"""PNG (bytes) of the standardized anomalies ROWS ([{region, date, z}], monitoreo.anomalies): the z of each step as
 	bars of COLOURS ('rrggbb': those below 0 and those above, see trends.signs), a panel per region (at most
-	MAX_REGIONS), with the lines of ± THRESHOLD; hollow, those of the steps with data on less than half of the region.
+	MAX_REGIONS), with the lines of ± THRESHOLD; hollow, those of the steps with data on a part of the region (timeseries.hollow).
 	With the SEASON of an annual series that crosses the new year (composite.season_of), each step has its name,
 	'2022-23'. Written to PATH if given."""
 	from matplotlib.figure import Figure

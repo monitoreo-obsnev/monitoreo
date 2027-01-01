@@ -209,8 +209,9 @@ metric).}
 \value{
 A data.frame (region, date, value, n_pixels, n_images, coverage, the fraction of the pixels of the region with
   a valid value; partial, 1 in the incomplete steps, if there are any: a sum or the snow cover days with only a part of
-  their days, or any metric with a gap of the collection, less than 80 \% of its images; with \code{doy}, also year
-  and doy) with the
+  their days, or any metric with a gap of the collection, less than 80 \% of its images; low_coverage, 1 in the steps
+  that a warning names because they have data on less than 80 \% of what the best step of the region sees, if there
+  are any; with \code{doy}, also year and doy) with the
   attributes title, unit, ylabel (title of the y axis of \code{mo_plot()}, e.g. "Snow Cover Frequency (SCF)
   [\%]"), scale, csv, references and credits (see \code{mo_references()}), data_source (the Earth Engine
   collections of its values and their product level: \code{mo_plot()} writes it under the chart), warnings (of its

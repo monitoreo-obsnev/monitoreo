@@ -225,7 +225,7 @@
 			series: 'Serie temporal', step: 'Paso', s_daily: 'Diario (días con imágenes)', 's_16-day': '16 días',
 			s_monthly: 'Mensual', s_annual: 'Anual', stepMetric: 'Métrica de cada paso', stat: 'Estadístico de la región',
 			cvAxis: 'Coeficiente de variación', validAxis: 'Observaciones válidas',
-			hollowNote: 'Puntos o barras huecos: datos en menos del 50 % de la región.',
+			hollowNote: 'Puntos o barras huecos: datos en menos del 50 % de la región, o del 80 % de lo que ve su mejor paso.',
 			partialNote: 'Rombos o barras huecos: solo una parte de los días o de las imágenes del paso; no compares su valor con el de los demás.',
 			computeSeries: 'Calcular la serie temporal',
 			countImages: 'Contar imágenes y observaciones',
@@ -751,7 +751,7 @@
 			series: 'Time series', step: 'Step', s_daily: 'Daily (days with images)', 's_16-day': '16 days',
 			s_monthly: 'Monthly', s_annual: 'Annual', stepMetric: 'Metric of each step', stat: 'Statistic of the region',
 			cvAxis: 'Coefficient of variation', validAxis: 'Valid observations',
-			hollowNote: 'Hollow points or bars: data on less than 50 % of the region.',
+			hollowNote: 'Hollow points or bars: data on less than 50 % of the region, or than 80 % of what its best step sees.',
 			partialNote: 'Hollow diamonds or bars: only a part of the days or of the images of the step; do not compare its value with the others.',
 			computeSeries: 'Compute the time series',
 			countImages: 'Count images and observations',
@@ -3556,7 +3556,10 @@
 			mo.classSteps(images, legend.map(function (c) { return c[0]; }), regions, pixel, state.info.crs, function (error, byStep) {
 				if (id !== run) return;
 				if (error) return fail(error);
-				shown(mo.stepAreaRows(steps, byStep, legend, n));
+				var rows = mo.stepAreaRows(steps, byStep, legend, n);
+				// the filter of the lowest step, for the warning of markAreas
+				mo.withLowest(s, metric, mo.areaSeries(rows, legend.length), steps, {}, regions, scale, state.info.crs, state.info.area,
+					guardedAsync(id, function () { shown(rows); }));
 			}, function (k, all) { if (id === run) message(fmt(t('progress'), k, all)); });
 		}));
 		function shown(rows) {
@@ -4149,7 +4152,8 @@
 			pointSize: hAxis.viewWindow ? 6 : low ? 4 : 3, interpolateNulls: false, legend: legend}, low));
 	}
 
-	// The points of the steps with data on less than half of the region (mo.hollow) are hollow, as in charts.py: their
+	// The points of the steps with data on less than half of the region, or named by the warning of the steps in part
+	// (mo.hollow), are hollow, as in charts.py: their
 	// style needs the colour of their line, so the charts that have them are given the colours of the lines, those that
 	// the charts take by themselves
 	var SERIES_COLOURS = ['#3366cc', '#dc3912', '#ff9900', '#109618', '#990099', '#0099c6', '#dd4477', '#66aa00',
@@ -4383,9 +4387,8 @@
 		function fetch(spec, done) {  // the days with images of each variable, daily
 			function go(steps) {
 				fetchSeries(spec, metric, steps, id, function (rows, scale) {
-					seenRows(mo.withMetric(spec, metric), rows, steps, step, false);
-					done(rows, scale);
-				});
+					done(seenRows(mo.withMetric(spec, metric), rows, steps, step, false), scale);
+				}, null, false, null, {left: []});
 			}
 			if (step !== 'daily') return go(mo.seriesBins(spec, step));
 			mo.dailyDays(spec, state.region.geometry()).evaluate(guardedAsync(id, function (days) { go(mo.dailyBins(days)); }));
@@ -4439,8 +4442,9 @@
 	// The time series of S (or, with PARTS, the values of each part of the year in each year: trends and comparisons)
 	// over the region, or the features REGIONS (the affected area and its control ring): done(rows, scale)
 	// (COUNT: the valid observations of image_count, with the statistic mean, without a minimum of coverage; ANALYSIS,
-	// {common: mo.commonOf or null}: a series whose steps in part are left out later, seenRows)
-	function fetchSeries(s, metric, steps, id, done, regions, count, analysis) {
+	// {common: mo.commonOf or null}: a series whose steps in part are left out later, seenRows; PART, {left: the first days of the
+	// steps that lose their value before seenRows}: its warning names the filter of the lowest step, mo.withLowest)
+	function fetchSeries(s, metric, steps, id, done, regions, count, analysis, part) {
 		if (steps.length > LIMITS.maxSteps) throw new Error(fmt(t('tooManySteps'), steps.length, LIMITS.maxSteps));
 		var scale = mo.autoScale(mo.entryOf(s), state.info.area);
 		mo.series(s, regions || state.region, regions ? (analysis && analysis.n) || 2 : state.info.n, metric, count ? 'mean' : state.stat, scale,
@@ -4450,16 +4454,24 @@
 			done(rows, scale);
 		}, function (k, n) {
 			if (id === run) message(((analysis && analysis.progress) || '') + fmt(t('progress'), k, n));
-		}, count || analysis ? null : state.minCoverage, true, state.info.area, analysis && analysis.common);  // with the coverage
+		}, count || analysis ? null : state.minCoverage, true, state.info.area, analysis && analysis.common,  // with the coverage
+			part && {left: part.left, least: leastOf(Boolean(analysis))});
 	}
 
 	// The ROWS of a series of S over STEPS without the value of the steps that see a part of the region (LEFT_OUT) or with
 	// it, and their warning (mo.seenInPart with the notes of the computation that is running)
 	function seenRows(s, rows, steps, step, leftOut) {
-		var out, least = leftOut ? state.minCoverage : mo.checkLeast(state.minCoverage)[0] === null ? 0 : null;
+		var out, least = leastOf(leftOut);
 		mo.withNotes(runNotes, function () { out = mo.seenInPart(s, rows, steps, step, least, state.stat, leftOut); });
 		return out.rows;
 	}
+
+	// The min_coverage of mo.seenInPart: that of the panel in the analyses (LEFT_OUT); a series only warns, by its default or not
+	function leastOf(leftOut) {
+		return leftOut ? state.minCoverage : mo.checkLeast(state.minCoverage)[0] === null ? 0 : null;
+	}
+
+	function firstDays(steps) { return steps.map(function (st) { return st[0]; }); }
 
 	// mo.markPartial with the warnings of the computation that is running
 	function markedRows(s, rows, steps, left, leftOut) {
@@ -4599,9 +4611,9 @@
 					w = w.concat(episodeMapWidgets(episodes, step, ref, s.season));
 				}
 				show(w.concat([ui.Label(fmt(t('scaleNote'), num(scale)), SMALL),
-					csvWidget(rows, mo.ANOMALY_COLUMNS, name, e)],
+					csvWidget(rows, mo.ANOMALY_COLUMNS.concat(rows.some(function (r) { return r.low_coverage; }) ? ['low_coverage'] : []), name, e)],
 					episodes.length ? [csvWidget(episodes, mo.EPISODE_COLUMNS, name + ' · ' + t('episodes'), e)] : []));
-			}, null, false, {common: common});
+			}, null, false, {common: common}, {left: firstDays(left)});
 		}
 		if (step !== 'daily') {
 			left = mo.partialSums(s, mo.seriesBins(s, step), state.stepMetric, true, null, step);  // incomplete totals, left out
@@ -4713,16 +4725,16 @@
 		function go(s, steps, regions, ring) {
 			fetchSeries(s, state.stepMetric, steps, id, function (rows, scale) {
 				rows = markedRows(s, rows, steps, left, false);  // partial, in the rows of an incomplete total
-				seenRows(mo.withMetric(s, state.stepMetric), rows, steps, state.step, false);  // the warning of the steps in part
+				rows = seenRows(mo.withMetric(s, state.stepMetric), rows, steps, state.step, false);  // those in part, with their warning
 				if (!rows.some(function (r) { return r.value !== null; })) return noData();
 				if (ring) return checkedRing(id, opts, rows, steps, state.stepMetric, scale, function (w) { shown(rows, scale, w); });
 				shown(rows, scale, []);
-			}, regions);
+			}, regions, false, null, {left: []});
 			function shown(rows, scale, warnings) {
 				if (ring) rows = rows.concat(mo.ringDifference(rows));  // the difference affected - control
 				if (doy) mo.withDoy(rows);  // the year and the day of the year of each step
 				var columns = ['region', 'date', 'value', 'n_pixels', 'n_images', 'coverage'].concat(doy ? ['year', 'doy'] : [],
-					rows.some(function (r) { return r.partial; }) ? ['partial'] : []);
+					['partial', 'low_coverage'].filter(function (k) { return rows.some(function (r) { return r[k]; }); }));
 				var season = mo.seasonOf(state.step, s.season), bars = !doy && mo.isDays(state.stepMetric);  // the snow cover days: bars, and their table
 				// the series of the region, for Query pixel at a pixel (not a line per year nor that of a ring)
 				lastSeries = doy || ring ? null : {spec: s, steps: steps, metric: state.stepMetric, scale: scale, entry: e,
@@ -4837,7 +4849,8 @@
 	}
 
 	// Values of each part of the year in each year of S: done(rows with part and year, scale)
-	// (REFERENCE: the spec whose years give the mean of each pixel on common pixels, S itself in a trend)
+	// (REFERENCE: only in a comparison, the spec whose years give the mean of each pixel on common pixels; in a trend, S itself.
+	// The filter of the lowest step of a comparison is asked for with both periods at once, compareSeries)
 	// (ZONE: {regions, progress}, the features of a zone of the trend table, in place of those of the region, and its text)
 	function seasonalSeries(s, step, metric, id, done, reference, zone) {
 		if (step === 'daily') throw new Error(t('dailyCompare'));
@@ -4848,7 +4861,8 @@
 		fetchSeries(s, metric, steps, id, function (rows, scale) {
 			mo.withNotes(runNotes, function () { rows = mo.withParts(rows, sbins, left, s); });
 			done(rows, scale, steps);
-		}, zone ? zone.regions : null, false, {common: common, n: zone && state.info.n, progress: zone && zone.progress});
+		}, zone ? zone.regions : null, false, {common: common, n: zone && state.info.n, progress: zone && zone.progress},
+			reference ? null : {left: Object.keys(left)});
 	}
 
 	// seasonalSeries of S in each zone of Gradients of each feature (services.trend_table with zones): done(the rows with
@@ -4962,54 +4976,60 @@
 				// both periods at once: the best step of the region may be of the other one
 				ra.forEach(function (r) { r.period = 'reference'; });
 				rb.forEach(function (r) { r.period = 'other'; });
-				var both = seenRows(mo.withMetric(mo.bothPeriods(a, b), state.stepMetric), ra.concat(rb), sa.concat(sb), step, true);
-				rb = both.slice(ra.length);
-				ra = both.slice(0, ra.length);
-				ra = mo.numbered(ra);
-				rb = mo.numbered(rb);
-				var prof = mo.profile(ra, rb);
-				prof.forEach(function (r) {
-					r.key = mo.partKey(step, r.part);
-					r.label = mo.partLabel(step, r.part, state.lang);
-				});
-				var regions = regionsOf(prof);
-				var parts = mo.parts(step);
-				var cols = [{id: 'part', label: t('part'), type: 'string'}];
-				regions.forEach(function (g, i) {
-					var prefix = regions.length > 1 ? g + ' ' : '';
-					cols.push({id: 'a' + i, label: prefix + names[0], type: 'number'});
-					cols.push({id: 'b' + i, label: prefix + names[1], type: 'number'});
-				});
-				var byKey = {};
-				prof.forEach(function (r) { byKey[r.region + '|' + r.part] = r; });
-				var data = parts.map(function (p) {
-					var c = [{v: partName(step, p)}];
-					regions.forEach(function (g) {
-						var r = byKey[g + '|' + p] || {};
-						c.push({v: r.reference === undefined ? null : r.reference});
-						c.push({v: r.other === undefined ? null : r.other});
-					});
-					return {c: c};
-				});
-				var series = {};
-				regions.forEach(function (g, i) {
-					series[2 * i] = {color: regions.length > 1 ? undefined : '#1f77b4', pointShape: 'circle'};
-					series[2 * i + 1] = {color: regions.length > 1 ? undefined : '#d62728', lineDashStyle: [6, 3],
-						pointShape: 'square'};
-				});
-				// a single part (the annual step) would be two lone points: the years instead, a chart per region
-				var own = prof.map(function (r) { return r.part; }).filter(function (p, i, ps) { return ps.indexOf(p) === i; });
-				var charts = own.length === 1 ? regions.map(function (g) {
-					return yearsChart(g, ra, rb, byKey[g + '|' + own[0]], names, regions.length > 1 ? g + ' · ' + name : name,
-						e, a.season);
-				}) : [ui.Chart({cols: cols, rows: data}, 'LineChart', {title: name,
-					vAxis: {title: axisTitle(e, state.stepMetric, state.stat)},
-					pointSize: 4, lineWidth: 1.5, series: series})];
-				show(charts.concat([ui.Label(fmt(t('scaleNote'), num(scale)), SMALL), csvWidget(prof,
-					['region', 'key', 'label', 'reference', 'other', 'difference', 'std_reference', 'std_other',
-						'n_reference', 'n_other', 'coverage_reference', 'coverage_other'], name, e)]));
+				var spec = mo.bothPeriods(a, b), rows = ra.concat(rb), steps = sa.concat(sb);
+				mo.withLowest(spec, state.stepMetric, rows, steps, {least: state.minCoverage}, state.region, scale, state.info.crs,
+					state.info.area, guardedAsync(id, function () {
+						compared(seenRows(mo.withMetric(spec, state.stepMetric), rows, steps, step, true), ra, rb, scale);
+					}));
 			}, a);
-		});
+		}, a);
+		function compared(both, ra, rb, scale) {
+			rb = both.slice(ra.length);
+			ra = both.slice(0, ra.length);
+			ra = mo.numbered(ra);
+			rb = mo.numbered(rb);
+			var prof = mo.profile(ra, rb);
+			prof.forEach(function (r) {
+				r.key = mo.partKey(step, r.part);
+				r.label = mo.partLabel(step, r.part, state.lang);
+			});
+			var regions = regionsOf(prof);
+			var parts = mo.parts(step);
+			var cols = [{id: 'part', label: t('part'), type: 'string'}];
+			regions.forEach(function (g, i) {
+				var prefix = regions.length > 1 ? g + ' ' : '';
+				cols.push({id: 'a' + i, label: prefix + names[0], type: 'number'});
+				cols.push({id: 'b' + i, label: prefix + names[1], type: 'number'});
+			});
+			var byKey = {};
+			prof.forEach(function (r) { byKey[r.region + '|' + r.part] = r; });
+			var data = parts.map(function (p) {
+				var c = [{v: partName(step, p)}];
+				regions.forEach(function (g) {
+					var r = byKey[g + '|' + p] || {};
+					c.push({v: r.reference === undefined ? null : r.reference});
+					c.push({v: r.other === undefined ? null : r.other});
+				});
+				return {c: c};
+			});
+			var series = {};
+			regions.forEach(function (g, i) {
+				series[2 * i] = {color: regions.length > 1 ? undefined : '#1f77b4', pointShape: 'circle'};
+				series[2 * i + 1] = {color: regions.length > 1 ? undefined : '#d62728', lineDashStyle: [6, 3],
+					pointShape: 'square'};
+			});
+			// a single part (the annual step) would be two lone points: the years instead, a chart per region
+			var own = prof.map(function (r) { return r.part; }).filter(function (p, i, ps) { return ps.indexOf(p) === i; });
+			var charts = own.length === 1 ? regions.map(function (g) {
+				return yearsChart(g, ra, rb, byKey[g + '|' + own[0]], names, regions.length > 1 ? g + ' · ' + name : name,
+					e, a.season);
+			}) : [ui.Chart({cols: cols, rows: data}, 'LineChart', {title: name,
+				vAxis: {title: axisTitle(e, state.stepMetric, state.stat)},
+				pointSize: 4, lineWidth: 1.5, series: series})];
+			show(charts.concat([ui.Label(fmt(t('scaleNote'), num(scale)), SMALL), csvWidget(prof,
+				['region', 'key', 'label', 'reference', 'other', 'difference', 'std_reference', 'std_other',
+					'n_reference', 'n_other', 'coverage_reference', 'coverage_other'], name, e)]));
+		}
 	}
 
 	function seriesWidgets() {
@@ -5644,7 +5664,7 @@
 					shown([]);
 				}, function (k, n) {
 					if (id === run) message(fmt(t('progress'), k, n));
-				}, null, true, state.info.area, common);
+				}, null, true, state.info.area, common, {left: firstDays(left), least: state.minCoverage});
 		}
 		if (ring) return withRing(id, go);
 		go(s, ee.FeatureCollection([ee.Feature(state.region.geometry(), {name: 'affected'})].concat(control ?

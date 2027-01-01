@@ -1551,6 +1551,7 @@ def profile(reference, other):
 
 def yearly_values(rows):
 	"""The value of each year of both periods of a comparison (ROWS of services.compare_series) of a single part of the
-	year, what its chart draws: [{region, period, year, value, coverage}] (coverage only where the row has it)."""
-	keys = ('region', 'period', 'year', 'value', 'coverage')
+	year, what its chart draws: [{region, period, year, value, coverage, low_coverage}] (the last two only where the row
+	has them)."""
+	keys = ('region', 'period', 'year', 'value', 'coverage', 'low_coverage')
 	return [{k: r[k] for k in keys if k in r} for r in rows if r.get('value') is not None]

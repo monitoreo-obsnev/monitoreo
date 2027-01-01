@@ -4,6 +4,7 @@ import csv
 import datetime as dt
 import json
 import shutil
+import types
 import warnings
 from pathlib import Path
 
@@ -60,22 +61,22 @@ def _legend(ax):
 
 
 def test_the_series_marks_its_incomplete_year(monkeypatch, tmp_path, figures):
-	monkeypatch.setattr(timeseries, 'series', lambda *a, **kw: ([dict(r) for r in ROWS], 500))
+	class Day(dt.date):  # 27 December: the sum of the year misses a part of its days; its mean has more than 80 % of them
+		@classmethod
+		def today(cls):
+			return cls(2026, 12, 27)
+	monkeypatch.setattr(coverage, 'dt', types.SimpleNamespace(date=Day, timedelta=dt.timedelta, datetime=dt.datetime, timezone=dt.timezone))
 	monkeypatch.setattr(services.areas, 'region', lambda r: None)
 	with warnings.catch_warnings():
 		warnings.simplefilter('ignore')
-		year = dt.date.today().year
-		rows = [dict(r, date=f'{year - 2 + i}-01-01') for i, r in enumerate(ROWS)]
+		rows = [dict(r, date=f'{2024 + i}-01-01') for i, r in enumerate(ROWS)]
 		monkeypatch.setattr(timeseries, 'series', lambda *a, **kw: ([dict(r) for r in rows], 500))
-		args = dict(region={}, variable='ET', sensor='Modis', start=f'{year - 2}-01-01', end=dt.date.today().isoformat(),
+		args = dict(region={}, variable='ET', sensor='Modis', start='2024-01-01', end='2026-12-27',
 		            step='annual', csv=str(tmp_path / 'a.csv'), chart=str(tmp_path / 'a.png'))
 		res = services.time_series(metric='sum', **args)
 		mean = services.time_series(metric='mean', **dict(args, csv=str(tmp_path / 'b.csv')))
-	last_day = dt.date.today().month == 12 and dt.date.today().day == 31
-	assert last_day or [bool(r.get('partial')) for r in res['rows']] == [False, False, True]
+	assert [bool(r.get('partial')) for r in res['rows']] == [False, False, True]
 	assert not any(r.get('partial') for r in mean['rows'])
-	if last_day:
-		return
 	assert _diamonds(figures[0].axes[0])[0] == [210.0] and charts.PARTIAL_LABEL in _legend(figures[0].axes[0])
 	assert not _diamonds(figures[1].axes[0]) and not _legend(figures[1].axes[0])
 	with open(res['csv'], encoding='utf-8') as f:  # the viewer and R read it from the file
@@ -174,7 +175,8 @@ def test_the_field_app_keeps_and_draws_them():
 	assert 'mo.markPartial(c.spec, rows, steps, incomplete, false)' in app_function(app, 'computeSeries')
 	chart = app_function(app, 'chartFor')
 	assert "mo.partial(x) ? 'rectRot' : 'circle'" in chart and 'rows.some(mo.partial)' in app_function(app, 'hollowText')
-	assert "',partial'" in app_function(app, 'csvOf')
+	assert "['partial', 'low_coverage'].filter" in app_function(app, 'csvOf')
+	assert 'x.low_coverage ? {low_coverage: 1}' in app_function(app, 'computeSeries')
 
 
 def test_the_hollow_marks_keep_the_colours_of_the_regions():

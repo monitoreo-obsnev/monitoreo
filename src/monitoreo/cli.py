@@ -2183,7 +2183,8 @@ def _compute(args, services):
 		_profile(res, services, files)
 		return
 	rows, ended = _without_the_end(res['rows'])
-	_table(_fmt(rows), ['region', 'date', 'value', 'n_pixels', 'n_images', 'coverage'])
+	_table(_fmt(rows), ['region', 'date', 'value', 'n_pixels', 'n_images', 'coverage']
+	       + [k for k in ('partial', 'low_coverage') if any(r.get(k) for r in rows)])
 	if ended:
 		print(f"No images from {ended[0]['date']} on: {len(ended)} rows without data left out of this table"
 		      + (' (they are in the CSV)' if res['csv'] else ''))

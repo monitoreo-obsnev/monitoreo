@@ -1215,9 +1215,10 @@ def seen_in_part(spec, rows, steps, step, min_coverage=None, stat=None, left_out
 	less than that fraction of all its pixels, as in time_series. Not left out by default when the mask is a result
 	(masks_are_data). Partial_steps: [{region, step (its first day), label, coverage, n_images, satellites (names, only of
 	Landsat and Sentinel-2), left_out}], also those without any image inside the dates of the data (coverage 0); n_images and
-	satellites of the images over each region, with REGION (the ee.FeatureCollection), which also lets the warning of a region that
-	no step sees whole name the pixel filter that removes most of it (in Earth Engine, on pixels
-	of SCALE metres: timeseries.filter_losses)."""
+	satellites of the images over each region, with REGION (the ee.FeatureCollection), which also lets the warnings of the lowest
+	step seen in part and of a region that no step sees whole name the pixel filter that removes most of it (in Earth Engine, on
+	pixels of SCALE metres: timeseries.filter_losses). The rows named that keep their value have low_coverage (1): the charts draw
+	their points hollow (timeseries.hollow)."""
 	from . import variable
 	least, default = check_least(min_coverage)
 	covered = [r for r in rows if r.get('coverage') is not None]
@@ -1257,14 +1258,16 @@ def seen_in_part(spec, rows, steps, step, min_coverage=None, stat=None, left_out
 	nothing = [] if masks_are_data(spec, metric, stat) else [r for r in found if not r['coverage'] and r.get('value') is None
 	                                                         and str(r['date'])[:10] not in empty]
 	if some:
-		_warn(_part_text(spec, some, covered, bounds, step, least, default, keep, left_out, name), PartialCoverageWarning)
+		_warn(_part_text(spec, some, covered, bounds, step, least, default, keep, left_out, name)
+		      + _lowest_text(spec, some, bounds, step, name, region, scale), PartialCoverageWarning)
 	if nothing:
 		_warn(_no_data_text(spec, nothing, bounds, step, name), PartialCoverageWarning)
 	out = [_partial_step(r, name[id(r)], bounds[str(r['date'])[:10]], step, not keep or r.get('value') is None, spec.get('season'))
 	       for r in found]
 	_add_satellites(spec, out, bounds, region, {name[id(r)] for r in rows if name[id(r)] != r['region']})
 	if keep:
-		return rows, out
+		named = {id(r) for r in some}
+		return ([dict(r, low_coverage=1) if id(r) in named else r for r in rows] if named else rows), out
 	drop = {id(r) for r in found}
 	return [dict(r, value=None) if id(r) in drop else r for r in rows], out
 
@@ -1381,26 +1384,53 @@ def lost_text(spec, name, lost):
 	return text + ' But that brings back the pixels that it flags as bad: a longer step or another season is safer.'
 
 
-def _lost_text(spec, low, region, steps, scale=None):
-	"""lost_text of the first region of LOW ([(name, fraction with data)], the lowest one first) over STEPS ({name: [(first
-	day, day after the last)]}), in Earth Engine with REGION (the ee.FeatureCollection); or _why_no_data if it cannot be
-	computed: a warning never stops the result."""
+def _losses(spec, name, region, steps, scale=None):
+	"""What each pixel filter of SPEC takes from the region NAME over STEPS ([(first day, day after the last)]), in Earth Engine
+	with REGION (the ee.FeatureCollection): timeseries.filter_losses of it, or None if it cannot be computed (a warning never
+	stops the result), without a filter to turn off or over more than LOSS_DAYS."""
 	from . import timeseries
-	name = low[0][0]
-	days = sum((dt.date.fromisoformat(b) - dt.date.fromisoformat(a)).days for a, b in steps.get(name) or [])
+	days = sum((dt.date.fromisoformat(b) - dt.date.fromisoformat(a)).days for a, b in steps or [])
 	if region is not None and 0 < days <= LOSS_DAYS and removable(spec):
 		apart = _notes.set(Notes())  # the images again: their own warnings are already given
 		try:
 			with warnings.catch_warnings():
 				warnings.simplefilter('ignore')
-				lost = timeseries.filter_losses(spec, region, steps[name], scale).get(name, {})
-			if 'now' in lost and 'none' in lost:
-				return lost_text(spec, name, lost)
+				lost = timeseries.filter_losses(spec, region, steps, scale).get(name, {})
+			return lost if 'now' in lost and 'none' in lost else None
 		except Exception:  # e.g. too many pixels for one request
-			return _why_no_data(spec)
+			return None
 		finally:
 			_notes.reset(apart)
-	return _why_no_data(spec)
+	return None
+
+
+def _lost_text(spec, low, region, steps, scale=None):
+	"""lost_text of the first region of LOW ([(name, fraction with data)], the lowest one first) over STEPS ({name: [(first
+	day, day after the last)]}), in Earth Engine with REGION (the ee.FeatureCollection); or _why_no_data if it cannot be
+	computed (_losses)."""
+	name = low[0][0]
+	lost = _losses(spec, name, region, steps.get(name), scale)
+	return lost_text(spec, name, lost) if lost else _why_no_data(spec)
+
+
+def _lowest_text(spec, found, bounds, step, name, region, scale=None):
+	"""What the warning of the steps FOUND (rows) seen in part adds of the lowest one alone, a request to Earth Engine: the pixel
+	filter that removes most of its region and how to turn it off (lost_text). '' without an answer (_losses), or when the
+	filters are not what its coverage depends on (another cause: the pixels without a mean of common_pixels, a sum without
+	enough images, or a mask that is a result: masks_are_data)."""
+	if masks_are_data(spec):
+		return ''
+	seen = [r for r in found if r['coverage'] > 0]
+	if not seen:
+		return ''
+	r = min(seen, key=lambda r: (r['coverage'], str(r['date'])[:10], name[id(r)]))
+	window = bounds[str(r['date'])[:10]]
+	lost = _losses(spec, name[id(r)], region, [window], scale)
+	if not lost or abs(lost['now'] - r['coverage']) >= FILTER_LOSS:
+		return ''
+	text = lost_text(spec, name[id(r)], lost)
+	one = len({str(x['date'])[:10] for x in found}) == 1
+	return f" In {step_label(*window, step, spec.get('season'))}{'' if one else ', the lowest one'}: {text[0].lower()}{text[1:]}"
 
 
 def _low_names(low):

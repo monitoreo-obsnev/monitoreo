@@ -967,9 +967,9 @@ class ChartWidget(QWidget):
 	YLIM, OTHER_YLIM: (min, max) of each y axis (default: from the values). SOURCE: the data of the values (data_source),
 	written under the chart as «Data: SOURCE», as charts.source_line. With BARS (the snow cover days: services.time_series
 	gives bars), a bar per step from 0 instead of the lines, those of the regions side by side, as
-	charts.time_series_png. The points of the rows with data on less than half of the region (their coverage:
-	timeseries.hollow) are hollow, and those of the steps with only a part of their days (timeseries.partial), hollow
-	diamonds or hollow bars, which a line under the title says. SEASON: as date_ticks."""
+	charts.time_series_png. The points of the rows with data on a part of the region (timeseries.hollow) are hollow, and
+	those of the steps with only a part of their days (timeseries.partial), hollow diamonds or hollow bars, which a line
+	under the title says. SEASON: as date_ticks."""
 
 	def __init__(self, rows, title='', unit='', parent=None, profile=None, other_unit='', ylim=None, other_ylim=None,
 	             source='', bars=False, season=None):
@@ -1236,7 +1236,7 @@ class AnomaliesWidget(QWidget):
 	"""The chart of the standardized anomalies ROWS ([{region, date, z}], services.anomalies) drawn with QPainter, when QGIS
 	has no matplotlib, as charts.anomalies_png: the z of each step as a bar from 0 of COLOURS ('rrggbb': those below 0
 	and those above), a panel per region (at most PANELS) on the same dates, with dashed lines at ± THRESHOLD; hollow,
-	the bars of the steps with data on less than half of the region. SOURCE: the line «Data: ...» under it. SEASON: as date_ticks."""
+	the bars of the steps with data on a part of the region. SOURCE: the line «Data: ...» under it. SEASON: as date_ticks."""
 
 	PANELS = 4
 
@@ -1366,6 +1366,8 @@ class SeriesDialog(QDialog):
 			columns = COLUMNS + ([('coverage', 'Coverage')] if any('coverage' in r for r in res['rows']) else [])
 			if any(r.get('partial') for r in res['rows']):  # 1 in the steps with only a part of their days
 				columns = columns + [('partial', 'Incomplete step')]
+			if any(r.get('low_coverage') for r in res['rows']):  # 1 in those that the warning names
+				columns = columns + [('low_coverage', 'Sees less of the region')]
 			rows, columns = named_steps(res, res['rows'], columns)
 			table = QTableWidget(len(rows), len(columns))
 			table.setHorizontalHeaderLabels([c[1] for c in columns])

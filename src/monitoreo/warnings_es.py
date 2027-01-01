@@ -394,6 +394,10 @@ _HALF = (r'(?P<half> That is more than half of the steps with a value: .+? keep 
          r'(?: No year is left of months? (?P<gone>[\d, ]+)\.)?')
 
 
+# coverage._lowest_text: the filter that explains the lowest step (_why)
+_LOWEST = r'(?: In (?P<low_step>\d[\d-]*)(?P<lowest>, the lowest one)?: (?P<why>(?:the [a-z ]+ filter removes|its pixel filters?) .+))?'
+
+
 def _fill(m):
 	return ' Las imágenes de Landsat 7 pueden rellenarlos (quality landsat7: "fill").' if m['fill'] else ''
 
@@ -412,6 +416,14 @@ def _no_data(m):
 
 
 def _seen_part(m):
+	text = _seen(m)
+	if not m['why']:
+		return text
+	why = _why(m['why'][0].upper() + m['why'][1:])
+	return f"{text} En {m['low_step']}{', el más bajo' if m['lowest'] else ''}: {why[0].lower()}{why[1:]}"
+
+
+def _seen(m):
 	one = m['n'] == '1'
 	where = 'la región' if m['where'] == 'the region' else 'alguna de las regiones'
 	best = ' (de lo que ve su mejor paso)' if m['best'] else ''
@@ -539,7 +551,7 @@ RULES = [  # (the English text whole, a regular expression; the Spanish one, a t
 	 rf'(?P<steps>.+?)\. There are no images of it, or the pixel filters removed all their pixels\.{_FILL}', _no_data),
 	(r'(?P<n>\d+) of the (?P<m>\d+) steps of (?P<v>.+?) (?:has|have) data on less than (?P<p>\d+(?:\.\d)?%) of (?P<where>the region|some of '
 	 r'the regions)(?P<best> \(of what its best step sees\))?: (?P<steps>.+?)(?:, and (?P<more>\d+) more with a greater coverage)?\. '
-	 rf'(?P<end>(?:It is|They are|Its value|Their values) .+?\.){_HALF}{_FILL}', _seen_part),
+	 rf'(?P<end>(?:It is|They are|Its value|Their values) .+?\.){_HALF}{_FILL}{_LOWEST}', _seen_part),
 	(rf'(?P<v>.+?) also takes the images of Landsat 7 after (?P<d>{_DAY}) \(quality landsat7: fill\) in (?P<n>\d+) steps?, which '
 	 r'Landsat 5, 8 and 9 see on less than (?P<p>\d+)% of the region \(in brackets, .+?\): (?P<steps>.+)\. About (?P<q>\d+) % of the '
 	 r'pixels .+', _filled),

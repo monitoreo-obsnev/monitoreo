@@ -208,6 +208,10 @@
       return ee.Feature(radius > 0 ? g.buffer(radius) : g, {name: p.id});
     }));
   }
+  // The region of a computation at the point P, with the name that the warnings read (not the id, nor the name that the user gave)
+  function circleOf(p, radius) {
+    return regionOf([{lon: p.lon, lat: p.lat, id: radius > 0 ? 'the circle around the point' : 'the pixel of the point'}], radius);
+  }
   // The radius used for E: the pixel of the point when the pixels of E are bigger than the circle (a circle smaller
   // than a pixel holds no pixel centre, and Earth Engine would give no value)
   function radiusFor(e, radius) { return Number(e.m) > radius ? 0 : radius; }
@@ -1243,10 +1247,22 @@
     });
   }
 
+  // The warning of a value of the spec S with data on a part of the circle FC (SEEN: count and total_count, its pixels), with the
+  // filter that removes most of it (mo.statsLosses, another request only then): a promise of [text] or []
+  function partWarnings(s, seen, fc, scale, crs) {
+    if (!seen || !seen.count || !seen.total_count) return Promise.resolve([]);
+    var rows = [{region: 'the circle around the point', coverage: Math.min(seen.count / seen.total_count, 1)}];
+    return new Promise(function (resolve) {
+      mo.statsLosses(s, rows, fc, scale, crs, undefined, function () {
+        resolve(noted(function () { mo.lowCoverageOf(s, rows); }).warnings);
+      });
+    });
+  }
+
   // The value of the period: the composite of the images (or the fixed layer) over the region, mean and spread
   function computeValue(p, c, project) {
     var e = c.e, r = radiusFor(c.e, c.params.radius);
-    var fc = regionOf([p], r), geom = fc.geometry(), scale = scaleOf(e, r), crs = mo.utmOf(p.lon, p.lat);
+    var fc = circleOf(p, r), geom = fc.geometry(), scale = scaleOf(e, r), crs = mo.utmOf(p.lon, p.lat);
     return filledFirst(c, geom, null, scale, crs).then(function () {
       var img = mo.image(c.spec, geom, scale);
       var red = ee.Reducer.mean().combine(ee.Reducer.stdDev(), '', true).combine(ee.Reducer.minMax(), '', true)
@@ -1255,9 +1271,14 @@
       if (!e.static) d.images = mo.collection(Object.assign({}, c.spec, {metric: 'mean'}), geom, scale).size();  // not the one before a sum
       var params = Object.assign({}, c.params);
       delete params.step; delete params.test;
+      // the pixels with data and all those of the circle, for the warning of a value of a part of it, as services.region_stats
+      if (!e.static) d.seen = mo.regionStats(img, fc, scale, crs, e, undefined, c.spec).first().toDictionary(['count', 'total_count']);
       return evaluate(ee.Dictionary(d)).then(function (v) {
+        return partWarnings(c.spec, v.seen, fc, scale, crs).then(function (part) { return {v: v, part: part}; });
+      }).then(function (got) {
+        var v = got.v;
         return {id: resultId('value', p.id, params), kind: 'value', params: params, scale: scale, crs: crs,
-          project: project, source: c.source, warnings: c.whole.concat(c.warnings).concat(placeWarnings(e, [p])), stats: v.stats, images: v.images};
+          project: project, source: c.source, warnings: c.whole.concat(c.warnings).concat(got.part, placeWarnings(e, [p])), stats: v.stats, images: v.images};
       });
     });
   }
@@ -1279,24 +1300,24 @@
     delete params.test;
     var incomplete = [];  // the steps with only a part of their days: hollow diamonds
     var partial = noted(function () { return mo.partialSums(c.spec, steps, c.params.metric, false, null, c.params.step, incomplete); });
-    return filledFirst(c, regionOf([p], r), steps, scale, crs).then(function () { return new Promise(function (resolve, reject) {
-      mo.series(c.spec, regionOf([p], r), 1, c.params.metric, 'mean', scale, crs, steps, function (error, rows) {
+    return filledFirst(c, circleOf(p, r), steps, scale, crs).then(function () { return new Promise(function (resolve, reject) {
+      mo.series(c.spec, circleOf(p, r), 1, c.params.metric, 'mean', scale, crs, steps, function (error, rows) {
         if (error) return reject(new Error(error));
         var dust = mo.dustWarning(rows, e);  // steps of the aerosols of MODIS without data
         // a sum with only a part of its images (its pixel filters took the others)
         var marked = noted(function () {
           var out = mo.markPartial(c.spec, rows, steps, incomplete, false);
-          // the steps whose value is that of a part of the region: only the warning, as in the other tools
-          mo.seenInPart(mo.withMetric(c.spec, c.params.metric), out, steps, c.params.step, null, 'mean', false);
-          return out;
+          // the steps whose value is that of a part of the region: marked (low_coverage) and with a warning, as in the other tools
+          return mo.seenInPart(mo.withMetric(c.spec, c.params.metric), out, steps, c.params.step, null, 'mean', false).rows;
         });
         resolve({id: resultId('series', p.id, params), kind: 'series', params: params, scale: scale, crs: crs,
           project: project, source: c.source, warnings: c.warnings.concat(partial.warnings, marked.warnings, dust ? [dust] : [], placeWarnings(e, [p]), meanWarnings(e, r, c.params.metric)),
           rows: marked.value.map(function (x) {
             return Object.assign({date: x.date, value: x.value, n_pixels: x.n_pixels, n_images: x.n_images, coverage: x.coverage},
-              x.partial ? {partial: 1} : {});  // an incomplete total
+              x.partial ? {partial: 1} : {},  // an incomplete total
+              x.low_coverage ? {low_coverage: 1} : {});  // a step that the warning names
           })});
-      }, progress, null, true);  // with the coverage of each step
+      }, progress, null, true, undefined, null, {left: []});  // with the coverage of each step, and the filter of the lowest one
     }); });
   }
   $('an-series').onclick = function () {
@@ -1322,8 +1343,8 @@
     var scale = scaleOf(e, r), crs = mo.utmOf(p.lon, p.lat);
     var params = Object.assign({}, c.params, {step: 'annual', test: mo.checkTest(c.params.test || 'mk')});
     var years = sbins.map(function (b) { return [b[2], b[3]]; });
-    return filledFirst(c, regionOf([p], r), years, scale, crs).then(function () { return new Promise(function (resolve, reject) {
-      mo.series(c.spec, regionOf([p], r), 1, c.params.metric, 'mean', scale, crs,
+    return filledFirst(c, circleOf(p, r), years, scale, crs).then(function () { return new Promise(function (resolve, reject) {
+      mo.series(c.spec, circleOf(p, r), 1, c.params.metric, 'mean', scale, crs,
         years, function (error, rows) {
           if (error) return reject(new Error(error));
           try {
@@ -1338,9 +1359,9 @@
             var depend = [mo.testWarning(params.test, i18n.lang), t ? mo.ar1Warning([t], null, params.test, i18n.lang) : null].filter(Boolean);
             resolve({id: resultId('trend', p.id, params), kind: 'trend', params: params, scale: scale, crs: crs,
               project: project, source: c.source, warnings: c.warnings.concat(partial.warnings, marked.warnings, dust ? [dust] : [], depend, placeWarnings(e, [p]), meanWarnings(e, r, c.params.metric)), first: first, trend: t,
-              years: yearly.map(function (x) { return {year: x.year, value: x.value, n_images: x.n_images, coverage: x.coverage}; })});
+              years: yearly.map(function (x) { return Object.assign({year: x.year, value: x.value, n_images: x.n_images, coverage: x.coverage}, x.low_coverage ? {low_coverage: 1} : {}); })});
           } catch (err) { reject(err); }
-        }, progress, null, true);  // with the coverage of each year
+        }, progress, null, true, undefined, null, {left: Object.keys(partial.value)});  // with the coverage of each year, and the filter of the lowest one
     }); });
   }
   $('an-trend').onclick = function () {
@@ -1585,9 +1606,10 @@
     var head = 'point,lat,lon,';
     var lines = [];
     if (r.kind === 'series') {
-      var some = r.rows.some(function (x) { return x.partial; });  // steps with an incomplete total
-      lines.push(head + 'variable,sensor,date,value,n_pixels,n_images,coverage' + (some ? ',partial' : ''));
-      r.rows.forEach(function (x) { lines.push([p.name, p.lat, p.lon, e.index, e.sensor, x.date, x.value, x.n_pixels, x.n_images, x.coverage].concat(some ? [x.partial || ''] : []).join(',')); });
+      // steps with an incomplete total, or seen in part
+      var some = ['partial', 'low_coverage'].filter(function (k) { return r.rows.some(function (x) { return x[k]; }); });
+      lines.push(head + 'variable,sensor,date,value,n_pixels,n_images,coverage' + some.map(function (k) { return ',' + k; }).join(''));
+      r.rows.forEach(function (x) { lines.push([p.name, p.lat, p.lon, e.index, e.sensor, x.date, x.value, x.n_pixels, x.n_images, x.coverage].concat(some.map(function (k) { return x[k] || ''; })).join(',')); });
     } else if (r.kind === 'trend') {
       lines.push(head + 'variable,sensor,year,value,n_images,coverage');
       r.years.forEach(function (x) { lines.push([p.name, p.lat, p.lon, e.index, e.sensor, x.year, x.value, x.n_images, x.coverage].join(',')); });
@@ -1617,10 +1639,10 @@
     return out;
   }
 
-  // What the hollow points of the chart of ROWS are (mo.hollow: data on less than half of the pixels of the circle;
+  // What the hollow points of the chart of ROWS are (mo.hollow: data on less than half of the pixels of the circle, or a step that the warning names;
   // mo.partial, diamonds: only a part of the days of the step), or ''
   function hollowText(rows) {
-    return (rows.some(mo.hollow) ? ' ' + t('Puntos huecos: datos en menos del 50 % de los píxeles.') : '') +
+    return (rows.some(mo.hollow) ? ' ' + t('Puntos huecos: datos en menos del 50 % de los píxeles, o del 80 % de lo que ve su mejor paso.') : '') +
       (rows.some(mo.partial) ? ' ' + t('Rombos huecos: solo una parte de los días o de las imágenes del paso; no los compares con los demás.') : '');
   }
 
@@ -1709,7 +1731,7 @@
     var ink = cssVar('--muted', '#666'), grid = cssVar('--line', '#ddd');
     var ds, labels, paper = cssVar('--card', '#fff');
     function marked(x) { return mo.hollow(x) || mo.partial(x); }
-    function fill(x) { return marked(x) ? paper : '#2f7d4f'; }  // hollow: data on less than half of the circle, or of the step
+    function fill(x) { return marked(x) ? paper : '#2f7d4f'; }  // hollow: data on a part of the circle, or of the step
     if (r.kind === 'series') {
       var season = mo.seasonOf(r.params.step, r.params.season);  // '2022-23', not the day it starts
       labels = r.rows.map(function (x) { return season ? mo.stepName(x.date, 'annual', season) : x.date; });

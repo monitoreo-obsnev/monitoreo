@@ -45,7 +45,7 @@ COLUMNS = {
 	            'more, as the climate), about the area with data in pixels of the data, at least 1',
 	'n_images': 'images of the step',
 	'coverage': 'fraction of the pixels of the feature (those kept by where and exclude_landcover) with a valid value in '
-	            'the step (0 to 1); the charts draw hollow the points under 0.5, and with min_coverage the steps '
+	            'the step (0 to 1); the charts draw hollow the points under 0.5 and those with low_coverage, and with min_coverage the steps '
 	            'below it have no value; by default the anomalies, trends, comparisons and recovery leave out the steps '
 	            'under 0.8 of the best step of the feature',
 	'partial': '1 in the incomplete steps: those whose total (a sum, or the snow cover days) has data in only a part of their days '
@@ -54,6 +54,9 @@ COLUMNS = {
 	           'period cuts, whose value is that of the other days; or of a step with a gap of the collection (less than '
 	           '80 % of its images, 95 % for a sum), whose value is that of the other days. Do not compare it with the '
 	           'others: the charts draw it as a hollow diamond (or a hollow bar)',
+	'low_coverage': '1 in the steps that a warning names because they see less than 0.8 of what the best step of the feature '
+	                'sees: their value is that of the pixels seen; do not compare it with the others. The charts draw it as a '
+	                'hollow circle',
 	'observed': 'fraction (0 to 1) of the images of each pixel that the sum of the step adds, those left by the pixel '
 	            'filters: their mean over the feature',
 	'min_coverage': 'the smallest coverage of a step with a value (the others have none)',

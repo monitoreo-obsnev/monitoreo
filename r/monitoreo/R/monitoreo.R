@@ -1386,8 +1386,9 @@ mo_sf <- function(x, name = NULL) {
 #'   pixel, and of the other fires of EFFIS inside it.
 #' @return A data.frame (region, date, value, n_pixels, n_images, coverage, the fraction of the pixels of the region with
 #'   a valid value; partial, 1 in the incomplete steps, if there are any: a sum or the snow cover days with only a part of
-#'   their days, or any metric with a gap of the collection, less than 80 \% of its images; with \code{doy}, also year
-#'   and doy) with the
+#'   their days, or any metric with a gap of the collection, less than 80 \% of its images; low_coverage, 1 in the steps
+#'   that a warning names because they have data on less than 80 \% of what the best step of the region sees, if there
+#'   are any; with \code{doy}, also year and doy) with the
 #'   attributes title, unit, ylabel (title of the y axis of \code{mo_plot()}, e.g. "Snow Cover Frequency (SCF)
 #'   [\%]"), scale, csv, references and credits (see \code{mo_references()}), data_source (the Earth Engine
 #'   collections of its values and their product level: \code{mo_plot()} writes it under the chart), warnings (of its
@@ -1991,7 +1992,8 @@ axis_numbers <- function(x) if (length(x) == 2) as.numeric(unlist(x)) else NULL
 #' the RBR, the range of the index in each region (minimum to maximum, thin; p10 to p90, thick; the median, a point).
 #'
 #' The points of a series and the bars of the anomalies are hollow where less than half of the pixels of the region have
-#' data (coverage below 0.5), and the points of the incomplete steps (partial 1: a year or a season that
+#' data (coverage below 0.5) and in the steps that the warning of the series names because they have data on less than
+#' 80 \% of what the best step of the region sees (low_coverage 1), and the points of the incomplete steps (partial 1: a year or a season that
 #' is not over or that the period cuts, or a step with a gap of the collection) are hollow diamonds (hollow bars), which
 #' a line under the chart says.
 #'
@@ -2012,11 +2014,15 @@ axis_numbers <- function(x) if (length(x) == 2) as.numeric(unlist(x)) else NULL
 #' }
 #' @export
 mo_plot <- function(ts) {
-  title <- attr(ts, "title")
   unit <- if (is.null(attr(ts, "ylabel"))) attr(ts, "unit") else attr(ts, "ylabel")  # e.g. Snow Cover Frequency (SCF) [%]
   starts <- c(1, 32, 60, 91, 121, 152, 182, 213, 244, 274, 305, 335)  # the day of the year of the first of each month
   gg <- requireNamespace("ggplot2", quietly = TRUE)
   src <- source_line(ts)  # "Data: ..." under the chart
+  title <- heading(attr(ts, "title"), gg)
+  if (!gg) {  # room for the lines of the source under the chart, and two of its notes
+    old <- par(mar = par("mar") + c(0.7 * max(0, length(base_lines(src)) - 1), 0, 0, 0))
+    on.exit(par(old), add = TRUE)
+  }
   kind <- result_kind(ts)  # the other results, with their own charts
   if (!is.null(kind)) {
     return(switch(kind, recovery_metrics = plot_recovery(ts, title, gg, src), anomalies = plot_anomalies(ts, title, gg, src),
@@ -2038,12 +2044,12 @@ mo_plot <- function(ts) {
       ggplot2::geom_line(linewidth = 0.4) +
       ggplot2::geom_line(data = ts[ts$year == levels(ts$year)[nlevels(ts$year)], ], linewidth = 1.1) +
       ggplot2::geom_point(size = 0.8) +
-      ggplot2::geom_point(data = hollow, shape = 21, fill = "white", size = 1.6) +
-      ggplot2::geom_point(data = diamonds, shape = 23, fill = "white", size = 2) +
+      ggplot2::geom_point(data = hollow, shape = 21, fill = "white", size = 1.6, show.legend = FALSE) +
+      ggplot2::geom_point(data = diamonds, shape = 23, fill = "white", size = 2, show.legend = FALSE) +
       ggplot2::scale_colour_viridis_d(begin = 0, end = 0.85, direction = -1) +  # the newest year the darkest
       ggplot2::scale_x_continuous(limits = c(1, 366), breaks = starts, labels = month.abb) +
-      ggplot2::labs(title = title, x = NULL, y = unit, colour = NULL, caption = wrapped(c(note, src))) +
-      ggplot2::theme_minimal()
+      ggplot2::labs(title = title, x = NULL, y = wrapped(unit, 32), colour = NULL, caption = wrapped(c(note, src))) +
+      chart_theme()
     if (!is.null(ylim)) p <- p + ggplot2::coord_cartesian(ylim = ylim, expand = FALSE)
     return(if (length(regions) > 1) p + ggplot2::facet_wrap(~region, ncol = 1) else p)
   }
@@ -2073,10 +2079,10 @@ mo_plot <- function(ts) {
   if (gg) {
     return(ggplot2::ggplot(ts, ggplot2::aes(x = date, y = value, colour = region)) + season_scale(ts$date, season) +
       ggplot2::geom_line() + ggplot2::geom_point(size = 1) +
-      ggplot2::geom_point(data = ts[low, ], shape = 21, fill = "white", size = 1.8) +
-      ggplot2::geom_point(data = ts[cut, ], shape = 23, fill = "white", size = 2.2) +
-      ggplot2::labs(title = title, x = NULL, y = unit, colour = NULL, caption = wrapped(c(note, src))) +
-      ggplot2::theme_minimal())
+      ggplot2::geom_point(data = ts[low, ], shape = 21, fill = "white", size = 1.8, show.legend = FALSE) +
+      ggplot2::geom_point(data = ts[cut, ], shape = 23, fill = "white", size = 2.2, show.legend = FALSE) +
+      ggplot2::labs(title = title, x = NULL, y = wrapped(unit, 32), colour = NULL, caption = wrapped(c(note, src))) +
+      chart_theme())
   }
   plot(ts$date, ts$value, type = "n", main = title, xlab = "", ylab = unit, xaxt = season_xaxt(season))
   season_axis(ts$date, season)
@@ -2092,14 +2098,17 @@ mo_plot <- function(ts) {
 }
 
 # Which rows of TS (a series or its anomalies) have the value of less than half of the pixels of their region
-# (timeseries.hollow of Python); none in a result of an earlier version, without the column coverage.
+# or are of a step that a warning names because it sees less of it than the others (low_coverage, only in the results that
+# have some: timeseries.hollow of Python); none in a result of an earlier version, without the column coverage.
 is_low <- function(ts) {
-  if (!"coverage" %in% names(ts)) return(rep(FALSE, nrow(ts)))
-  !is.na(ts$value) & !is.na(ts$coverage) & ts$coverage < 0.5
+  has <- function(col) if (col %in% names(ts)) ts[[col]] else rep(NA_real_, nrow(ts))
+  cover <- has("coverage")
+  named <- has("low_coverage")
+  !is.na(ts$value) & ((!is.na(cover) & cover < 0.5) | (!is.na(named) & named != 0))
 }
 
 # What the hollow points and bars of a chart are, in the line under it
-hollow_label <- "Hollow: data on less than 50 % of the region"
+hollow_label <- "Hollow circles or bars: data on less than 50 % of the region, or than 80 % of what its best step sees"
 
 # Which rows of TS, a series, have a step with only a part of its days (timeseries.partial of Python); none without the
 # column partial, that of the series with some of them.
@@ -2127,8 +2136,8 @@ plot_bars <- function(ts, title, unit, gg, src) {
       ggplot2::geom_col(width = width, position = ggplot2::position_dodge(width = width, preserve = "single")) +
       season_scale(ts$date, season) +
       ggplot2::scale_alpha_manual(values = c("TRUE" = 1, "FALSE" = 0), guide = "none") +
-      ggplot2::labs(title = title, x = NULL, y = unit, fill = NULL, colour = NULL, caption = wrapped(c(note, src))) +
-      ggplot2::theme_minimal()
+      ggplot2::labs(title = title, x = NULL, y = wrapped(unit, 32), fill = NULL, colour = NULL, caption = wrapped(c(note, src))) +
+      chart_theme()
     return(if (length(regions) > 1) p else p + ggplot2::theme(legend.position = "none"))
   }
   step <- width / length(regions)
@@ -2173,11 +2182,15 @@ bar_days <- function(d) {
   0.8 * (if (length(days) > 1) min(diff(days)) else 1)
 }
 
-# Panels of base graphics, one per region of NAMES, one above the other, with the margins MAR and, when there are
-# several, room above them for the title (base_title); returns the old settings, which the function that called it
-# puts back on exit (on.exit(par(old))).
-base_panels <- function(names, mar = c(3, 4, 2, 1)) {
-  par(mfrow = c(max(1, length(names)), 1), mar = mar, oma = c(0, 0, if (length(names) > 1) 2 else 0, 0))
+# Panels of base graphics, one per region of NAMES, one above the other, with the margins MAR and room for the lines of
+# TITLE (heading), above them when there are several (base_title), and for those of the source under them (UNDER: how many,
+# base_lines); returns the old settings, which the function that called it puts back on exit (on.exit(par(old))).
+base_panels <- function(names, title, under, mar = c(3, 4, 2, 1)) {
+  more <- if (is.null(title)) 0 else lengths(regmatches(title, gregexpr("\n", title)))  # lines after the first one
+  several <- length(names) > 1
+  if (!several) mar <- mar + c(0.7 * max(0, under - 1), 0, 1.3 * more, 0)
+  par(mfrow = c(max(1, length(names)), 1), mar = mar,
+      oma = if (several) c(0.3 + 0.7 * under, 0, 2 + 1.1 * more, 0) else c(0, 0, 0, 0))
 }
 
 # The TITLE above the panels of base_panels, when there are several (with one, the title of its plot).
@@ -2223,8 +2236,8 @@ plot_recovery <- function(ts, title, gg, src) {
         ggplot2::annotate("text", x = marks$date, y = Inf, label = marks$mark, colour = marks$colour, vjust = 1.3,
                           hjust = -0.1, size = 3)
     }
-    return(p + ggplot2::labs(title = title, x = NULL, y = unit, colour = NULL, caption = wrapped(src)) +
-             ggplot2::theme_minimal())
+    return(p + ggplot2::labs(title = title, x = NULL, y = wrapped(unit, 32), colour = NULL, caption = wrapped(src)) +
+             chart_theme())
   }
   regions <- unique(s$region)
   plot(s$date, s$value, type = "n", main = title, xlab = "", ylab = if (is.null(unit)) "" else unit,
@@ -2266,10 +2279,10 @@ plot_anomalies <- function(ts, title, gg, src) {
       ggplot2::geom_hline(yintercept = c(-th, th), colour = "#999999", linetype = "dashed") +
       ggplot2::geom_hline(yintercept = 0, colour = "#333333") +
       ggplot2::labs(title = title, x = NULL, y = "z", caption = wrapped(c(note, src))) +
-      ggplot2::theme_minimal()
+      chart_theme()
     return(if (length(regions) > 1) p + ggplot2::facet_wrap(~region, ncol = 1) else p)
   }
-  old <- base_panels(regions)
+  old <- base_panels(regions, title, length(base_lines(src, note)))
   on.exit(par(old), add = TRUE)
   for (g in regions) {
     r <- d[d$region == g, ]
@@ -2303,12 +2316,12 @@ plot_image_count <- function(ts, title, gg, src) {
       ggplot2::geom_line(ggplot2::aes(y = coverage * k), colour = "#d62728", na.rm = TRUE) +
       ggplot2::geom_point(ggplot2::aes(y = coverage * k), colour = "#d62728", size = 0.8, na.rm = TRUE) +
       ggplot2::scale_y_continuous(sec.axis = ggplot2::sec_axis(~ . / k, name = "coverage (0 to 1)")) +
-      ggplot2::labs(title = title, x = NULL, y = label, caption = wrapped(src)) +
-      ggplot2::theme_minimal() +
+      ggplot2::labs(title = title, x = NULL, y = wrapped(label, 32), caption = wrapped(src)) +
+      chart_theme() +
       ggplot2::theme(axis.title.y.right = ggplot2::element_text(colour = "#d62728"))
     return(if (length(regions) > 1) p + ggplot2::facet_wrap(~region, ncol = 1) else p)
   }
-  old <- base_panels(regions, c(3, 4, 2, 4))
+  old <- base_panels(regions, title, length(base_lines(src)), c(3, 4, 2, 4))
   on.exit(par(old), add = TRUE)
   for (g in regions) {
     r <- d[d$region == g, ]
@@ -2344,10 +2357,10 @@ plot_hectares <- function(d, title, gg, src, ts) {
       ggplot2::scale_fill_manual(values = cols, guide = "none") +
       ggplot2::scale_x_continuous(expand = ggplot2::expansion(mult = c(0, 0.15))) +
       ggplot2::labs(title = title, x = "ha", y = NULL, caption = wrapped(src)) +
-      ggplot2::theme_minimal()
+      chart_theme()
     return(if (length(regions) > 1) p + ggplot2::facet_wrap(~region, ncol = 1, scales = "free_y") else p)
   }
-  old <- base_panels(regions, c(4, 12, 2, 2))
+  old <- base_panels(regions, title, length(base_lines(src)), c(4, 12, 2, 2))
   on.exit(par(old), add = TRUE)
   for (g in regions) {
     r <- d[d$region == g, ]
@@ -2422,16 +2435,16 @@ plot_area_steps <- function(ts, title, gg, src) {
         ggplot2::scale_fill_manual(values = fill, guide = "none")
     }
     p <- p + ggplot2::geom_line(ggplot2::aes(colour = region)) + ggplot2::geom_point(ggplot2::aes(colour = region), size = 1.4) +
-      ggplot2::geom_point(data = d[low, ], ggplot2::aes(colour = region), shape = 21, fill = "white", size = 2.2) +
-      ggplot2::geom_point(data = d[cut, ], ggplot2::aes(colour = region), shape = 23, fill = "white", size = 2.4) +
+      ggplot2::geom_point(data = d[low, ], ggplot2::aes(colour = region), shape = 21, fill = "white", size = 2.2, show.legend = FALSE) +
+      ggplot2::geom_point(data = d[cut, ], ggplot2::aes(colour = region), shape = 23, fill = "white", size = 2.4, show.legend = FALSE) +
       ggplot2::scale_colour_manual(values = stats::setNames(ink, regions), guide = if (one) "none" else "legend") +
       ggplot2::scale_y_continuous(limits = c(0, NA)) + season_scale(d$date, season) +
       ggplot2::facet_wrap(~label, ncol = 1, scales = "free_y") +
       ggplot2::labs(title = title, x = NULL, y = "ha", colour = NULL, caption = wrapped(c(note, src))) +
-      ggplot2::theme_minimal()
+      chart_theme()
     return(p)
   }
-  old <- base_panels(labels)
+  old <- base_panels(labels, title, length(base_lines(src, note)))
   on.exit(par(old), add = TRUE)
   for (l in labels) {
     r <- d[d$label == l, ]
@@ -2516,12 +2529,12 @@ plot_burn <- function(ts, title, gg, src) {
       ggplot2::geom_linerange(ggplot2::aes(xmin = p10, xmax = p90), colour = "#b2182b", linewidth = 3) +
       ggplot2::geom_point(ggplot2::aes(x = median), size = 2.5) +
       ggplot2::labs(title = title, x = xlab, y = NULL, caption = wrapped(src)) +
-      ggplot2::theme_minimal())
+      chart_theme())
   }
   y <- seq_len(nrow(d))
   old <- par(no.readonly = TRUE)
   on.exit(par(old), add = TRUE)
-  par(mar = c(4, 8, 3, 1))
+  par(mar = c(4 + 0.7 * max(0, length(base_lines(src)) - 1), 8, 3, 1))
   plot(range(c(d$min, d$max), na.rm = TRUE), range(y) + c(-0.5, 0.5), type = "n", yaxt = "n", main = title,
        xlab = xlab, ylab = "")
   axis(2, at = y, labels = d$region, las = 1, cex.axis = 0.8)
@@ -2540,14 +2553,35 @@ source_line <- function(ts) {
   if (length(src) == 0 || !nzchar(src[1])) NULL else paste("Data:", src[1])
 }
 
-# LINE (one or several) in lines of at most 100 characters, for the caption of a ggplot (NULL: none).
-wrapped <- function(line) if (is.null(line)) NULL else paste(strwrap(line, 100), collapse = "\n")
+# LINE (one or several) in lines of at most MOST characters, for the caption of a ggplot (NULL: none): 90 of its letters fit in
+# the 7 inches of a figure of R by default (6.2 points of 11 each on average, those of the title).
+wrapped <- function(line, most = 105) if (is.null(line)) NULL else paste(strwrap(line, most), collapse = "\n")
+
+# The TITLE of a chart in lines that fit in a figure 7 inches wide (textwrap.fill in charts.py), of a ggplot (GG) or of base
+# graphics, whose letters are bigger and bold.
+heading <- function(title, gg = TRUE) wrapped(title, if (gg) 75 else 60)
+
+# The theme of the ggplots: the title and the caption begin at the left of the figure, not of the panel, so that they have all
+# its width (with a legend at the right, a line of the caption was cut).
+chart_theme <- function() {
+  ggplot2::theme_minimal() + ggplot2::theme(plot.title.position = "plot", plot.caption.position = "plot",
+                                            plot.caption = ggplot2::element_text(hjust = 0, size = 7))
+}
 
 # LINE (see source_line), after the NOTE if there is one, at the bottom left of a chart of base graphics, in small grey
-# letters.
+# letters, in as many lines as its width needs (base_lines).
 base_source <- function(line, note = NULL) {
-  line <- if (length(c(note, line))) paste(c(note, line), collapse = ". ")
-  if (!is.null(line)) mtext(line, side = 1, line = max(2, par("mar")[1] - 1.2), adj = 0, cex = 0.6, col = "#555555")
+  lines <- base_lines(line, note)
+  outer <- par("oma")[1] > 0  # several panels (base_panels): under them all
+  first <- if (outer) 0.1 else max(2, par("mar")[1] - 1.2 - 0.7 * (length(lines) - 1))
+  for (i in seq_along(lines)) {
+    mtext(lines[i], side = 1, line = first + 0.7 * (i - 1), adj = 0, cex = 0.6, col = "#555555", outer = outer)
+  }
+}
+
+# The lines of base_source.
+base_lines <- function(line, note = NULL) {
+  if (length(c(note, line))) strwrap(paste(c(note, line), collapse = ". "), 100) else character()
 }
 
 # The colours of the lines of the left and of the right axis of the seasonal profile (charts.PROFILE_COLOURS of Python)
@@ -2612,7 +2646,7 @@ plot_profile <- function(ts, title, ylabel, starts, gg, src = NULL) {
       ggplot2::scale_y_continuous(ylabels[1], sec.axis = if (two) ggplot2::sec_axis(to_right, name = ylabels[2])
                                   else ggplot2::waiver()) +
       ggplot2::coord_cartesian(xlim = c(1, 366), ylim = lim, expand = FALSE) +
-      ggplot2::labs(title = title, x = NULL, colour = NULL, caption = wrapped(src)) + ggplot2::theme_minimal() +
+      ggplot2::labs(title = title, x = NULL, colour = NULL, caption = wrapped(src)) + chart_theme() +
       ggplot2::theme(legend.position = "top")
     if (two) {  # each axis in the colour of its line
       p <- p + ggplot2::theme(axis.title.y.left = ggplot2::element_text(colour = cols[1]),
@@ -2630,7 +2664,7 @@ plot_profile <- function(ts, title, ylabel, starts, gg, src = NULL) {
     }
   }
   if (two) {
-    op <- par(mar = c(3, 4, 4, 4) + 0.1)  # room for the right axis
+    op <- par(mar = c(3 + 0.7 * max(0, length(base_lines(src)) - 1), 4, 4, 4) + 0.1)  # room for the right axis
     on.exit(par(op), add = TRUE)
   }
   plot(NA, xlim = c(1, 366), ylim = lim, xaxs = "i", yaxs = "i", main = title, xlab = "", ylab = ylabels[1],

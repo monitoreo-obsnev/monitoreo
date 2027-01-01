@@ -226,7 +226,8 @@ def difference_rows(rows):
 			            # the coverage of the difference: that of the area with fewer data
 			            **({'coverage': min(a['coverage'], c['coverage'])}
 			               if a.get('coverage') is not None and c.get('coverage') is not None else {}),
-			            **({'partial': 1} if a.get('partial') or c.get('partial') else {})})  # an incomplete total
+			            # an incomplete total; a step that sees less of either area than the others
+			            **{k: 1 for k in ('partial', 'low_coverage') if a.get(k) or c.get(k)}})
 	return out
 
 

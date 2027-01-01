@@ -132,7 +132,9 @@ message gives the dates of the data, and so does `describe_variable` (`data_date
 
 **A month has a strange value.** Look at `n_images` and `n_pixels`: with a single image or few valid pixels (clouds,
 snow) the value is not very representative. A robust metric (`median`) or a longer step helps. In the charts, the
-**hollow** points and bars are those of the steps with data on less than half of the region (`coverage` < 0.5).
+**hollow** points and bars are those of the steps with data on less than half of the region (`coverage` < 0.5), or on
+less than 80 % of what the best step sees (`low_coverage` 1): the warning of the result names the filter that removes most of the
+lowest one, and how to turn it off (e.g. the water filter over dark lava: `--water permanent`).
 
 **The last year of the annual totals falls.** Probably it is not over: its sum has only a part of its days. The charts
 draw it as a hollow diamond (or a hollow bar) with a note, and the CSV has 1 in its column `partial`. Do not compare it

@@ -2572,7 +2572,15 @@ quality={'landsat7': 'fill'}                  # solo en los pasos que los demás
   - `anomalies`, `trend_table`, `compare_series` y `recovery_metrics` **dejan fuera** los pasos con datos en menos del
     80 % de lo que ve el **mejor paso** de cada región, con un aviso que los nombra y su cobertura. Se compara con el
     mejor paso, no con todos los píxeles, para que el mar, el agua o la sombra, que nunca tienen dato, no cuenten.
-  - `time_series` los conserva y **solo avisa**: no compares su valor con el de los demás.
+  - `time_series` los conserva y **solo avisa**: no compares su valor con el de los demás. Sus filas (y el CSV) llevan
+    `low_coverage` 1, y las gráficas pintan huecos sus puntos.
+  - El aviso **nombra el filtro de píxeles** que más región quita en el paso más bajo, cuánta tendría datos sin él y cómo
+    desactivarlo. Es solo el del paso más bajo (una petición más a Earth Engine): los demás pueden tener otra causa. Sobre la
+    lava de La Palma de 2021, los veranos de 2022 a 2026 conservan del 34 al 53 % de los píxeles de la LST de Landsat, porque
+    el filtro de agua toma la roca oscura por agua (la prueba del agua de
+    [Zhu y Woodcock, 2012](https://doi.org/10.1016/j.rse.2011.10.028), el origen de la banda de calidad de Landsat, busca un NDVI bajo y un infrarrojo cercano oscuro); con
+    `--water permanent`, que solo quita el agua permanente, los conservan todos, y el verano de 2022 pasa de 47,5 a 49,5 °C
+    (31 de diciembre de 2026). El aviso solo cuenta píxeles: si el filtro acierta en tu región lo decides tú.
   - `partial_steps`, en la respuesta, tiene la lista: región, paso, cobertura, imágenes, satélites y si se dejó fuera.
   - Un paso **sin ninguna imagen sobre la región** se nombra siempre, también en los mapas de tendencia y de
     comparación, aunque la colección tenga imágenes de otros sitios en esos días. Con varias regiones, el aviso dice
@@ -2605,8 +2613,10 @@ quality={'landsat7': 'fill'}                  # solo en los pasos que los demás
   no se veía se secó más. Si hay imágenes, rellenar (`fill`) es mejor que corregir.
 - **Puntos huecos**: las filas (y el CSV) dan siempre la cobertura de cada paso (`coverage`, de 0 a 1), y las gráficas de
   las series, los días del año, las tendencias y las anomalías pintan **huecos** los puntos (o las barras) con datos en
-  menos de la mitad de la región; es un convenio para mirar esos pasos con cuidado, y en una región con mar o con otros
-  píxeles que nunca tienen dato pueden salir huecos todos.
+  menos de la mitad de la región, o que nombra el aviso de los pasos parciales (`low_coverage`: menos del 80 % de lo que ve
+  su mejor paso); es un convenio para mirar esos pasos con cuidado, y en una región con mar o con otros
+  píxeles que nunca tienen dato pueden salir huecos todos. Son **círculos**: un **rombo** hueco es otro caso, un paso que
+  corta el periodo o con una parte de sus días o imágenes (`partial`), sea cual sea su cobertura.
 - **Resultados de una parte pequeña de la región**: cuando ningún paso ve más del 80 % de la región, o más de la mitad si das un
   `min_coverage` o 0, las series, tendencias, comparaciones, anomalías y la recuperación avisan con la cobertura del mejor paso,
   y dicen qué filtro de píxeles quita más de la región con menos cobertura, cuánta tendría datos sin él y cómo desactivarlo (p. ej.
@@ -3649,8 +3659,8 @@ también `p_value`, la probabilidad bilateral de un valor tan alejado de la medi
 predictiva: (valor − media) / (sd·√(1 + 1/n)). Un paso dentro de la referencia forma parte de su propia media y
 desviación típica, así que su |z| no puede pasar de (n − 1)/√n (1,15 con 3 años: nunca llega al umbral de 1,5); su
 `p_value` lo deja fuera de la referencia (n − 1 valores, n − 2 grados de libertad). `in_reference` dice si el paso está
-dentro de la referencia, y `coverage`, la parte de la región con datos: las barras de los pasos con menos de la mitad
-son huecas. Un paso diario no tiene `p_value`: sus días de referencia mezclan días del mismo año y de años
+dentro de la referencia, y `coverage`, la parte de la región con datos: las barras de los pasos con menos de la mitad,
+o que nombra un aviso, son huecas. Un paso diario no tiene `p_value`: sus días de referencia mezclan días del mismo año y de años
 distintos, que no son independientes.
 
 El resumen de cada región da `reference_n_min` (los valores de referencia de la parte del año que menos tiene),

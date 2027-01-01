@@ -1457,12 +1457,12 @@ def time_series(region, variable=None, sensor=None, start=None, end=None, step='
 	the profile has its rows (timeseries.PROFILE_COLUMNS and PROFILE_META), not those of each year. MIN_COVERAGE (0 to
 	1, e.g. 0.5): the steps whose valid pixels are less than that fraction of the pixels of the region have no value
 	(clouds, shadow or snow over most of it). The rows (and the CSV) have the coverage of each step, that fraction (see
-	timeseries); the chart draws hollow the points of those under half (timeseries.hollow), and as hollow diamonds those
+	timeseries); the chart draws hollow the points of those under half or low_coverage (timeseries.hollow), and as hollow diamonds those
 	of the incomplete totals (partial). A warning names the steps with data on less than 0.8 of what the best step of
 	their region sees, and those without any image over it, not with MIN_COVERAGE 0; the answer has them in partial_steps:
 	[{region, step (first day), label, coverage, n_images, satellites (of Landsat and Sentinel-2), left_out}].
 	Returns {'rows': [{region, date, value, n_pixels, n_images, coverage}] (with partial, 1, in those whose sum or snow
-	cover days are incomplete: coverage.mark_partial), 'csv', 'chart', 'scale', 'unit', 'ylabel', 'title',
+	cover days are incomplete: coverage.mark_partial; low_coverage, 1, in those that that warning names), 'csv', 'chart', 'scale', 'unit', 'ylabel', 'title',
 	'n_steps', 'regions'}; with DOY also 'ylim' (YLIM, or None: from the data), and the rows have year and doy; with
 	the profile also 'profile' ([{region, variable, part, doy, label, value, n_years}]), 'variables' (the names of
 	the variables, as in the rows and the profile, e.g. ['NDSI Sentinel-2', 'NDVI Sentinel-2']), 'units' and 'scales'
@@ -1539,8 +1539,8 @@ def time_series(region, variable=None, sensor=None, start=None, end=None, step='
 	# the steps with a value of a part of the region: a warning (coverage.seen_in_part), not with min_coverage 0
 	warned = 0 if coverage.check_least(min_coverage)[0] is None else None
 	min_coverage = timeseries.check_min_coverage(min_coverage)
-	# the coverage of each step, also without a minimum: the points of those with data on less than half of the region
-	# are hollow (timeseries.hollow)
+	# the coverage of each step, also without a minimum: the points of those with data on less than half of the region,
+	# and of those that the warning names, are hollow (timeseries.hollow)
 	cover = {'min_coverage': min_coverage, 'coverage': True}
 	part = _warn_partial_sums(spec, step, metric)
 	other_part = _warn_partial_sums(other, step, other_metric) if other else set()
@@ -1553,9 +1553,9 @@ def time_series(region, variable=None, sensor=None, start=None, end=None, step='
 	rows = coverage.mark_partial(spec, rows, _steps_of(spec, step), part)  # partial: an incomplete total
 	if other:
 		other_rows = coverage.mark_partial(other, other_rows, _steps_of(other, step), other_part)
-	_, partial_steps = _seen_in_part(spec, rows, step, warned, stat, regions, left_out=False, scale=used_scale)
+	rows, partial_steps = _seen_in_part(spec, rows, step, warned, stat, regions, left_out=False, scale=used_scale)
 	if other:
-		more = _seen_in_part(other, other_rows, step, warned, stat, regions, left_out=False, scale=other_scale)[1]
+		other_rows, more = _seen_in_part(other, other_rows, step, warned, stat, regions, left_out=False, scale=other_scale)
 		partial_steps = [dict(p, variable=names[0]) for p in partial_steps] + [dict(p, variable=names[1]) for p in more]
 	if ring_info:  # the difference affected - control, a series more
 		_check_ring(ring_info, ring, burnt, rows, spec, own_where, (start, end), step, metric, used_scale)
@@ -1615,7 +1615,7 @@ def time_series(region, variable=None, sensor=None, start=None, end=None, step='
 			meta['min_coverage'] = min_coverage
 		out['csv'] = timeseries.write_csv(rows, csv, meta, timeseries.COLUMNS + ['coverage'] +
 		                                  (['year', 'doy'] if doy else []) +
-		                                  (['partial'] if any(r.get('partial') for r in rows) else []))
+		                                  [k for k in ('partial', 'low_coverage') if any(r.get(k) for r in rows)])
 	if chart and rows:
 		try:
 			if profiled:
@@ -2932,7 +2932,8 @@ def anomalies(region, variable=None, sensor=None, start=None, end=None, step='mo
 	title = (f"Standardized anomalies of {_filtered(spec)}{_season_text(spec)} | {step} {metric}, spatial {stat}{' on common pixels' if common_pixels else ''}, reference "
 	         f"{ref[0]} / {ref[1]}, |z|\u00a0≥\u00a0{threshold:g}")  # the threshold in one line
 	colours = list(trends.signs(diverging(spec)))  # of the bars below 0 and above
-	out = {'rows': [{k: r.get(k) for k in ANOMALY_COLUMNS} for r in rows],
+	columns = ANOMALY_COLUMNS + (['low_coverage'] if any(r.get('low_coverage') for r in rows) else [])
+	out = {'rows': [{k: r.get(k) for k in columns} for r in rows],
 	       'episodes': [{k: e[k] for k in EPISODE_COLUMNS} for e in episodes], 'summary': summary,
 	       'start': str(start)[:10], 'reference': [ref[0].isoformat(), ref[1].isoformat()], 'threshold': threshold, 'min_years': min_years,
 	       'step': step, 'csv': None, 'episodes_csv': None, 'chart': None, 'scale': used_scale, 'unit': unit,
@@ -2945,7 +2946,7 @@ def anomalies(region, variable=None, sensor=None, start=None, end=None, step='mo
 		meta = {'variable': _source_name(variable, source), 'sensor': sensor or '', 'step': step, 'metric': metric,
 		        'stat': stat, 'reference': f'{ref[0]}/{ref[1]}', 'threshold': threshold, 'min_years': min_years,
 		        'unit': catalog.udunits(unit), 'scale_m': used_scale}
-		out['csv'] = timeseries.write_csv(out['rows'], csv, meta, ANOMALY_COLUMNS)
+		out['csv'] = timeseries.write_csv(out['rows'], csv, meta, columns)
 		base, ext = os.path.splitext(csv)
 		out['episodes_csv'] = timeseries.write_csv(out['episodes'], f'{base}_episodes{ext or ".csv"}', meta,
 		                                           EPISODE_COLUMNS)
