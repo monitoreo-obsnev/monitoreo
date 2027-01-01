@@ -1141,9 +1141,9 @@ def _ramped(lo, hi, entry, args=None):
 	legend = _continuous(lo, hi, maps.ramp(entry))
 	# the arguments of a tool name the variable, and a spec its index
 	if services.spread(dict(args or {}, **({'index': entry['index'], 'sensor': entry['sensor']} if entry else {}))):
-		return legend
+		return dict(legend, palette=_hex(maps.ramp(maps.neutral(entry))))
 	colours, log = maps.ramp_between(entry, legend['min'], legend['max'])
-	return dict(legend, palette=_hex(colours), log=True) if log else legend
+	return dict(legend, palette=_hex(colours), **({'log': True} if log else {}))
 
 
 def _severity_legend(index='dNBR', lang='en'):
@@ -1250,8 +1250,15 @@ def _range_en(stretch):
 			return f'{end} given by the user, the other end {symmetric}'
 		if lo is None:
 			return ''
+		if stretch.get('union'):
+			which = f'highest of the {_ordinal(hi)}' if stretch.get('given') == 'min' else f'lowest of the {_ordinal(lo)}'
+			return (f"{end} given by the user, the other end the {which} percentiles of the {stretch['union']}s"
+			        + maps.SAME.format(stretch['union']))
 		other = _ordinal(hi) if stretch.get('given') == 'min' else _ordinal(lo)
 		return f'{end} given by the user, the other end the {other} percentile of {over}'
+	if m == 'percentiles' and lo is not None and stretch.get('union'):
+		return (f"stretched from the lowest of the {_ordinal(lo)} percentiles to the highest of the {_ordinal(hi)} "
+		        f"percentiles of the {stretch['union']}s" + maps.SAME.format(stretch['union']))
 	if m == 'percentiles' and lo is not None:
 		return symmetric or f'stretched between the {_ordinal(lo)} and {_ordinal(hi)} percentiles of {over}'
 	return ''
@@ -1269,12 +1276,16 @@ def stretch_text_es(stretch):
 LOG_TEXT_ES = ', en escala logarítmica'
 
 
+FRAMES_ES = {'frame': 'fotograma', 'map': 'mapa'}  # what shares its colours in maps.union
+
+
 def _range_es(stretch):
 	"""The range of stretch_text_es, without its scale."""
 	if not isinstance(stretch, dict):
 		return ''
 	m, (lo, hi) = stretch.get('method'), (stretch.get('percentiles') or [None, None])
 	over = _over_es(stretch.get('over'))
+	same = f', en la región: los mismos colores en todos los {FRAMES_ES[stretch["union"]]}s' if stretch.get('union') else ''
 	catalog_ = ('el rango de la variable en el catálogo de MonitorEO (no se calcularon los percentiles del mapa: mapa '
 	            'rápido, o Earth Engine no pudo calcularlos)')
 	symmetric = (f'simétrico alrededor de 0, hasta el mayor en valor absoluto de los percentiles {_numtext(lo, "es")} y '
@@ -1293,8 +1304,15 @@ def _range_es(stretch):
 			return f'{end} dado por el usuario; el otro extremo, {symmetric}'
 		if lo is None:
 			return f'{end} dado por el usuario; el otro extremo, el de la rampa del mapa'
+		if stretch.get('union'):
+			which = f'el mayor de los percentiles {_numtext(hi, "es")}' if stretch.get('given') == 'min' else \
+				f'el menor de los percentiles {_numtext(lo, "es")}'
+			return f'{end} dado por el usuario; el otro extremo, {which} de los {FRAMES_ES[stretch["union"]]}s{same}'
 		other = f'percentil {_numtext(hi, "es")}' if stretch.get('given') == 'min' else f'percentil {_numtext(lo, "es")}'
 		return f'{end} dado por el usuario; el otro extremo, el {other} de {over}'
+	if m == 'percentiles' and lo is not None and stretch.get('union'):
+		return (f'estirado del menor de los percentiles {_numtext(lo, "es")} al mayor de los percentiles '
+		        f'{_numtext(hi, "es")} de los {FRAMES_ES[stretch["union"]]}s{same}')
 	if m == 'percentiles' and lo is not None:
 		return symmetric or f'estirado entre los percentiles {_numtext(lo, "es")} y {_numtext(hi, "es")} de {over}'
 	return ''

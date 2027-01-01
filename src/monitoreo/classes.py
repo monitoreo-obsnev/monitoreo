@@ -125,6 +125,8 @@ def _ramp_places(breaks, entry=None):
 	keep the colour of their values. Without a range, or with too many classes for it, the middles of as many equal parts."""
 	n = len(breaks) + 1
 	even = [(i + 0.5) / n for i in range(n)]
+	if not breaks:
+		return even
 	lo, hi = ((entry or {}).get(k) for k in ('minp', 'maxp'))
 	if not all(isinstance(v, (int, float)) for v in (lo, hi)) or hi <= lo:
 		return even
@@ -153,7 +155,9 @@ def break_colours(breaks, entry=None, palette=None):
 	data), as its map has them: those of its ramp, or PALETTE, at the values of the class (_ramp_places). A variable with
 	class_colours in the catalog has its own, with a meaning: the open-water NDWI (McFeeters 1996), blue from 0 up, the
 	water, and a neutral colour below; a class across that value is of the side of its lowest one, but the first class is
-	always below and the last one always above, the threshold that the user chose."""
+	always below and the last one always above, the threshold that the user chose. With blue_below (NDVI, EVI...), as in the
+	map (maps.blue_colours): the classes wholly below that value are the blue of the water, and the others, the rest of the
+	ramp from that value up."""
 	from . import animation, maps
 	places = lambda n: [i / (n - 1) if n > 1 else 1.0 for i in range(n)]  # noqa: E731
 	at = lambda ramp, t: '%02x%02x%02x' % animation.ramp(ramp, 101)[int(round(max(0.0, min(1.0, t)) * 100))]  # noqa: E731
@@ -162,6 +166,13 @@ def break_colours(breaks, entry=None, palette=None):
 		n = len(breaks) + 1
 		above = max(1, sum(b >= own['value'] for b in breaks))  # the classes from a break of that value or more
 		return [at(own['below'], t) for t in places(n - above)] + [at(own['above'], t) for t in places(above)]
+	zero = (entry or {}).get('blue_below')
+	if zero is not None and not palette:
+		k = sum(b <= zero for b in breaks)  # the classes wholly below it
+		lo = entry.get('minp')
+		up = dict(entry, minp=max(lo, zero)) if isinstance(lo, (int, float)) else entry
+		water = [at(maps.WATER, i / (k - 1) if k > 1 else 0) for i in range(k)]
+		return water + [at(maps.ramp(entry)[1:], t) for t in _ramp_places(breaks[k:], up)]
 	return [at(palette or maps.ramp(entry), t) for t in _ramp_places(breaks, entry)]
 
 

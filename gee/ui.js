@@ -193,6 +193,8 @@
 			areaNote: 'Píxeles de %s m. El % es de la superficie con una clase (no cuentan los píxeles sin datos).',
 			areaTrendNote: 'Con las opciones de Tendencias (partes del año y métrica de cada año); significativa si p < 0,05.',
 			areaChange: 'Sus cambios hasta', areaChanges: 'Cambios de las clases de %s de %s a %s',
+			areaCaution: 'El mapa puede tomar las superficies oscuras sin vegetación (p. ej. lava reciente) por agua, árboles ' +
+				'o zonas construidas: comprueba los cambios con el NDVI o el color verdadero de las mismas fechas.',
 			areaChanged: '%s: cambiaron %s ha y no cambiaron %s ha (por clase del mapa).', areaFrom: 'De', areaTo: 'A',
 			areaIn: 'Cubierta del suelo en %s', areaByOther: 'Hectáreas de cada cubierta del suelo de %s según su cubierta en %s',
 			areaBroad: 'Por usos del suelo generales; cada par de clases, en el CSV.', badYears: 'elige dos años distintos.',
@@ -469,6 +471,12 @@
 			st_of_map: 'el mapa en la región', st_of_difference: 'la diferencia en la región', st_of_z: 'la z en la región',
 			st_of_periods: 'los dos periodos en la región',
 			st_of_frames: 'cada fotograma en la región (cada uno con su propio rango)',
+			st_union: 'Colores: del menor de los percentiles %s al mayor de los percentiles %s de los fotogramas en la región ' +
+				'(los mismos colores en todos los fotogramas).',
+			st_unionMinGiven: 'Colores: del mínimo dado al mayor de los percentiles %s de los fotogramas en la región (los ' +
+				'mismos colores en todos los fotogramas).',
+			st_unionMaxGiven: 'Colores: del menor de los percentiles %s de los fotogramas en la región al máximo dado (los ' +
+				'mismos colores en todos los fotogramas).',
 			st_of_whole: 'el mapa de todo el periodo (los mismos colores en todos los fotogramas)',
 			st_of_totals: 'la mediana de los fotogramas (los mismos colores en todos los fotogramas)',
 			st_of_rgb: 'la reflectancia roja, verde y azul en la región',
@@ -711,6 +719,8 @@
 			areaNote: 'Pixels of %s m. The % is of the area with a class (the pixels without data are not counted).',
 			areaTrendNote: 'With the options of Trends (parts of the year and metric of each year); significant if p < 0.05.',
 			areaChange: 'Its changes to', areaChanges: 'Changes of the classes of %s from %s to %s',
+			areaCaution: 'The map can take bare dark surfaces (e.g. recent lava) for water, trees or built-up areas: check ' +
+				'the changes with the NDVI or the true colour of the same dates.',
 			areaChanged: '%s: %s ha changed and %s ha did not (by class of the map).', areaFrom: 'From', areaTo: 'To',
 			areaIn: 'Land cover in %s', areaByOther: 'Hectares of each land cover of %s by its land cover in %s',
 			areaBroad: 'By broad land cover; each pair of classes, in the CSV.', badYears: 'choose two different years.',
@@ -988,6 +998,12 @@
 			st_of_map: 'the map over the region', st_of_difference: 'the difference over the region', st_of_z: 'the z over the region',
 			st_of_periods: 'the two periods over the region',
 			st_of_frames: 'each frame over the region (each one its own range)',
+			st_union: 'Colours: from the lowest of the percentiles %s to the highest of the percentiles %s of the frames over ' +
+				'the region (the same colours in every frame).',
+			st_unionMinGiven: 'Colours: from the minimum given to the highest of the percentiles %s of the frames over the ' +
+				'region (the same colours in every frame).',
+			st_unionMaxGiven: 'Colours: from the lowest of the percentiles %s of the frames over the region to the maximum ' +
+				'given (the same colours in every frame).',
 			st_of_whole: 'the map of the whole period (the same colours in every frame)',
 			st_of_totals: 'the median of the frames (the same colours in every frame)',
 			st_of_rgb: 'the red, green and blue reflectance over the region',
@@ -3024,6 +3040,13 @@
 		if (stretch.method === 'given') return t('st_given');
 		if (stretch.method === 'catalog') return t(over === 'rgb' ? 'st_rgbCatalog' : 'st_catalog');
 		if (stretch.method === 'fixed') return t('st_fixed');
+		if (over === 'union') {  // the frames of an animation with the same colours (mo.frameUnion)
+			var q = stretch.percentiles.map(pctNum);
+			if (stretch.method === 'mixed') {
+				return stretch.given === 'min' ? fmt(t('st_unionMinGiven'), q[1]) : fmt(t('st_unionMaxGiven'), q[0]);
+			}
+			return fmt(t('st_union'), q[0], q[1]);
+		}
 		var p = stretch.percentiles.map(pctNum), of = t('st_of_' + (over || 'map'));
 		if (stretch.method === 'mixed' && stretch.symmetric) {  // the other end, symmetric around 0
 			return fmt(t(stretch.given === 'min' ? 'st_minGivenSym' : 'st_maxGivenSym'), p[0], p[1], of);
@@ -3655,6 +3678,7 @@
 						r.percent === null ? '' : num(r.percent, 3)];
 				})), 'Table'),
 				ui.Label(t('areaBroad') + ' ' + fmt(t('areaNote'), num(scale)), SMALL),
+				ui.Label(t('areaCaution'), SMALL),
 				csvWidget(rows, ['region', 'map', 'year', 'other_year', 'from_class', 'from_label', 'from_landcover',
 					'to_class', 'to_label', 'to_landcover', 'ha', 'percent'], name, null)]));
 		}));
@@ -3926,8 +3950,8 @@
 
 	// The frames of the period, one per year, month or 16 days, each the metric of its images coloured between the
 	// percentiles of the colour range of its own values (each frame its own range, as services.timelapse; the ends
-	// given) or, with Same colours (or both ends given), with those of the map of the whole period (of the count, those
-	// of the median of the frames: mo.animationRange), as a thumbnail that plays them, its dates and its colour bar (that
+	// given) or, with Same colours (or both ends given), from the lowest to the highest of the percentiles of the frames
+	// (mo.frameUnion; if Earth Engine cannot compute them, those of a single map: mo.animationRange), as a thumbnail that plays them, its dates and its colour bar (that
 	// of the frame on the map); and the GIF to download
 	function timelapse() {
 		var e = entry();
@@ -3949,14 +3973,21 @@
 			play(steps.map(function () { return mo.visParams(null, ramped, null, cr.vmin, cr.vmax); }),
 				mo.stretchOf(cr.pcts, true, true));
 		} else if (same) {
-			var range = mo.animationRange(s, region, steps, state.animMetric);
-			mo.percentiles(range, geom, rangeScale(e), cr.pcts).evaluate(function (st, error) {
+			var metric = state.animMetric;
+			var alike = function (st, over) {
+				var vis = mo.visParams(st, ramped, null, cr.vmin, cr.vmax);
+				play(steps.map(function () { return vis; }), mo.stretchOf(cr.pcts, given[0], given[1], !st), over);
+			};
+			mo.frameRanges(s, region, steps, metric, rangeScale(e), cr.pcts).evaluate(function (ranges, error) {
 				if (id !== run) return;
-				var ok = !error && hasRange(st);
-				var vis = mo.visParams(ok ? st : null, ramped, null, cr.vmin, cr.vmax);
-				var totals = mo.TOTALS.indexOf(String(state.animMetric).trim().toLowerCase()) >= 0;
-				play(steps.map(function () { return vis; }), mo.stretchOf(cr.pcts, given[0], given[1], !ok),
-					totals ? 'totals' : 'whole');
+				var all = error ? null : mo.frameUnion(ranges);
+				if (all) return alike(all, 'union');
+				mo.percentiles(mo.animationRange(s, region, steps, metric), geom, rangeScale(e), cr.pcts).evaluate(
+					function (st, wrong) {
+						if (id !== run) return;
+						var totals = mo.TOTALS.indexOf(String(metric).trim().toLowerCase()) >= 0;
+						alike(!wrong && hasRange(st) ? st : null, totals ? 'totals' : 'whole');
+					});
 			});
 		} else {  // each frame between the percentiles of its own values, in a single request
 			mo.frameRanges(s, region, steps, state.animMetric, rangeScale(e), cr.pcts).evaluate(function (ranges, error) {

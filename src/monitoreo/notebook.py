@@ -164,8 +164,8 @@ def time_slider(m, region, variable=None, sensor=None, start=None, end=None, ste
                 percentiles=None, same_colours=True, **source):
 	"""Add to the map of geemap M the maps of each STEP ('annual', 'monthly' or '16-day') of the period of a variable
 	over REGION with a time slider (as the frames of timelapse: the METRIC of the images of each step, all with the
-	colours of the map of the whole period, between the PERCENTILES of its values, [1, 99] by default, or from VMIN to
-	VMAX, and its colour bar; with SAME_COLOURS false, each with its colour ramp between the PERCENTILES of its own
+	same colours, from the lowest of the first PERCENTILES of the maps, [1, 99] by default, to the highest of the second
+	ones, or from VMIN to VMAX, and their colour bar; with SAME_COLOURS false, each with its colour ramp between the PERCENTILES of its own
 	values, written in its label) and the credits of the data.
 	Returns {'name', 'labels' (the date of each map), 'ranges' ([min, max] of each map), 'min', 'max', 'palette',
 	'stretch', 'unit', 'references', 'credits'}."""
@@ -188,10 +188,12 @@ def time_slider(m, region, variable=None, sensor=None, start=None, end=None, ste
 	name = name or services._named(spec, metric)
 	unit = unit_text(services._unit(spec))
 	entry = services.ramp_entry(spec)
-	if same_colours or (vmin is not None and vmax is not None):  # the colours of the map of the whole period
-		# as services.timelapse: the sum and the count, which grow with the images, from the median of the steps
-		whole = animation.range_image(col, steps, metric, variables.image(spec, geom, res), days).clipToCollection(regions)
-		vis, stretch = maps.vis_params(whole, geom, entry, res, vmin, vmax, palette, percentiles=pct, describe=True)
+	if same_colours or (vmin is not None and vmax is not None):  # the same colours for every map, as services.timelapse
+		vis, stretch = maps.union(values, geom, entry, res, vmin, vmax, palette, pct, 'map') or (None, None)
+		if vis is None:
+			whole = animation.range_image(col, steps, metric, variables.image(spec, geom, res), days)
+			vis, stretch = maps.vis_params(whole.clipToCollection(regions), geom, entry, res, vmin, vmax, palette,
+			                               percentiles=pct, describe=True)
 		visses, shown = [vis] * len(steps), vis
 	else:  # each map between the percentiles of its own values, in its label
 		default = maps.vis_params(None, None, entry, res, palette=palette, compute=False)

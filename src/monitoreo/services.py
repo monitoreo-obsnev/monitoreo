@@ -877,7 +877,8 @@ def landcover_maps(lang='en'):
 	pixel size and coverage, and the broad land covers common to all of them, with the classes of each map that are
 	each one (the table of correspondences; see monitoreo.landcover), in LANG ('en' or 'es'): {'classes': [{key, name,
 	help}], 'maps': [{key, name, resolution_m, coverage, years, default_year, dataset, how, crosswalk, classes}],
-	'rule', 'references', 'credits'}."""
+	'rule', 'caution' (check the changes of bare dark surfaces with the NDVI or the true colour), 'references',
+	'credits'}."""
 	out = landcover.describe(lang)
 	ids, credits = references.of_datasets([d for m in landcover.maps() for d in landcover.all_datasets(m)])
 	ids += [r for m in landcover.maps() for r in m.get('crosswalk_references') or []]
@@ -3263,10 +3264,10 @@ def ramp_entry(spec):
 	a logarithmic scale (maps.is_log): it is not the variable."""
 	entry = variable_entry(spec)
 	if entry is None or not spread(spec):
-		if entry and entry.get('class_colours') and spec.get('metric') == 'count':  # images: neither water nor land
-			return dict(entry, class_colours=None)
+		if entry and spec.get('metric') == 'count' and (entry.get('class_colours') or entry.get('blue_below') is not None):
+			return maps.neutral(entry)  # images: neither water nor land
 		return entry
-	entry = dict(entry, log_ramp=False, class_colours=None)
+	entry = maps.neutral(entry)
 	if catalog.is_cv(spec.get('metric'), _between(spec)):
 		return dict(entry, minp=0, maxp=100)
 	lo, hi = entry.get('minp'), entry.get('maxp')
@@ -3299,9 +3300,9 @@ def timelapse(region, variable=None, sensor=None, start=None, end=None, step='an
 	"""Animation of a variable over REGION (a timelapse, GIF or MP4 video): a frame per STEP ('annual', 'monthly',
 	'16-day' or 'daily') of the period (and SEASON), each the METRIC of the images of the step on each pixel, coloured
 	with one colour ramp for every frame (SAME_COLOURS, the default, so that the frames can be compared), stretched
-	between the PERCENTILES (default [1, 99]: maps.STRETCH) of the map of the whole period (as map_layer) or, for the
-	sum and the count, which grow with the images, of the median of the frames (see animation.range_image), or from
-	VMIN to VMAX; with SAME_COLOURS false, each frame between the percentiles of its own values over the region (each
+	from the lowest of the first PERCENTILES (default [1, 99]: maps.STRETCH) of the frames to the highest of the second
+	ones (maps.union: so a disturbance does not leave the frames before or after it in one colour; if Earth Engine cannot
+	compute them, those of the map of animation.range_image), or from VMIN to VMAX; with SAME_COLOURS false, each frame between the percentiles of its own values over the region (each
 	frame its own range, written on it: frames[i] min and max). Each frame has its date, the title, the ramp with its unit and the credits of the data (also
 	those of the region) written on it; the pixels of the region without data in a step are light grey. At most
 	animation.MAX_FRAMES frames of DIMENSIONS pixels (width or height of the map), FPS frames per second. PATH ends in
@@ -3335,12 +3336,16 @@ def timelapse(region, variable=None, sensor=None, start=None, end=None, step='an
 	coverage.filtered_warning(spec)
 	entry = ramp_entry(spec)
 	if same_colours or (vmin is not None and vmax is not None):  # one colour ramp for every frame
-		whole = animation.range_image(col, steps, metric, variables.image(spec, geom, res), days).clipToCollection(regions)
-		vis, stretch = maps.vis_params(whole, geom, entry, res, vmin, vmax, palette, percentiles=pct, describe=True)
-		if stretch['method'] in ('percentiles', 'mixed'):
-			stretch = dict(stretch, text=stretch['text'].replace('of the values of the map over the region', (
-				'of the median of the frames' if str(metric).strip().lower() in animation.TOTALS else
-				'of the map of the whole period')) + ': the same colours for every frame')
+		values = [] if vmin is not None and vmax is not None else [
+			variables.step_image(spec, col, a, b).clipToCollection(regions) for a, b in steps]
+		vis, stretch = maps.union(values, geom, entry, res, vmin, vmax, palette, pct) or (None, None)
+		if vis is None:  # not those of the frames: those of a single map
+			whole = animation.range_image(col, steps, metric, variables.image(spec, geom, res), days).clipToCollection(regions)
+			vis, stretch = maps.vis_params(whole, geom, entry, res, vmin, vmax, palette, percentiles=pct, describe=True)
+			if stretch['method'] in ('percentiles', 'mixed'):
+				stretch = dict(stretch, text=stretch['text'].replace('of the values of the map over the region', (
+					'of the median of the frames' if str(metric).strip().lower() in animation.TOTALS else
+					'of the map of the whole period')) + ': the same colours for every frame')
 		visses = [vis] * len(steps)
 	else:  # each frame between the percentiles of its own values (one request for all of them)
 		ranges = maps.frame_ranges([variables.step_image(spec, col, a, b).clipToCollection(regions)
@@ -3355,6 +3360,8 @@ def timelapse(region, variable=None, sensor=None, start=None, end=None, step='an
 		stretch = maps.frame_stretch(ranges, pct, vmin is not None, vmax is not None, log=any(
 			maps.is_log(entry, v['min'], v['max'], palette) for v in visses))
 		vis = dict(default, min=min(v['min'] for v in visses), max=max(v['max'] for v in visses))
+		if (entry or {}).get('blue_below') is not None:  # its colours depend on its range
+			vis['palette'] = maps.ramp_between(entry, vis['min'], vis['max'], palette)[0]
 	frames = animation.frames(col, regions, steps, metric, visses, res, bounds, dimensions, days)
 	pictures = animation.fetch_frames(frames, animation.frame_grid(bounds, dimensions), progress=progress)
 	unmasked = variables.collection(dict(spec, resample='nearest', where=None, exclude_landcover=None), geom, 1e9)
@@ -4181,7 +4188,10 @@ def download_image(region, variable=None, sensor=None, start=None, end=None, met
 		return dict(out, min=None, max=None, palette=None,
 		            classes=categorical.legend(variables.entry_of(spec), _values(path)))
 	colours, stretch = _file_colours(path, pct, vmin, vmax)
-	palette, log = maps.ramp_between(ramp_entry(spec), colours['min'], colours['max'])
+	entry = ramp_entry(spec)
+	palette, log = maps.ramp_between(entry, colours['min'], colours['max'])
+	if (entry or {}).get('blue_below') is not None and stretch and colours['min'] is not None:
+		stretch = dict(stretch, blue_below=entry['blue_below'])  # the palette is made for this range (QGIS)
 	if log:
 		stretch = maps.stretch_of(stretch.get('over'), pct, vmin is not None, vmax is not None, log=True)
 	return dict(out, **colours, palette=palette, stretch=stretch)
@@ -4744,7 +4754,7 @@ def trend_map(region, variable=None, sensor=None, start=None, end=None, step='an
 	if nothing:  # no colours to compute
 		vis = vis or trends.vis(output, palette=ramp) or {'min': 0, 'max': 1, 'palette': ramp}
 	elif quick and (vis is None or (output in ('slope', 'z', 'n') and (vmin is None or vmax is None))):
-		entry = dict(ramp_entry(spec) or {}, log_ramp=False)  # the range of the yearly values (0 to 100 % for the coefficient of variation)
+		entry = maps.neutral(ramp_entry(spec) or {})  # the range of the yearly values (0 to 100 % for the coefficient of variation)
 		span = entry.get('maxp', 1) - entry.get('minp', 0) if all(
 			isinstance(entry.get(k), (int, float)) for k in ('minp', 'maxp')) else 1
 		years = int(str(end)[:4]) - int(str(start)[:4]) + 1
@@ -4753,7 +4763,7 @@ def trend_map(region, variable=None, sensor=None, start=None, end=None, step='an
 		stretch = {'method': 'catalog', 'text': 'range from that of the variable in the catalog of MonitorEO (quick map: '
 		                                        'the percentiles of the map were not computed)'}
 	elif vis is None or (output in ('slope', 'z', 'n') and (vmin is None or vmax is None)):
-		entry = dict(ramp_entry(spec) or {}, log_ramp=False)  # its ends may be given below: a linear scale
+		entry = maps.neutral(ramp_entry(spec) or {})  # its ends may be given below: a linear scale
 		auto, stretch = maps.vis_params(band.rename('value'), regions.geometry(), entry, native,
 		                                percentiles=pct, describe=True)
 		vis = trends.vis(output, auto['min'], auto['max'], ramp) or auto

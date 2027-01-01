@@ -249,12 +249,33 @@ def offline(monkeypatch, tmp_path):
 
 
 def test_every_frame_has_the_same_colours_by_default(offline):
-	"""By default every frame has the same colours, those of the map of the whole period (the developer, 2026-11-20:
-	the same range for every map of an animation, so that they can be compared)."""
+	"""By default every frame has the same colours (the developer, 2026-11-20: the same range for every map of an animation,
+	so that they can be compared), from the lowest to the highest of the percentiles of all of them: with those of the
+	map of the whole period, the frames before the lava of La Palma were almost all of the last colour."""
 	res = services.timelapse(REGION, 'NDVI', 'Modis', '2001-01-01', '2003-12-31', metric='median')
-	assert offline['range'] == 'the map of the period.clipToCollection(regions)'
-	assert res['stretch']['text'].endswith('of the map of the whole period: the same colours for every frame')
-	assert len({(f['min'], f['max']) for f in res['frames']}) == 1
+	assert len(offline['frames']) == 3 and 'range' not in offline  # a request for all of them, no map of the period
+	assert offline['ramps'] == [(0, 30)] * 3  # those of the frames: 0 to 10, one without values, and 2 to 30
+	assert res['stretch']['union'] == 'frame' and res['stretch']['text'] == (
+		'stretched from the lowest of the percentiles 1 to the highest of the percentiles 99 of the frames, over the '
+		'region: the same colours for every frame')
+	assert 'highest of the percentiles 99 of the frames' in ' '.join(readme.text('timelapse', ARGS, res).split())
+	res = services.timelapse(REGION, 'NDVI', 'Modis', '2001-01-01', '2003-12-31', vmin=-1)
+	assert offline['ramps'] == [(-1, 30)] * 3 and res['stretch']['method'] == 'mixed'
+	assert res['stretch']['text'].startswith('minimum given by the user, the other end the highest of the percentiles 99')
+
+
+def test_the_range_of_all_the_frames_in_spanish_and_in_the_viewer():
+	from monitoreo import maps, publish
+	st = maps.stretch_of(None, (1, 99), False, False, union='frame')
+	assert publish.stretch_text_es(st) == ('estirado del menor de los percentiles 1 al mayor de los percentiles 99 de los '
+	                                       'fotogramas, en la región: los mismos colores en todos los fotogramas')
+	assert publish.stretch_text_en(st) == ('stretched from the lowest of the 1st percentiles to the highest of the 99th '
+	                                       'percentiles of the frames, over the region: the same colours for every frame')
+	low = maps.stretch_of(None, (1, 99), False, True, union='map')
+	assert publish.stretch_text_es(low) == ('máximo dado por el usuario; el otro extremo, el menor de los percentiles 1 de '
+	                                        'los mapas, en la región: los mismos colores en todos los mapas')
+	assert 'the lowest of the 1st percentiles of the maps' in publish.stretch_text_en(low)
+	assert 'union' not in maps.stretch_of(None, (1, 99), True, True, union='frame')
 
 
 def test_each_frame_has_the_colours_of_its_own_values(offline):
@@ -279,10 +300,12 @@ def test_each_frame_has_the_colours_of_its_own_values(offline):
 		services.timelapse(REGION, 'NDVI', 'Modis', '2001-01-01', '2003-12-31', percentiles=[99, 1])
 
 
-def test_the_colours_of_a_sum_or_a_count_are_those_of_a_frame(offline):
-	"""With the same colours for every frame (same_colours), they come from the map of the whole period, but those of a
-	sum or a count, which grow with the images, from the median of the frames: the sum of 3 years of precipitation would
+def test_the_colours_of_a_sum_or_a_count_are_those_of_a_frame(offline, monkeypatch):
+	"""If Earth Engine cannot compute the percentiles of the frames, their colours (same_colours) come from the map of the
+	whole period, but those of a sum or a count, which grow with the images, from the median of the frames: the sum of 3 years of precipitation would
 	be 3 times that of each frame, all of them painted with the first colour."""
+	from monitoreo import maps
+	monkeypatch.setattr(maps, 'frame_ranges', lambda images, *args: [(None, None)] * len(images))
 	services.timelapse(REGION, 'PRECIP', 'TerraClimate', '2001-01-01', '2003-12-31', metric='sum', same_colours=True)
 	years = ', '.join(f"sum of images.filterDate('{y}-01-01', '{y + 1}-01-01')" for y in (2001, 2002, 2003))
 	assert offline['range'] == f"the collection [{years}].median().rename('value').clipToCollection(regions)"
@@ -538,8 +561,8 @@ process.stdout.write(JSON.stringify(input.map(function (x) {
 
 
 def test_the_app_colours_a_count_as_its_frames():
-	"""The app (gee/core.js, in node) takes the colours of an animation of a count, as Python those of a sum or a count,
-	from the median of its frames, and those of the other metrics from the map of the whole period."""
+	"""When Earth Engine cannot compute the percentiles of the frames, the app (gee/core.js, in node) takes the colours of an
+	animation of a count, as Python those of a sum or a count, from the median of its frames, and those of the other metrics from the map of the whole period."""
 	import shutil
 	import subprocess
 	from monitoreo import catalog

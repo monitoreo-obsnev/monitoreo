@@ -5296,6 +5296,17 @@ var MonitorEO = (function () {
 		return out;
 	}
 
+	// The range of maps.union from the evaluated RANGES of frameRanges, {value_lo, value_hi} as that of a map: from the
+	// lowest of the first percentiles of the frames to the highest of the second ones; null without values
+	function frameUnion(ranges) {
+		var found = (Array.isArray(ranges) ? ranges : []).filter(function (r) {
+			return r && given(r.value_lo) && given(r.value_hi);
+		});
+		if (!found.length) return null;
+		return {value_lo: Math.min.apply(null, found.map(function (r) { return r.value_lo; })),
+			value_hi: Math.max.apply(null, found.map(function (r) { return r.value_hi; }))};
+	}
+
 	// ee.ImageCollection of the frames (animation.frames) of the variable S over REGIONS, a frame per STEPS, each the
 	// METRIC of its images coloured with VIS (one for every frame, or a list with one per frame)
 	function animationFrames(s, regions, steps, metric, vis) {
@@ -5450,6 +5461,7 @@ var MonitorEO = (function () {
 	function rampPlaces(breaks, e) {
 		var n = breaks.length + 1, even = [], lo = (e || {}).minp, hi = (e || {}).maxp;
 		for (var i = 0; i < n; i++) even.push((i + 0.5) / n);
+		if (!breaks.length) return even;
 		if (typeof lo !== 'number' || typeof hi !== 'number' || hi <= lo) return even;
 		var ends = [Math.min(lo, breaks[0])].concat(breaks, [Math.max(hi, breaks[n - 2])]);
 		var places = ends.slice(1).map(function (b, j) {
@@ -5486,6 +5498,12 @@ var MonitorEO = (function () {
 				return out;
 			};
 			return along(own.below, breaks.length + 1 - above).concat(along(own.above, above));
+		}
+		if (e && given(e.blue_below)) {  // as in the map (blueColours): the classes wholly below that value, the blue of the water
+			var k = breaks.filter(function (b) { return b <= e.blue_below; }).length, water = [], up = {maxp: e.maxp, minp: e.minp};
+			if (typeof e.minp === 'number') up.minp = Math.max(e.minp, e.blue_below);
+			for (var i = 0; i < k; i++) water.push(rampColour(WATER, k > 1 ? i / (k - 1) : 0));
+			return water.concat(rampPlaces(breaks.slice(k), up).map(function (t) { return rampColour(ramp(e).slice(1), t); }));
 		}
 		return rampPlaces(breaks, e).map(function (t) { return rampColour(ramp(e), t); });
 	}
@@ -6019,7 +6037,8 @@ var MonitorEO = (function () {
 		});
 	}
 
-	// animation.range_image: the map of S over REGIONS whose percentiles colour every frame (Same colours), that of the whole
+	// animation.range_image: the map of S over REGIONS whose percentiles colour every frame (Same colours) when Earth
+	// Engine cannot compute those of each frame (frameUnion), that of the whole
 	// period or, for a METRIC of TOTALS (sum, count), which grows with the images, the median of the frames of STEPS
 	// (that of the whole period would be that of all the steps, as many times bigger as they are)
 	function animationRange(s, regions, steps, metric) {
@@ -10244,6 +10263,44 @@ var MonitorEO = (function () {
 		return Boolean(entry && entry.log_ramp && !palette && vmin > 0 && vmax >= LOG_RATIO * vmin);
 	}
 
+	// maps.WATER and BLUE_COLOURS: the blue of the values below blue_below (the water, in the NDVI), and the colours of a
+	// ramp with some of them
+	var WATER = ['0000ff', '6baed6'], BLUE_COLOURS = 101;
+
+	// maps.blue_colours: the colours from VMIN to VMAX of a PALETTE whose first one is the blue of the water: WATER below
+	// VALUE, and the rest of PALETTE from VALUE (or VMIN, if it is higher) to VMAX
+	function blueColours(palette, vmin, vmax, value) {
+		var above = palette.slice(1), n = BLUE_COLOURS, out = [];
+		if (vmin >= value) return above;
+		if (vmax <= value) return WATER.slice();
+		var first = Math.floor((value - vmin) / (vmax - vmin) * (n - 1) + 1e-9);  // the first colour that is not blue
+		if (first === 0) return above;
+		for (var i = 0; i < n; i++) {
+			out.push(i < first ? colourAt(WATER, first > 1 ? i / (first - 1) : 0) :
+				colourAt(above, first < n - 1 ? (i - first) / (n - 1 - first) : 1));
+		}
+		return out;
+	}
+
+	// maps.neutral: the entry E for the colours of values that are not those of its variable (its spread, a count of
+	// images): on a linear scale and without the colours with a meaning
+	function neutral(e) {
+		var out = {};
+		for (var k in e) out[k] = e[k];
+		if (given(e.blue_below)) out.pm = ramp(e).slice(1);
+		out.log_ramp = false;
+		out.class_colours = null;
+		out.blue_below = null;
+		return out;
+	}
+
+	// maps.ramp_between: the colours of a map of ENTRY from VMIN to VMAX, or PALETTE
+	function rampBetween(entry, vmin, vmax, palette) {
+		var colours = ramp(entry, palette);
+		if (entry && given(entry.blue_below) && !palette) return blueColours(colours, vmin, vmax, entry.blue_below);
+		return isLog(entry, vmin, vmax, palette) ? logColours(colours, vmin, vmax) : colours;
+	}
+
 	// maps._colour_at: the colour (hex) at T (0 to 1) of PALETTE, whose colours are evenly spaced
 	function colourAt(palette, t) {
 		var x = Math.max(0, Math.min(1, t)) * (palette.length - 1);
@@ -10341,9 +10398,7 @@ var MonitorEO = (function () {
 		if (given(vmin)) lo = Number(vmin);
 		if (given(vmax)) hi = Number(vmax);
 		var ends = ordered(lo, hi, given(vmin), given(vmax));
-		var colours = ramp(entry, palette);
-		return {min: ends[0], max: ends[1], palette: isLog(entry, ends[0], ends[1], palette) ?
-			logColours(colours, ends[0], ends[1]) : colours};
+		return {min: ends[0], max: ends[1], palette: rampBetween(entry, ends[0], ends[1], palette)};
 	}
 
 	// maps.ordered: [LO, HI] of a colour ramp, the maximum above the minimum: an error when only one end was given by
@@ -10383,12 +10438,9 @@ var MonitorEO = (function () {
 	function rampEntry(e, metric, temporal, interannual) {
 		if (!e || e.custom) return e;
 		var wide = spread(metric, temporal, interannual);
-		if (!wide && !(metric === 'count' && e.class_colours)) return e;
-		var out = {};
-		for (var k in e) out[k] = e[k];
-		out.class_colours = null;  // of the variable (classes.break_colours), not of its spread nor of its images
+		if (!wide && !(metric === 'count' && (e.class_colours || given(e.blue_below)))) return e;
+		var out = neutral(e);  // a spread or its images are not the variable
 		if (!wide) return out;
-		out.log_ramp = false;  // a spread is not the variable (maps.is_log)
 		if (isCv(metric) || (temporal && temporal !== 'period' && isCv(interannual))) {
 			out.minp = 0;
 			out.maxp = 100;
@@ -10401,10 +10453,7 @@ var MonitorEO = (function () {
 
 	// The entry E with its colours on a linear scale, for the maps of a trend (services.trend_map)
 	function linearEntry(e) {
-		var out = {};
-		for (var k in e) out[k] = e[k];
-		out.log_ramp = false;
-		return out;
+		return neutral(e || {});
 	}
 
 	// maps.RGB_STRETCH: percentiles of the reflectance of the true colour between which it is stretched; maps.RGB_RANGE:
@@ -10641,7 +10690,7 @@ var MonitorEO = (function () {
 		ANIMATION_STEPS: ANIMATION_STEPS, MAX_FRAMES: MAX_FRAMES, FRAME_COLOURS: FRAME_COLOURS, frameLabel: frameLabel,
 		crossesYear: crossesYear, seasonOf: seasonOf, yearName: yearName, stepName: stepName, yearsName: yearsName, shareText: shareText,
 		animationSteps: animationSteps, animationFrames: animationFrames, TOTALS: TOTALS,
-		animationRange: animationRange,
+		animationRange: animationRange, frameUnion: frameUnion,
 		STEPS: STEPS, seriesBins: seriesBins, dailyDays: dailyDays, dailyBins: dailyBins, regionInfo: regionInfo,
 		autoScale: autoScale, seriesTable: seriesTable, series: series,
 		INTERANNUAL: INTERANNUAL, PROFILE_COLUMNS: PROFILE_COLUMNS, PROFILE_META: PROFILE_META, MONTH_ABBR: MONTH_ABBR,

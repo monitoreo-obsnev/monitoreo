@@ -142,8 +142,8 @@ and with the ecoregions also a table of the hectares of each biome. See [Concept
 
 - **Animation (timelapse)**: **A frame per** (**Year**, **Month** or **16 days**), **Metric of each frame** and **Make
   the animation**: it plays the frames in the panel of results, with **Same colours in every frame** (checked by
-  default) with the same colours in every frame (those of the map of the period or, with the metric **Count**, of the
-  median of the frames, in the legend) or, unchecked, each one with its own colours (the percentiles of **Colour
+  default) with the same colours in every frame (from the lowest to the highest of the
+  percentiles of all the frames, in the legend) or, unchecked, each one with its own colours (the percentiles of **Colour
   range** of its values; its range, next to the slider and in the list of their dates), and the list of their dates, and **Download the GIF** prepares a link to
   it (without the dates written on it: the GIF of the other tools has them). See
   [Concepts](Concepts#animations-timelapses).

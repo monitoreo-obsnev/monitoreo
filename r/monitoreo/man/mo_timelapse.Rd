@@ -153,8 +153,8 @@ sum of bands is not turned from a rate into a total (12 monthly bands in mm sum 
 catalog have their own, and the slope or the aspect of \code{terrain} (in the functions that take it)
 \code{"degree"}.}
 
-\item{percentiles}{two numbers, the percentiles of the values of the map of the whole period over the region
-between which the colour ramp of every frame is stretched (default \code{NULL}: \code{c(1, 99)}); with
+\item{percentiles}{two numbers, the percentiles of the values of each frame over the region: the colour ramp of
+every frame goes from the lowest of the first ones to the highest of the second ones (default \code{NULL}: \code{c(1, 99)}); with
 \code{same_colours = FALSE}, those of each frame.}
 
 \item{same_colours}{\code{TRUE} (default): one colour ramp for every frame, so that they can be compared;
@@ -171,9 +171,8 @@ A list (file, gif, note (why there is no MP4: without ffmpeg, only the GIF), fra
 \description{
 A frame per time step of the period (and season): a year, a month, 16 days or a day with images, each the
 temporal metric of the images of the step on each pixel, coloured by default with one colour ramp for every frame,
-so that they can be compared (from \code{vmin} to \code{vmax}, or from the \code{percentiles}, 1 and 99, of the
-map of the whole period or, for the metrics \code{"sum"} and \code{"count"}, which grow with the images, of the
-median of the frames) or, with \code{same_colours = FALSE}, each frame with its own colour range (from its
+so that they can be compared (from \code{vmin} to \code{vmax}, or from the lowest to the highest of the
+\code{percentiles}, 1 and 99, of all the frames; a frame with few pixels left by the clouds can widen that range) or, with \code{same_colours = FALSE}, each frame with its own colour range (from its
 \code{percentiles} over the region, written on it) and, written on it, its date, the title, the colour ramp with its unit and the credits of the data and of the region, in as many
 lines as they need; the pixels of the region without data in a step are light grey. Earth Engine computes the
 colours of each frame on the same grid of web Mercator (\code{ee.data.computePixels}, several frames at a time),

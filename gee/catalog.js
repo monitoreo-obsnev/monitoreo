@@ -12750,6 +12750,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -12803,6 +12804,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -12856,6 +12858,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -12917,6 +12920,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -12978,6 +12982,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -13034,6 +13039,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -13089,6 +13095,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -13144,6 +13151,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -13200,6 +13208,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": {
     "above": [
@@ -13270,6 +13279,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": {
     "above": [
@@ -13340,6 +13350,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -13413,6 +13424,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -13483,6 +13495,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -13557,6 +13570,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -13611,6 +13625,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -13665,6 +13680,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -13719,6 +13735,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -13773,6 +13790,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -13827,6 +13845,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -13956,6 +13975,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": 0,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -14017,6 +14037,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": 0,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -14076,6 +14097,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": 0,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -14135,6 +14157,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": 0,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -14196,6 +14219,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": 0,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -14256,6 +14280,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": 0,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -14315,6 +14340,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": 0,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -14374,6 +14400,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": 0,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -14434,6 +14461,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -14497,6 +14525,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -14556,6 +14585,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -14616,6 +14646,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": 0,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -14675,6 +14706,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": 0,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -14735,6 +14767,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -14795,6 +14828,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": 0,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -14855,6 +14889,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -14916,6 +14951,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -14977,6 +15013,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": 0,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -15037,6 +15074,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": 0,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -15097,6 +15135,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -15157,6 +15196,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -15217,6 +15257,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -15278,6 +15319,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -15339,6 +15381,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -15391,6 +15434,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -15443,6 +15487,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -15495,6 +15540,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -15547,6 +15593,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -15612,6 +15659,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -15677,6 +15725,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -15742,6 +15791,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -15795,6 +15845,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -15848,6 +15899,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -15901,6 +15953,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -15954,6 +16007,7 @@ var CATALOG = {
   {
    "axis": "Snow Cover Frequency (SCF)",
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -16008,6 +16062,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": "DEM",
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -16060,6 +16115,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": "DEM",
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -16112,6 +16168,7 @@ var CATALOG = {
   {
    "axis": "Snow Cover Frequency (SCF)",
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -16164,6 +16221,7 @@ var CATALOG = {
   {
    "axis": "Snow Cover Frequency (SCF)",
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -16216,6 +16274,7 @@ var CATALOG = {
   {
    "axis": "Snow Cover Days (SCD)",
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -16270,6 +16329,7 @@ var CATALOG = {
   {
    "axis": "Snow Cover Days (SCD)",
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -16322,6 +16382,7 @@ var CATALOG = {
   {
    "axis": "Snow Cover Days (SCD)",
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -16374,6 +16435,7 @@ var CATALOG = {
   {
    "axis": "Snow Cover Frequency (SCF)",
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -16428,6 +16490,7 @@ var CATALOG = {
   {
    "axis": "Snow Cover Days (SCD)",
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -16482,6 +16545,7 @@ var CATALOG = {
   {
    "axis": "Snow Melt-Out Day (SMOD)",
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -16536,6 +16600,7 @@ var CATALOG = {
   {
    "axis": "Snow Melt-Out Day (SMOD)",
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -16588,6 +16653,7 @@ var CATALOG = {
   {
    "axis": "Snow Melt-Out Day (SMOD)",
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -16640,6 +16706,7 @@ var CATALOG = {
   {
    "axis": "Snow Melt-Out Day (SMOD)",
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -16694,6 +16761,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": "DEM",
+   "blue_below": null,
    "circular": true,
    "class_colours": null,
    "classes": null,
@@ -16746,6 +16814,7 @@ var CATALOG = {
   {
    "axis": "Cloud Frequency (CF)",
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -16798,6 +16867,7 @@ var CATALOG = {
   {
    "axis": "Cloud Frequency (CF)",
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -16850,6 +16920,7 @@ var CATALOG = {
   {
    "axis": "Cloud Frequency (CF)",
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -16902,6 +16973,7 @@ var CATALOG = {
   {
    "axis": "Cloud Frequency (CF)",
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -16954,6 +17026,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -17006,6 +17079,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -17059,6 +17133,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -17112,6 +17187,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -17165,6 +17241,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -17217,6 +17294,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -17270,6 +17348,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -17323,6 +17402,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -17375,6 +17455,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -17427,6 +17508,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -17479,6 +17561,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -17531,6 +17614,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -17583,6 +17667,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -17635,6 +17720,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": "bio01",
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -17688,6 +17774,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": "bio02",
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -17741,6 +17828,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": "bio03",
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -17794,6 +17882,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": "bio04",
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -17847,6 +17936,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": "bio05",
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -17900,6 +17990,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": "bio06",
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -17953,6 +18044,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": "bio07",
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -18006,6 +18098,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": "bio08",
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -18059,6 +18152,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": "bio09",
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -18112,6 +18206,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": "bio10",
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -18165,6 +18260,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": "bio11",
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -18218,6 +18314,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": "bio12",
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -18270,6 +18367,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": "bio13",
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -18322,6 +18420,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": "bio14",
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -18374,6 +18473,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": "bio15",
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -18427,6 +18527,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": "bio16",
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -18479,6 +18580,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": "bio17",
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -18531,6 +18633,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": "bio18",
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -18583,6 +18686,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": "bio19",
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -18635,6 +18739,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -18687,6 +18792,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -18739,6 +18845,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -18791,6 +18898,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -18843,6 +18951,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -18895,6 +19004,7 @@ var CATALOG = {
   {
    "axis": "Burn date",
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -18947,6 +19057,7 @@ var CATALOG = {
   {
    "axis": "Burn date",
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -18999,6 +19110,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -19052,6 +19164,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -19105,6 +19218,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -19158,6 +19272,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -19211,6 +19326,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": "elv",
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -19264,6 +19380,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": "ECO_ID",
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": "ecoregions",
@@ -19306,6 +19423,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": "BIOME_NUM",
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": "biomes",
@@ -19348,6 +19466,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": "b1",
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -19400,6 +19519,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": "treecover2000",
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -19452,6 +19572,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -19506,6 +19627,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -19560,6 +19682,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -19617,6 +19740,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -19677,6 +19801,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -19737,6 +19862,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
@@ -19798,6 +19924,7 @@ var CATALOG = {
   {
    "axis": null,
    "band": null,
+   "blue_below": null,
    "circular": null,
    "class_colours": null,
    "classes": null,
