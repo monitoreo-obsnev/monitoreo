@@ -40,14 +40,17 @@ def test_a_first_year_cut_by_the_period_is_a_year(figures):  # noqa: F811
 	assert list(_labels(figures[-1].axes[0]).values()) == ['2000', '2001', '2002']
 
 
-def test_many_years_and_a_first_one_of_days_do_not_overlap(figures):  # noqa: F811
-	days = ['1999-12-20'] + [f'{y}-01-01' for y in range(2000, 2024)]
-	rows = [{'region': 'a', 'date': d, 'value': 1, 'z': 1} for d in days]
-	for given in (rows, rows[:20], rows[1:]):
-		charts.time_series_png(given, step='annual')
-		charts.anomalies_png(given, 1.5, step='annual')
+@pytest.mark.parametrize('first', ['1999-12-20', '1999-09-01', '1999-06-20', '1999-02-24'])
+@pytest.mark.parametrize('years', [3, 17, 18, 24, 35])
+def test_many_years_and_a_first_one_of_days_do_not_overlap(figures, monkeypatch, first, years):  # noqa: F811
+	import matplotlib
+	monkeypatch.setitem(matplotlib.rcParams, 'font.family', ['DejaVu Sans'])  # the default one, wider than others
+	rows = [{'region': 'a', 'date': d, 'value': 1, 'z': 1} for d in [first] + [f'{y}-01-01' for y in range(2000, 2000 + years)]]
+	charts.time_series_png(rows, step='annual')
+	charts.anomalies_png(rows, 1.5, step='annual')
 	for fig in figures:
 		boxes = [t.label1.get_window_extent(fig.canvas.get_renderer()) for t in fig.axes[-1].xaxis.get_major_ticks()]
+		assert len(boxes) >= 3
 		assert all(b.x0 - a.x1 > 4 for a, b in zip(boxes, boxes[1:]))
 
 

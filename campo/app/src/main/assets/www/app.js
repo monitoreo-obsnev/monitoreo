@@ -1220,9 +1220,11 @@
   }
 
   // The warnings of the variable E at the points PTS: a formula calibrated only for some waters (the Chl-a of
-  // Sentinel-2, the lakes of Sierra Nevada), in any other place
+  // Sentinel-2, the lakes of Sierra Nevada), in any other place; and that of MODIS, made for the open sea, always: the app does
+  // not know how far the land is, and its text says where the values are not reliable
   function placeWarnings(e, pts) {
-    var w = e.valid_area && mo.validAreaWarning(e, pts.every(function (p) { return mo.pointInValidArea(e, p.lon, p.lat); }));
+    var w = mo.openSeaOnly(e) ? mo.validAreaWarning(e, false) :
+      e.valid_area && mo.validAreaWarning(e, pts.every(function (p) { return mo.pointInValidArea(e, p.lon, p.lat); }));
     return w ? [w] : [];
   }
 
@@ -1352,7 +1354,7 @@
             // without the years that see only a part of the region (mo.seenInPart), as services.trend_table
             var marked = noted(function () {
               return mo.seenInPart(mo.withMetric(c.spec, c.params.metric), mo.withParts(rows, sbins, partial.value, c.spec),
-                years, 'annual', null, 'mean', true).rows;
+                years, 'annual', null, 'mean', true, null, 'none').rows;  // (the app has no common pixels)
             });
             var yearly = marked.value;
             var t = mo.trendRows(yearly, 'annual', first, i18n.lang, undefined, undefined, params.test)[0];
