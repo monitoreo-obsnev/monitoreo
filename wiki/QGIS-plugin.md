@@ -115,8 +115,8 @@ In **Region** there are these options:
 |---|---|
 | **Layer (selected features or all)** | A polygon layer of the project: the selected features or, if there are none, all of them. **Name** is the field with the name of each polygon (the field `name`, or `NAME`, is chosen by itself; empty, their numbers); each one gives its own series. |
 | **Map extent** | The rectangle you see on the map |
-| **Protected area (WDPA)** | Type part of the name, click **Search** and choose the area in **Area**, with or without accents (when no name has the text, the closest ones come, after some seconds); with **Ramsar only**, only the Ramsar sites |
-| **Administrative unit** | Type part of the name, choose **Level 1** (regions, states...) or **Level 2** (provinces, districts, municipalities...) of FAO GAUL 2025 and, if you like, the country (ISO3), or **Level 3 · Municipalities (Spain)** (the [municipalities of Spain](Concepts#municipalities-of-spain) of the IGN: their name, with or without accents, or their code of the INE; found at once, without Earth Engine), click **Search** and choose it in **Unit**. With several units (e.g. to compare two municipalities), click **Add** with each one chosen, searching again between them: the region is those listed under **Unit**, all of one level, each with its row in the tables and its line in the charts; **Clear** empties the list. The Earth Engine app opens the parameters of one unit only |
+| **Protected area (WDPA)** | Type part of the name, click **Search** and choose the area in **Area**, with or without accents (when no name has the text, the closest ones come, after some seconds); with **Ramsar only**, only the Ramsar sites. With several areas (e.g. a place and its control), click **Add** with each one chosen, searching again between them: the region is those listed under **Area**, each with its row in the tables and its line in the charts; those of the same name (the WDPA has six *Sierra Nevada*, with other boundaries), with their WDPA ID. **Remove** takes out the one selected and **Clear**, all of them |
+| **Administrative unit** | Type part of the name, choose **Level 1** (regions, states...) or **Level 2** (provinces, districts, municipalities...) of FAO GAUL 2025 and, if you like, the country (ISO3), or **Level 3 · Municipalities (Spain)** (the [municipalities of Spain](Concepts#municipalities-of-spain) of the IGN: their name, with or without accents, or their code of the INE; found at once, without Earth Engine), click **Search** and choose it in **Unit**. With several units (e.g. to compare two municipalities), click **Add** with each one chosen, searching again between them: the region is those listed under **Unit**, all of one level, each with its row in the tables and its line in the charts; **Remove** takes out the one selected and **Clear**, all of them. The Earth Engine app opens the parameters of one unit only |
 | **Country** | The ISO3 code of a country (e.g. `ESP`): the whole country (big: use MODIS or a coarse pixel) |
 | **Ecoregion at the center of the map** | The RESOLVE 2017 ecoregion of the center of the view |
 | **Biome at the center of the map** | The RESOLVE 2017 biome (the union of its ecoregions) of the center of the view, only its part in the map view |
@@ -527,6 +527,9 @@ hectares of each pair of classes, the changed and unchanged area and a Sankey di
 each with its colour: the ecoregions with their biome, or the biomes (no **Breaks**). See
 [Concepts](Concepts#area-by-class).
 
+A chart of several panels, such as that of three classes by year, is as wide as the window, which opens as high as the screen lets
+it: scroll to see the other panels, or drag the handle between the chart and the table.
+
 With the **Trend of the variable**, the window says how many hectares chance alone would give, above the table. If **or significant with FDR q =** is
 checked in **Trends**, the classes are those significant at that false discovery rate, and it says how many of their hectares are
 expected to be false (see [Concepts](Concepts#hectares-expected-by-chance-in-the-trend)).
@@ -628,8 +631,9 @@ take it to Python, R, the command line, the assistant or the Earth Engine app:
   analysis) and show the group of the analysis; they never compute: press its button.
 - What cannot be applied is listed in a warning that stays until you close it, each with the reason: a parameter that
   this version does not have, a variable that is not in the catalog, a value that a list does not have, an option
-  greyed out for the variable, or a region that the panel does not have (several protected areas, an ecoregion by its
-  code). A layer that is not in the project is added as a temporary layer, *Region of the parameters*,
+  greyed out for the variable, or a region that the panel does not have (an ecoregion by its
+  code). In that case the panel is left without a region, and the analyses ask for one: they do not compute over the one that was
+  there before. A layer that is not in the project is added as a temporary layer, *Region of the parameters*,
   and so is a rectangle (`bbox`) with another shape than the window of the map.
 - The window of each result lists its parameters with the references, and has **Copy parameters** and **Save
   parameters…**; saving its CSV, GeoTIFF or animation also writes `<name>.parameters.json` next to it.

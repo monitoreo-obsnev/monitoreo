@@ -29,7 +29,7 @@ from qgis.PyQt.QtCore import QDate, QDateTime, QEvent, QObject, QPoint, Qt, QTim
 from qgis.PyQt.QtGui import QColor, QDesktopServices, QPalette, QPixmap
 from qgis.PyQt.QtWidgets import (QApplication, QCheckBox, QComboBox, QCompleter, QDateEdit, QDockWidget, QDoubleSpinBox,
                                  QFileDialog, QFormLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit,
-                                 QPushButton, QScrollArea, QInputDialog, QMenu, QSpinBox, QTabWidget, QTextBrowser,
+                                 QListWidget, QPushButton, QScrollArea, QInputDialog, QMenu, QSpinBox, QTabWidget, QTextBrowser,
                                  QToolButton, QVBoxLayout, QWhatsThis, QWidget)
 
 from . import deps
@@ -715,6 +715,29 @@ def admin_name(text):
 	return re.split(r' · INE | \(GAUL |, level ', text)[0]
 
 
+def wdpa_region(ids):
+	"""The region of the protected areas of IDS, one or several: {'wdpa_id': id} or {'wdpa_id': [ids]}, whose tables and charts
+	have a row or a line of each."""
+	return {'wdpa_id': ids[0] if len(ids) == 1 else list(ids)}
+
+
+def wdpa_name(text):
+	"""The name of a protected area in its entry TEXT of the list Area (see search_wdpa), without the rest."""
+	return re.split(r' · | \(from the parameters', text)[0]
+
+
+def wdpa_short(text, number):
+	"""The protected area NUMBER of the entry TEXT of the list Area in a short line: its name, designation and WDPA ID."""
+	parts = text.split(' · ')
+	return f"{' · '.join(parts[:2])} (WDPA {number})" if len(parts) > 1 else wdpa_name(text)
+
+
+def wdpa_summary(added):
+	"""The names of the protected areas ADDED ([(text, id)]) in a line, those of the same name (the national and the natural
+	park of Sierra Nevada) with their WDPA ID, as in the results (areas.told_apart)."""
+	return ', '.join(f['name'] for f in areas.told_apart([{'name': wdpa_name(text), 'id': i} for text, i in added]))
+
+
 def counted(n, one, many):
 	"""N with the noun ONE or, if it is not 1, MANY: '1 municipality of Spain', '3 municipalities of Spain'."""
 	return f'{n} {one if n == 1 else many}'
@@ -1013,12 +1036,12 @@ def boxes_layer(boxes):
 
 def region_kind(region):
 	"""The kind of region of the panel (see REGIONS) and its value for the region REGION of some parameters: ('layer',
-	(its FeatureCollection, the field of its names); also a box with a name, or several (boxes)), ('extent', bbox), ('wdpa', ID), ('admin', (level, code, or a list of several)),
+	(its FeatureCollection, the field of its names); also a box with a name, or several (boxes)), ('extent', bbox), ('wdpa', ID or a list of several), ('admin', (level, code, or a list of several)),
 	('country', ISO3), ('sea', MRGID), ('ecoregion', 'island' or 'sea_point', [lon, lat]) or ('biome', {'at': [lon,
 	lat], 'within': bbox or None});
 	(None, the reason) if the panel has no region like it (see areas.region)."""
-	kinds = ('the panel takes a layer (geojson, boxes), a vector file (file), the map extent (bbox), a protected area (wdpa_id), an administrative '
-	         'unit (admin1, admin2, admin3), a country, a sea (sea), the ecoregion, biome, island or sea at the '
+	kinds = ('the panel takes a layer (geojson, boxes), a vector file (file), the map extent (bbox), protected areas (wdpa_id), administrative '
+	         'units (admin1, admin2, admin3), a country, a sea (sea), the ecoregion, biome, island or sea at the '
 	         'center of the map (ecoregion_at, biome_at, island_at, sea_at), a burnt area of EFFIS (effis_id) or an '
 	         'activation of Copernicus EMS (ems)')
 	keys = [k for k in areas.REGION_KEYS if region.get(k) is not None] if isinstance(region, dict) else []
@@ -1056,8 +1079,13 @@ def region_kind(region):
 		box = [float(x) for x in v] if isinstance(v, (list, tuple)) and len(v) == 4 else None
 		return ('extent', box) if box else (None, 'bbox is [west, south, east, north]')
 	if k == 'wdpa_id':
-		one = _one(v)
-		return ('wdpa', int(one)) if one is not None else (None, 'the panel takes one protected area')
+		if isinstance(v, (list, tuple)) and not v:
+			return None, 'the list of protected areas is empty'
+		try:
+			ids = list(dict.fromkeys(int(x) for x in (v if isinstance(v, (list, tuple)) else [v])))
+		except (TypeError, ValueError):
+			return None, 'wdpa_id is the WDPA ID (a number) of a protected area, or a list of them'
+		return 'wdpa', ids[0] if len(ids) == 1 else ids
 	if k in ('admin1', 'admin2', 'admin3'):  # one unit or several
 		if isinstance(v, (list, tuple)) and not v:
 			return None, 'the list of administrative units is empty'
@@ -1772,6 +1800,50 @@ class Section(QgsCollapsibleGroupBox):
 		self.setTitle(self.base + (f' · {text}' if text else ''))
 
 
+class AddedList(QWidget):
+	"""The areas or units added to the region, one in each line, with Remove (the one selected: REMOVE is called with its
+	number) and Clear (all: CLEAR); hidden without any."""
+	ROWS = 5  # the lines in sight at most, then it scrolls
+
+	def __init__(self, remove, clear):
+		super().__init__()
+		row = QHBoxLayout(self)
+		row.setContentsMargins(0, 0, 0, 0)
+		self.list = QListWidget()
+		self.list.setToolTip(tr('The region: those added, all computed at once'))
+		self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)  # a long text ends in …
+		row.addWidget(self.list, 1)
+		buttons = QVBoxLayout()
+		self.remove = QPushButton(tr('Remove'))
+		self.remove.setToolTip(tr('Take the one selected out of the region'))
+		self.remove.clicked.connect(lambda: self.list.currentRow() >= 0 and remove(self.list.currentRow()))
+		buttons.addWidget(self.remove)
+		b = QPushButton(tr('Clear'))
+		b.setToolTip(tr('Take all of them out: the region is again the one chosen in the list above'))
+		b.clicked.connect(lambda: clear())
+		buttons.addWidget(b)
+		buttons.addStretch()
+		row.addLayout(buttons)
+		self.list.currentRowChanged.connect(lambda i: self.remove.setEnabled(i >= 0))
+		self.put([])
+
+	def put(self, texts, tips=None):
+		"""Show TEXTS, those added, each with its tooltip of TIPS (default: itself)."""
+		self.list.clear()
+		for i, text in enumerate(texts):
+			self.list.addItem(text)
+			self.list.item(i).setToolTip(tips[i] if tips else text)
+		self.list.setCurrentRow(-1)
+		self.remove.setEnabled(False)
+		if texts:
+			line = max(self.list.sizeHintForRow(0), self.list.fontMetrics().height())
+			self.list.setFixedHeight(max(2, min(len(texts), self.ROWS)) * line + 2 * self.list.frameWidth() + 4)
+		self.setVisible(bool(texts))
+
+	def texts(self):
+		return [self.list.item(i).text() for i in range(self.list.count())]
+
+
 def info(field, text):
 	"""FIELD (a widget, or a row of them) with an InfoButton with TEXT at its right, for a row of a QFormLayout."""
 	if isinstance(field, QHBoxLayout):
@@ -1982,10 +2054,22 @@ class MonitorEODock(QDockWidget):
 		wl.addWidget(InfoButton(HELP['wdpa']))
 		f.addRow(self.wdpa_row)
 		self.wdpa = QComboBox()
-		self.wdpa_field = QWidget()  # the list and its ⓘ, shown only with the region WDPA
-		row = info(self.wdpa, HELP['wdpa_area'])
-		row.setContentsMargins(0, 0, 0, 0)
-		self.wdpa_field.setLayout(row)
+		self.wdpa_areas = []  # those added, [(text, ID)]: the region, instead of the one chosen in the list
+		self.wdpa_field = QWidget()  # the list, its ⓘ and the areas added, shown only with the region WDPA
+		ul = QVBoxLayout(self.wdpa_field)
+		ul.setContentsMargins(0, 0, 0, 0)
+		row = QHBoxLayout()
+		row.addWidget(self.wdpa, 1)
+		b = QPushButton(tr('Add'))
+		b.setToolTip(tr('Add the area chosen to the region, to compute several at once (a row and a line of each): '
+		                'search for the next one and add it too'))
+		b.clicked.connect(lambda: self.add_wdpa())
+		row.addWidget(b)
+		row.addWidget(InfoButton(HELP['wdpa_area']))
+		ul.addLayout(row)
+		self.wdpa_added = AddedList(lambda i: self.set_wdpa_areas(self.wdpa_areas[:i] + self.wdpa_areas[i + 1:]),
+		                            lambda: self.set_wdpa_areas([]))
+		ul.addWidget(self.wdpa_added)
 		f.addRow(tr('Area'), self.wdpa_field)
 		self.wdpa_label = f.labelForField(self.wdpa_field)
 		# administrative units: of FAO GAUL 2025 (levels 1 and 2), searched by name, level and country; or the
@@ -2025,17 +2109,8 @@ class MonitorEODock(QDockWidget):
 		b.clicked.connect(lambda: self.add_admin())
 		row.addWidget(b)
 		ul.addLayout(row)
-		self.admin_added = QWidget()  # the units added and the button that empties them, only with some
-		row = QHBoxLayout(self.admin_added)
-		row.setContentsMargins(0, 0, 0, 0)
-		self.admin_names = QLabel()
-		self.admin_names.setWordWrap(True)
-		row.addWidget(self.admin_names, 1)
-		b = QPushButton(tr('Clear'))
-		b.setToolTip(tr('Take out the units added: the region is again the one chosen in the list'))
-		b.clicked.connect(lambda: self.set_admin_units([]))
-		row.addWidget(b)
-		self.admin_added.hide()
+		self.admin_added = AddedList(lambda i: self.set_admin_units(self.admin_units[:i] + self.admin_units[i + 1:]),
+		                             lambda: self.set_admin_units([]))
 		ul.addWidget(self.admin_added)
 		f.addRow(tr('Unit'), self.admin_field)
 		self.admin_label = f.labelForField(self.admin_field)
@@ -2910,11 +2985,12 @@ class MonitorEODock(QDockWidget):
 	def region_summary(self):
 		"""The region chosen, in a few words (the title of the folded group Region and the line above the tabs)."""
 		kind = self.region_kind.currentData()
-		name = {'layer': lambda: self.layer.currentText(), 'wdpa': lambda: self.wdpa.currentText(),
+		name = {'layer': lambda: self.layer.currentText(),
+		        'wdpa': lambda: wdpa_summary(self.wdpa_areas) or self.wdpa.currentText(),
 		        'admin': lambda: ', '.join(admin_name(text) for text, _ in self.admin_units) or self.admin.currentText(), 'sea': lambda: self.sea.currentText(),
 		        'country': lambda: self.country.text().strip(), 'effis': lambda: self.effis.currentText(),
 		        'ems': lambda: self.ems_code.text().strip().upper()}.get(kind, lambda: '')()
-		return name or self.region_kind.currentText()
+		return name or self.region_kind.currentText() or tr('no region chosen')
 
 	def variable_summary(self):
 		"""The variable and its period (or the ID of the data of Earth Engine), in a few words."""
@@ -3388,7 +3464,6 @@ class MonitorEODock(QDockWidget):
 		except Exception as e:  # not JSON, no analysis...
 			self.message(f'Parameters not applied: {e}', 'Critical', 15)
 			return None
-		reports = list(checked['not_applied']) + reports
 		self.applied = []
 		if key == 'burn':  # the parameters give no layer: no Offset region (none is the default of the services)
 			self.fire_offset.setLayer(None)
@@ -3403,6 +3478,10 @@ class MonitorEODock(QDockWidget):
 					reports += getattr(self, 'put_' + name)(f['value'], f['given'], f['name']) or []
 			except Exception as e:  # a value the field cannot take
 				reports.append(missing(f['name'], f['value'], str(e)))
+		if any(r['name'] == 'region' for r in reports):  # not the region that was there before, which is another one
+			self.clear_region()
+			self.applied.append('the region is now empty, choose one')
+		reports = list(checked['not_applied']) + reports
 		self.show_group(key)
 		what, button = PANEL[key][1].split(' (')[0], PANEL[key][2]
 		text = f"Parameters of {checked['analysis']} applied to {what}: press {button} to compute it" + \
@@ -3512,7 +3591,11 @@ class MonitorEODock(QDockWidget):
 		elif kind == 'file':
 			out = self.file_layer(*v)
 		elif kind == 'wdpa':
-			self.add_choice(self.wdpa, v, f'WDPA {v} (from the parameters: Search gives its name)')
+			added = []
+			for i in v if isinstance(v, list) else [v]:
+				self.add_choice(self.wdpa, i, f'WDPA {i} (from the parameters: Search gives its name)')
+				added.append((self.wdpa.currentText(), i))
+			self.set_wdpa_areas(added if len(added) > 1 else [])
 		elif kind == 'admin':
 			self.admin_level.setCurrentIndex(item_index(self.admin_level, v[0]))
 			units = []
@@ -3563,6 +3646,12 @@ class MonitorEODock(QDockWidget):
 				if not want or any(abs(a - b) > 1e-6 for a, b in zip(want, have)):
 					out.append(missing(key, want, reason.format([round(x, 6) for x in have])))
 		return out
+
+	def clear_region(self):
+		"""No region chosen, when that of some parameters could not be applied: the analyses ask for one (region), instead of
+		computing over the one that the panel had."""
+		self.region_kind.setPlaceholderText(tr('choose the region'))
+		self.region_kind.setCurrentIndex(-1)
 
 	def add_choice(self, box, value, label, test=None):
 		"""Choose VALUE in the list BOX, added to it with LABEL if it has not got it."""
@@ -4154,22 +4243,26 @@ class MonitorEODock(QDockWidget):
 	def region(self):
 		"""Region of the services from the widgets (read in the main thread)."""
 		kind = self.region_kind.currentData()
+		if kind is None:  # see clear_region
+			raise ValueError(tr('choose the region: that of the parameters was not applied'))
 		wgs84 = QgsCoordinateReferenceSystem('EPSG:4326')
 		if kind in ('extent', 'ecoregion', 'biome', 'island', 'sea_point'):
 			canvas = self.iface.mapCanvas()
-			tr = QgsCoordinateTransform(canvas.mapSettings().destinationCrs(), wgs84, QgsProject.instance())
-			r = tr.transformBoundingBox(canvas.extent())
+			to_wgs84 = QgsCoordinateTransform(canvas.mapSettings().destinationCrs(), wgs84, QgsProject.instance())
+			r = to_wgs84.transformBoundingBox(canvas.extent())
 			extent = {'bbox': [r.xMinimum(), r.yMinimum(), r.xMaximum(), r.yMaximum()]}
 			if kind == 'extent':
 				return dict(extent, name=EXTENT_NAME)  # its name in the tables and the charts
-			c = tr.transform(canvas.extent().center())
+			c = to_wgs84.transform(canvas.extent().center())
 			if kind == 'biome':  # its part in the map extent: a whole biome spans continents
 				return {'biome_at': [c.x(), c.y()], 'within': extent}
 			return {CENTER_KEYS[kind]: [c.x(), c.y()]}
 		if kind == 'wdpa':
+			if self.wdpa_areas:
+				return wdpa_region([i for _, i in self.wdpa_areas])
 			if self.wdpa.currentData() is None:
 				raise ValueError('search for a protected area and choose it in the list')
-			return {'wdpa_id': self.wdpa.currentData()}
+			return wdpa_region([self.wdpa.currentData()])
 		if kind == 'admin':
 			if self.admin_units:
 				return admin_region([unit for _, unit in self.admin_units])
@@ -5038,10 +5131,28 @@ class MonitorEODock(QDockWidget):
 				                  ' · ' + tr('only {} vertices, maybe an approximate outline').format(p['VERTICES']) if p.get('COARSE_OUTLINE') else ''),
 				                  int(p['SITE_ID']))
 			what = ('Ramsar site', 'Ramsar sites') if more else ('protected area', 'protected areas')
-			self.message(*found_text(parks, text, *what))
+			add = ': Add puts the one chosen with those of the region' if self.wdpa_areas and parks else ''
+			self.message(*found_text(parks, text, *what, add))
 
 		more = {'designation': 'ramsar'} if self.ramsar.isChecked() else {}
 		self.run_task('Search protected areas', lambda: services.find_protected_areas(text, 30, **more), done)
+
+	def add_wdpa(self):
+		"""Add the protected area chosen in the list Area to those of the region."""
+		area = self.wdpa.currentData()
+		if area is None:
+			self.message('Search for a protected area and choose it in the list, then add it', 'Warning')
+			return
+		if any(i == area for _, i in self.wdpa_areas):
+			self.message('That area is already in the region', 'Info', 4)
+			return
+		self.set_wdpa_areas(self.wdpa_areas + [(self.wdpa.currentText(), area)])
+
+	def set_wdpa_areas(self, added):
+		"""The protected areas ADDED to the region ([(text, ID)]; [] for the one chosen in the list), under the list."""
+		self.wdpa_areas = list(added)
+		self.wdpa_added.put([wdpa_short(text, i) for text, i in self.wdpa_areas], [text for text, _ in self.wdpa_areas])
+		self.refresh_titles()
 
 	def admin_level_changed(self):
 		"""Level 3, the municipalities of Spain: the country is Spain (ESP), greyed out, and the text a name or a code
@@ -5107,8 +5218,7 @@ class MonitorEODock(QDockWidget):
 		"""The administrative UNITS added to the region ([(text, (level, code))]; [] for the one chosen in the list), with
 		their names under the list."""
 		self.admin_units = list(units)
-		self.admin_names.setText(tr('Region: ') + ', '.join(admin_name(text) for text, _ in self.admin_units))
-		self.admin_added.setVisible(bool(self.admin_units))
+		self.admin_added.put([admin_name(text) for text, _ in self.admin_units])
 		self.refresh_titles()
 
 	def search_effis(self):

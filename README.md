@@ -161,6 +161,12 @@ Earth Engine app, which gives it its version and date.
 - **Assistant** (fix): The report in Spanish names every land cover in Spanish: «solo donde la cubierta del suelo es humedales», not «wetlands».
 - **Assistant**: The map of two or more regions has a list, **Go to**, to see each one or all of them. When they are far apart, it opens on the first one: Santoña and Urdaibai, 60 km apart, were two specks.
 - **Assistant** (fix): On a phone, a map that came while the conversation was open was out of place when the results were opened.
+- **QGIS plugin**: The region takes several protected areas, such as a place and its control: **Add** with each one chosen, and **Remove** or **Clear** to take them out. The parameters with several WDPA IDs, saved by any tool, are applied too. **Remove** also works with the administrative units.
+- **QGIS plugin** (fix): When the region of some parameters cannot be applied, the panel is left without a region and asks for one. It computed over the area chosen before.
+- **QGIS plugin**: The charts of several panels, such as the area of three classes by year, are as wide as the window, which opens higher; what does not fit is seen by scrolling. They were too small to read.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app** (fix): Several protected areas of the same name in a region have their WDPA ID in the tables and the charts: «Sierra Nevada (WDPA 389011)». Their rows and lines could not be told apart.
+- **Command line**: The help of `--temporal` says what it does, and in `areas` that a table per year is `--step annual`.
+- **R package** (fix): The columns of `mo_time_series()` come in the order of its help (region, date, value, n_pixels, n_images, coverage), and so do those of `mo_compare_series()` and `mo_transect()`.
 
 ### [v0.3.166](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.166) · 2027-01-01 · package 0.3.176
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app**: The warning of the steps with data on a part of the region names the pixel filter that removes most of the lowest one, and how to turn it off, in the series, the trends, the comparisons, the anomalies, the recovery and the area by class of each step: over the lava of La Palma, «In 2022, the lowest one: the water filter removes 66% of Lava 2021... --no-water... Or remove only the permanent water... --water permanent». It only said not to compare them.
