@@ -7,7 +7,7 @@
 mo_rgb_map(
   region,
   variable,
-  sensor,
+  sensor = NULL,
   start = NULL,
   end = NULL,
   metric = NULL,

@@ -1223,8 +1223,9 @@ def fix_args(name, args, tools):
 		out['temporal'] = TEMPORAL_ALIASES[out['temporal']]
 	if '/' in str(out.get('variable', '')) and (out.get('collection') or out.get('image')):
 		out = {k: v for k, v in out.items() if k not in ('variable', 'sensor')}  # an ID as variable: no variable has '/'
-	if out.get('variable') and not out.get('sensor') and 'sensor' in props and catalog.only_sensor(out['variable']):
-		out['sensor'] = catalog.only_sensor(out['variable'])  # its only one, which the titles name
+	for name_, sensor in (('variable', 'sensor'), ('other_variable', 'other_sensor')):  # its only one, which the titles name
+		if out.get(name_) and not out.get(sensor) and sensor in props and catalog.only_sensor(out[name_]):
+			out[sensor] = catalog.only_sensor(out[name_])
 	if out.get('variable'):  # with its own band and unit, and the collection only if it is one of its entries in the
 		# catalog (e.g. NDWI of MODIS/061/MOD09A1, BURNDATE of ESA/CCI/FireCCI/5_1: without it, the first entry)
 		keep = False

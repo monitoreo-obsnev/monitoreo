@@ -3031,9 +3031,10 @@ mo_map_figure <- function(region, variable = NULL, sensor = NULL, start = NULL, 
 #' mo_rgb_map(mo_wdpa(389011), "NDVI", "Landsat", "2023-06-01", "2023-08-31", metric = "max")
 #' }
 #' @export
-mo_rgb_map <- function(region, variable, sensor, start = NULL, end = NULL, metric = NULL, temporal = "period",
+mo_rgb_map <- function(region, variable, sensor = NULL, start = NULL, end = NULL, metric = NULL, temporal = "period",
                        interannual = "mean", season = NULL, quality = NULL, vmin = NULL, vmax = NULL,
                        thumbnail = NULL, collection = NULL, where = NULL, percentiles = NULL) {
+  check_data(variable, sensor, collection)
   res <- services()$rgb_map(region = region, variable = variable, sensor = sensor, start = start, end = end,
                             metric = metric, temporal = temporal, interannual = interannual, season = season,
                             quality = quality, vmin = vmin, vmax = vmax, thumbnail = thumbnail, collection = collection,
@@ -3630,10 +3631,11 @@ mo_download_image <- function(region, variable = NULL, sensor = NULL, start = NU
 #' ndvi <- mo_download_image(region, "NDVI", "Sentinel-2", "2023-06-01", "2023-08-31", "ndvi.tif")
 #' }
 #' @export
-mo_download_rgb <- function(region, variable, sensor, start = NULL, end = NULL, path, metric = NULL,
+mo_download_rgb <- function(region, variable, sensor = NULL, start = NULL, end = NULL, path, metric = NULL,
                             temporal = "period", interannual = "mean", season = NULL, quality = NULL,
                             resolution = NULL, crs = "auto", clip = TRUE, collection = NULL, where = NULL,
                             percentiles = NULL, vmin = NULL, vmax = NULL) {
+  check_data(variable, sensor, collection)
   res <- services()$download_rgb(region = region, variable = variable, sensor = sensor, start = start, end = end,
                                  metric = metric, temporal = temporal, interannual = interannual, season = season,
                                  quality = quality, resolution = resolution, crs = crs, path = path.expand(path),

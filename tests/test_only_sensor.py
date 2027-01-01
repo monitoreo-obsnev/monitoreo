@@ -58,9 +58,29 @@ def test_the_mcp_server_names_its_files_with_the_only_sensor(monkeypatch, tmp_pa
 
 def test_the_assistant_takes_the_only_sensor():
 	tools = [{'function': {'name': 'time_series', 'parameters': {'properties': {
-		'region': {'type': 'object'}, 'variable': {'type': 'string'}, 'sensor': {'type': 'string'}}}}}]
+		'region': {'type': 'object'}, 'variable': {'type': 'string'}, 'sensor': {'type': 'string'},
+		'other_variable': {'type': 'string'}, 'other_sensor': {'type': 'string'}}}}}]
 	assert assistant.fix_args('time_series', {'variable': 'SPEI12'}, tools)['sensor'] == 'SPEIbase'
 	assert 'sensor' not in assistant.fix_args('time_series', {'variable': 'NDVI'}, tools)
+	got = assistant.fix_args('time_series', {'variable': 'NDVI', 'sensor': 'Modis', 'other_variable': 'SPEI12'}, tools)
+	assert got['other_sensor'] == 'SPEIbase'
+
+
+def test_the_true_colour_takes_the_only_sensor(monkeypatch):
+	monkeypatch.setattr(mcp, '_ready', lambda: None)
+	monkeypatch.setattr(services, 'quota_warning', lambda *a, **k: None)
+	monkeypatch.setattr(services, 'rgb_map', lambda region, variable, sensor, *a, **k: {'title': f'{variable} {sensor}'})
+	assert 'TCW Landsat' in str(mcp.rgb_map(REGION, 'TCW', start='2024-06-01', end='2024-06-30', quick=True))
+	with pytest.raises(Exception, match='give the sensor of NDVI'):
+		mcp.rgb_map(REGION, 'NDVI', start='2024-06-01', end='2024-06-30', quick=True)
+
+
+def test_the_readme_says_the_series_starts_with_the_reference_only_if_it_does():
+	from monitoreo import report
+	args = {'region': REGION, 'variable': 'LSWI', 'sensor': 'Landsat', 'start': '1985-06-01', 'end': '2026-12-31', 'step': 'annual'}
+	reference = ['1985-01-01', '2014-12-31']
+	said = lambda start: dict(report.item_facts('anomalies', args, {'reference': reference, 'start': start}))['Reference']  # noqa: E731
+	assert 'starts with it' not in said('1985-06-01') and 'starts with it, on 1985-01-01' in said('1985-01-01')
 
 
 @pytest.fixture

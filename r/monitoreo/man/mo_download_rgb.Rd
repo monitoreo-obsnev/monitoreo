@@ -7,7 +7,7 @@
 mo_download_rgb(
   region,
   variable,
-  sensor,
+  sensor = NULL,
   start = NULL,
   end = NULL,
   path,

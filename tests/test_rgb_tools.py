@@ -171,7 +171,7 @@ def test_the_mcp_server_maps_the_true_colour(mcp, monkeypatch, tmp_path):
 		        'bounds': REGION['bbox'], 'thumbnail': thumbnail}
 
 	monkeypatch.setattr(services, 'rgb_map', services._cited(rgb_map))
-	out = mcp.rgb_map(REGION, 'NDVI', 'Sentinel-2', *JUNE, season=['06-01', '06-30'], vmin=0.02, vmax=0.25,
+	out = mcp.rgb_map(REGION, 'NDVI', 'Sentinel-2', start=JUNE[0], end=JUNE[1], season=['06-01', '06-30'], vmin=0.02, vmax=0.25,
 	                  where=ABOVE)
 	assert len(out) == 2 and isinstance(out[1], mcp.Image)  # the answer and its preview
 	call = calls[-1]
@@ -187,7 +187,7 @@ def test_the_mcp_server_maps_the_true_colour(mcp, monkeypatch, tmp_path):
 	assert {'esa_s2_l2a', 'gorelick2017', 'monitoreo'} <= ids and 'tucker1979' not in ids  # not the NDVI formula
 	assert answer['credits'][0] == 'Contains modified Copernicus Sentinel data 2021'
 	assert 'Copernicus WorldDEM-30' in answer['credits'][1]  # that of the elevation of where
-	out = mcp.rgb_map(REGION, 'NDVI', 'Sentinel-2', *JUNE, quick=True)  # only the tiles, at once
+	out = mcp.rgb_map(REGION, 'NDVI', 'Sentinel-2', start=JUNE[0], end=JUNE[1], quick=True)  # only the tiles, at once
 	assert len(out) == 1 and calls[-1]['thumbnail'] is None and calls[-1]['quick'] is True
 	assert json.loads(out[0])['max'] == 0.3
 	assert not (tmp_path / 'calls.jsonl').exists()  # tiles are no file: not in the log of publish_report
@@ -215,7 +215,7 @@ def test_the_mcp_server_downloads_the_true_colour(mcp, monkeypatch, tmp_path):
 		        'bands': list(sensors.RGB_BANDS), 'min': 0.01, 'max': 0.31}
 
 	monkeypatch.setattr(services, 'download_rgb', services._cited(download_rgb))
-	answer = json.loads(mcp.download_rgb(REGION, 'NDVI', 'Landsat', *JUNE, metric='p50', temporal='annual',
+	answer = json.loads(mcp.download_rgb(REGION, 'NDVI', 'Landsat', start=JUNE[0], end=JUNE[1], metric='p50', temporal='annual',
 	                                     interannual='median', quality={'snow': False}, resolution=60, where=ABOVE))
 	call = calls[-1]
 	assert (call['metric'], call['temporal'], call['interannual'], call['quality']) == \
@@ -240,13 +240,13 @@ def test_the_refusals_reach_the_mcp_client(mcp, tmp_path):
 	"""What has no true colour reaches the client as an error with the message of services (the real ones, which
 	refuse before Earth Engine), not as an image."""
 	with pytest.raises(mcp.ToolError, match=r'ValueError: NDVI \(Modis\) has no true colour: only the variables of'):
-		mcp.rgb_map(REGION, 'NDVI', 'Modis', *JUNE)
+		mcp.rgb_map(REGION, 'NDVI', 'Modis', start=JUNE[0], end=JUNE[1])
 	with pytest.raises(mcp.ToolError, match='not a colour'):
-		mcp.download_rgb(REGION, 'NDVI', 'Sentinel-2', *JUNE, metric='sum')
+		mcp.download_rgb(REGION, 'NDVI', 'Sentinel-2', start=JUNE[0], end=JUNE[1], metric='sum')
 	with pytest.raises(mcp.ToolError, match='burn_severity'):
-		mcp.download_rgb(REGION, 'RBR', 'Sentinel-2', *JUNE)
+		mcp.download_rgb(REGION, 'RBR', 'Sentinel-2', start=JUNE[0], end=JUNE[1])
 	with pytest.raises(mcp.ToolError, match="burn_severity and index 'RdNBR'"):
-		mcp.rgb_map(REGION, 'RdNBR', 'Modis', *JUNE)
+		mcp.rgb_map(REGION, 'RdNBR', 'Modis', start=JUNE[0], end=JUNE[1])
 	args = {'region': REGION, 'variable': 'PRECIP', 'sensor': 'TerraClimate', 'start': JUNE[0], 'end': JUNE[1],
 	        'metric': 'mean'}
 	with pytest.raises(mcp.ToolError, match=r'PRECIP \(TerraClimate\) has no true colour'):
@@ -295,7 +295,7 @@ def test_the_tools_of_the_true_colour_in_the_mcp_server(mcp):
 	tools = {t.name: t for t in asyncio.run(mcp.server.list_tools())}
 	for name in ('rgb_map', 'download_rgb'):
 		schema = getattr(tools[name], 'input_schema', None) or tools[name].inputSchema  # mcp 2.x or 1.x
-		assert schema['required'] == ['region', 'variable', 'sensor', 'start', 'end'], name
+		assert schema['required'] == ['region', 'variable', 'start', 'end'], name
 	text = ' '.join(mcp.INSTRUCTIONS.split())
 	assert 'rgb_map (tiles and preview) and download_rgb (GeoTIFF)' in text and 'rgb in list_variables' in text
 	assert 'not yet the true colour of download_rgb' in mcp.publish_report.__doc__

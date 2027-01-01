@@ -3423,9 +3423,12 @@ class MonitorEODock(QDockWidget):
 			box.setObjectName(f'monitoreo_{key}')
 		rule = f' QGroupBox#{box.objectName()}::title {{ color: {theme.alert()}; }}'
 		box.setStyleSheet(box.styleSheet().replace(rule, '') + rule)
-		timer = QTimer(box)  # deleted with the group
-		timer.setSingleShot(True)
-		timer.timeout.connect(lambda: box.setStyleSheet(box.styleSheet().replace(rule, '')))
+		timer = box.findChild(QTimer, 'colour')  # one for each group, started again by a second time
+		if timer is None:
+			timer = QTimer(box)  # deleted with the group
+			timer.setObjectName('colour')
+			timer.setSingleShot(True)
+			timer.timeout.connect(lambda: box.setStyleSheet(box.styleSheet().replace(rule, '')))
 		timer.start(4000)
 
 	def choose(self, box, value, name, given=True):
