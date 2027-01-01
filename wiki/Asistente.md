@@ -827,6 +827,10 @@ suelo del parque de 2006 a 2018 según CORINE?» da un diagrama de Sankey y las 
 cada ecorregión del parque» da las de cada ecorregión con su bioma y sus colores, y las de cada bioma (ver
 [Ecorregiones y biomas](#ecorregiones-y-biomas)).
 
+En una tendencia, debajo de la respuesta hay una línea escrita por MonitorEO con las hectáreas que daría solo el azar, para compararlas
+con las que salen. Pide «una tasa de falsos descubrimientos del 10 %» para tener solo las tendencias significativas con esa tasa (con los modelos en la nube). Ver
+[Conceptos](Conceptos#hectáreas-esperadas-por-azar-en-la-tendencia).
+
 **El mapa de las clases.** Debajo de su gráfico, el resultado tiene el mapa de las clases, con los cortes en su leyenda y
 los colores de la tabla; también está en el informe. Enseña dónde están las hectáreas, y así puedes comprobar que son el
 agua del embalse y no las sombras de sus laderas, y si el corte es bueno. En el mapa interactivo, **Capa** enseña el color

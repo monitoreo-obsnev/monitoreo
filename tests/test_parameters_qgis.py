@@ -865,6 +865,14 @@ def test_the_defaults_of_the_parameters_not_given(plugin):
 	_, fields, reports = plugin.dock.panel_fields('area_by_class', {'region': {'country': 'ESP'}, 'variable': 'NDVI',
 	                                                                 'sensor': 'Landsat', 'trend': True})
 	assert reports == [] and fields['trend_metric']['value'] == 'mean' and fields['area_kind']['value'] == 'trend'
+	assert not fields['trend_fdr']['value']
+	trend = {'region': {'country': 'ESP'}, 'variable': 'NDVI', 'sensor': 'Landsat', 'trend': True}
+	_, fields, reports = plugin.dock.panel_fields('area_by_class', dict(trend, alpha=0.05))
+	assert reports == []  # the one of its classes
+	_, fields, reports = plugin.dock.panel_fields('area_by_class', dict(trend, fdr=0.2))
+	assert reports == [] and fields['trend_fdr']['value'] == 0.2
+	_, fields, reports = plugin.dock.panel_fields('area_by_class', dict(trend, alpha=0.01))
+	assert [r['name'] for r in reports] == ['alpha']
 
 
 def test_names_in_any_case_as_check_the_services_and_the_app(plugin, monkeypatch, tmp_path):

@@ -10,7 +10,7 @@ tests/test_report_es.py checks that nothing is left in English in the facts that
 import os
 import re
 
-from . import landcover, publish, report, warnings_es, wiki
+from . import classes, landcover, publish, report, warnings_es, wiki
 from .publish import MONTHS, MONTHS_ES, MONTHS_SHORT, SEVERITY_CLASSES_ES, STEPS_ES, UNIT_WORDS_ES
 
 ZONAL = ', como las estadísticas zonales por grupo de geemap'
@@ -125,8 +125,8 @@ METHODS = {
 	                       'tendencia de las hectáreas de cada clase: la pendiente de Sen y la prueba de Mann-Kendall, y MK-AR1 por si cada año '
 	                       'depende del anterior.',
 	'area_by_class_trend': 'La tendencia en cada píxel (prueba de Mann-Kendall, véase Prueba de tendencia, y pendiente de Sen '
-	                       'de los valores anuales) en tres clases: descenso significativo (valor p menor que alpha, pendiente '
-	                       'menor que 0), sin tendencia significativa y aumento significativo; la superficie real de cada píxel '
+	                       'de los valores anuales) en tres clases: descenso significativo (valor p menor que alpha, o como mucho '
+	                       'el umbral de la tasa de falsos descubrimientos, pendiente menor que 0), sin tendencia significativa y aumento significativo; la superficie real de cada píxel '
 	                       'sumada por clase sobre cada entidad; % de la superficie con tendencia (2 años o más con datos).',
 	'static': 'Una capa fija, sin fechas: su valor en cada píxel (sin periodo, métrica temporal ni filtros de píxel).',
 	'categorical': 'Una capa fija categórica, sin fechas: la clase de cada píxel (su código), los polígonos del conjunto de datos '
@@ -225,6 +225,7 @@ LABELS = {
 	'Majority class': 'Clase mayoritaria', 'Mean': 'Media', 'Median': 'Mediana', 'Std. dev.': 'Desv. típica',
 	'Min.': 'Mín.', 'Max.': 'Máx.', 'File': 'Archivo', 'Discarded pixels': 'Píxeles descartados', 'Class': 'Clase',
 	'Biome': 'Bioma', 'Land cover': 'Cubierta del suelo', 'From': 'De', 'To': 'A', 'Hectares': 'Hectáreas', 'Hectares without data': 'Hectáreas sin datos',
+	'Hectares expected by chance': 'Hectáreas esperadas por azar', 'Expected by chance': 'Esperado por azar', 'Expected to be false': 'Falsas esperadas',
 	'% of the area with classes': '% de la superficie con clases', 'Distance (m)': 'Distancia (m)',
 	'Elevation (m)': 'Elevación (m)', 'Elevation': 'Elevación', 'Longitude': 'Longitud', 'Latitude': 'Latitud',
 	'Severity class': 'Clase de severidad', 'dNBR from': 'dNBR desde', 'dNBR to': 'dNBR hasta',
@@ -526,6 +527,7 @@ RULES = {
 		(r'^(\S+) in the map: ', r'\1 en el mapa: '), (r'; and (\S+) more$', r'; y \1 más'), (r'^cut at ', 'cortada en '),
 		(r' \(a value equal to a break goes to the class above it\)$', ' (un valor igual a un límite va a la clase de encima)'),
 		(r'^significant decrease, no significant trend and significant increase', 'descenso significativo, sin tendencia significativa y aumento significativo'),
+		(r'at the false discovery rate q = (\S+) of Benjamini-Hochberg', r'con la tasa de falsos descubrimientos q = \1 de Benjamini-Hochberg'),
 		(r'^those of the map, each with its broad land cover', 'las del mapa, cada una con su cubierta general'),
 		*[(re.escape(en), es) for en, es in CROSSWALKS.items()],
 		(r'(?<=\d), (?=-?\d)', '; ')],
@@ -727,6 +729,8 @@ def fact(name, text, args=None, result=None, names=None):
 		out = no_data((result or {}).get('no_data')) or text
 	elif name == 'Method':
 		out = method(text)
+	elif name in ('Expected by chance', 'Expected to be false') and isinstance((result or {}).get('by_chance'), dict):
+		out = chance_text(result['by_chance'])
 	if out is None:
 		kind = re.sub(r' \(.*\)$', '', name) if name.startswith('Changed') else name
 		out, kept = _class_names(text) if RULES.get(kind) is _WHERE or kind == 'Classes of the land cover map' else (text, [])
@@ -796,7 +800,7 @@ def area_rows(result):
 	rows = result.get('rows') or []
 	if not (result.get('note') and result.get('csv') and os.path.isfile(result['csv'])):
 		return rows
-	names = ('class', 'ha', 'percent', 'coverage', 'no_data_ha', 'n_images', 'partial', 'low_coverage')
+	names = ('class', 'ha', 'percent', 'coverage', 'by_chance_ha', 'no_data_ha', 'n_images', 'partial', 'low_coverage')
 	return [{**r, **{k: None if r[k] in (None, '') else float(r[k]) for k in names if k in r and k != 'class' or k == 'class' and
 	                 re.fullmatch(r'-?[\d.]+', r.get(k) or '')}} for r in publish._read_csv(result['csv'])]
 
@@ -864,3 +868,37 @@ def words(found):
 		if known:
 			out[name] = known
 	return out
+
+
+def chance_text(info):
+	"""classes.chance_text in Spanish: the hectares of the classes of a trend expected by chance (INFO: classes.by_chance)."""
+	def num(v, spec=None):
+		return number(classes.chance_number(v, spec))
+	ar1 = info.get('test') == 'mk-ar1'
+	down, up, tested = (num(info[k]) for k in ('decrease_ha', 'increase_ha', 'tested_ha'))
+	if info.get('fdr') is not None:
+		q, share = num(info['fdr'], 'g'), num(100 * info['fdr'], '.3g')
+		both, false = info['decrease_ha'] + info['increase_ha'], info['false_ha']
+		if info.get('m') == 0:
+			return f'Tasa de falsos descubrimientos q = {q} (Benjamini-Hochberg): ningún píxel con un valor p que comparar.'
+		if not both:
+			least = info.get('min_q')
+			return (f'Ningún píxel es significativo con la tasa de falsos descubrimientos q = {q} (Benjamini-Hochberg)' + (
+				f'; la menor q con alguno es {num(least, ".3g")}' if least else '') + '. Eso no prueba que no haya tendencia: con '
+				'pocos años solo se ven las fuertes.')
+		p = f", p ≤ {num(info['p_star'], '.3g')}" if info.get('p_star') else ''
+		less, which = min((info['decrease_ha'], 'descenso'), (info['increase_ha'], 'aumento'))
+		return (f'Tasa de falsos descubrimientos q = {q} (Benjamini-Hochberg{p}): en muchas regiones parecidas, de media sería falso como '
+		        f'mucho el {share} % de lo significativo; de las {num(both)} ha significativas de aquí, unas {num(false)} ha, entre descensos '
+		        'y aumentos. Es una media, no un límite: en una sola región puede ser mucho más' + (
+		        ', y es algo más si cada año depende del anterior (mk-ar1 corrige la mayor parte, no todo)' if ar1 else
+		        ', y es más si cada año depende del anterior (la prueba mk-ar1 corrige la mayor parte)') + '.' + (
+		        f' Las {num(less)} ha de {which} son menos que esas: todas podrían ser falsas.' if 0 < less < false else ''))
+	a, share, every, half = num(info['alpha'], 'g'), num(100 * info['share'], '.2g'), num(info['expected_ha']), num(info['expected_ha'] / 2)
+	few = f", pues con {info['years']} años la prueba da menos del {num(100 * info['alpha'], 'g')} %" if info['share'] < info['alpha'] else ''
+	return (f'Esperado por azar: si ningún píxel tuviera tendencia, unas {every} ha (el {share} % de las {tested} ha analizadas{few}) '
+	        f'tendrían igualmente p < {a}, {half} ha de descenso y {half} ha de aumento; aquí son {down} ha y {up} ha. Es una '
+	        'media, no un límite: los píxeles vecinos cambian juntos, y en una sola región el azar puede dar mucho más o mucho '
+	        'menos' + (', y da algo más si cada año depende del anterior (mk-ar1 corrige la mayor parte, no todo)' if ar1 else
+	        ', y da más si cada año depende del anterior (la prueba mk-ar1 corrige la mayor parte)') +
+	        '. La tasa de falsos descubrimientos (fdr) limita, de media, la parte falsa de lo significativo.')

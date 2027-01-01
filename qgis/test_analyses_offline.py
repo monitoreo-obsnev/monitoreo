@@ -185,7 +185,11 @@ def area_by_class(region, csv=None, **opts):
 	                                (1, 'significant increase', 10.0, 10.0))]
 	with open(csv, 'w') as f:
 		f.write('region,class,label,ha,percent\n')
+	chance = classes.by_chance([('extent', {-1: 10.0, 0: 80.0, 1: 10.0})], 0.05, 'mk', 20,
+	                           {'q': opts['fdr'], 'p_star': 0.01, 'm': 100} if opts.get('fdr') else None)
+	rows = rows if opts.get('fdr') else classes.add_chance(rows, 0.05)
 	return {'rows': rows, 'mode': 'trend', 'scale': 250.0, 'unit': '', 'title': 'Area of each class', 'csv': csv,
+	        'by_chance': dict(chance, text=classes.chance_text(chance)),
 	        'classes': [{'class': r['class'], 'label': r['label'], 'colour': c}
 	                    for r, c in zip(rows, ('d7191c', 'bdbdbd', '1a9641'))], 'references': [], 'credits': []}
 
@@ -559,9 +563,18 @@ assert res['kind'] == 'areas' and res['label'].startswith('Area by class: NDVI')
 dlg = dock.series_dialogs[dock.series.index(res)]
 table = dlg.findChild(QTableWidget)
 headers = [table.horizontalHeaderItem(i).text() for i in range(table.columnCount())]
-assert headers == ['Region', 'Class', 'Hectares', '% of the area with classes'], headers
+assert headers == ['Region', 'Class', 'Hectares', '% of the area with classes', 'Hectares expected by chance'], headers
+assert 'about 5.0 ha (5 % of the 100 ha tested)' in dlg.findChild(QLabel, 'areas_chance').text()
+assert calls[-1]['fdr'] is None
 assert table.rowCount() == 3 and not table.item(0, 1).icon().isNull()  # the colour of the class
 print('window of the areas:', dlg.windowTitle(), headers)
+dock.trend_fdr.setChecked(True)  # the false discovery rate of Trends, also of its classes
+dock.run_areas()
+wait()
+assert calls[-1]['fdr'] == dock.trend_fdr_q.value() == 0.1, calls[-1]
+dlg = dock.series_dialogs[len(dock.series) - 1]
+assert 'would be false' in dlg.findChild(QLabel, 'areas_chance').text()
+dock.trend_fdr.setChecked(False)
 
 # Gradients: the statistics of each elevation band, and the profile along the selected line of a layer
 assert dock.zone_variable.currentText().startswith('ELEVATION · Copernicus')

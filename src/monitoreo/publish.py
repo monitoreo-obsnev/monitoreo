@@ -533,6 +533,10 @@ def _result_of(tool, args, path):
 	columns = _columns(path) if table else set()
 	if tool == 'area_by_class' and {'from_label', 'to_label'} <= columns:
 		out['mode'] = 'transitions'
+	if tool == 'area_by_class' and args.get('trend') and {'class', 'ha'} <= columns:
+		chance = _chance_of(path, args)
+		if chance:
+			out['by_chance'] = chance
 	if 'zone_label' in columns and tool != 'trend_table':
 		out['stats'] = [s for s in _list(args.get('stats')) or services.REGION_STATS if s in columns]
 	if not (args.get('variable') or args.get('collection') or args.get('image')):
@@ -557,6 +561,21 @@ def _result_of(tool, args, path):
 	except (ValueError, KeyError, TypeError) as e:
 		warnings.warn(NoParametersWarning(f'{os.path.basename(path)}: its unit and its data are not said: {e}'), stacklevel=2)
 	return out
+
+
+def _chance_of(path, args):
+	"""The hectares expected by chance (monitoreo.classes.by_chance) of the CSV at PATH of the classes of a trend, computed with
+	ARGS; None without any hectares."""
+	from . import classes
+	with open(path, newline='', encoding='utf-8-sig') as f:
+		rows = [(int(float(r['class'])), float(r['ha'])) for r in csv.DictReader(f) if r.get('class') and r.get('ha')]
+	fdr = float(args['fdr']) if args.get('fdr') else None  # its threshold is not in the CSV
+	years = None
+	if args.get('start') and args.get('end'):  # those of the period, as the CSV does not tell which have data
+		years = int(str(args['end'])[:4]) - int(str(args['start'])[:4]) + 1
+	info = classes.by_chance([('', {c: h}) for c, h in rows], float(args.get('alpha') or 0.05), str(args.get('test') or 'mk').lower(),
+	                         years, fdr and {'q': fdr})
+	return info and dict(info, text=classes.chance_text(info))
 
 
 def _note_more_data(args, given, own):
@@ -867,7 +886,7 @@ def _title_es(tool, args):
 				f'la tendencia del periodo de 16 días {part} de {var}'
 		elif args.get('breaks') is not None and args.get('step') in AREA_STEPS:
 			what += f", {AREA_STEPS[args['step']][1]}"
-		return f'Superficie de cada clase de {what}{dated}'
+		return f"Superficie de cada clase de {what}{dated}{fdr_text(args, 'es')}"
 	return var or 'Resultado'
 
 
@@ -878,6 +897,14 @@ def significant_text(args, lang='en'):
 	level = level.replace('.', ',') if _es(lang) else level
 	what = f'p < {level}' if args.get('alpha') else f'FDR q = {level}, Benjamini-Hochberg' if args.get('fdr') else ''
 	return f", {'solo píxeles significativos' if _es(lang) else 'significant pixels only'} ({what})" if what else ''
+
+
+def fdr_text(args, lang='en'):
+	"""The false discovery rate of the classes of a trend of the call ARGS, for its title: ', FDR q = 0.1'; '' without it."""
+	if not args.get('trend') or not args.get('fdr'):
+		return ''
+	level = f"{float(args['fdr']):g}"
+	return f", FDR q = {level.replace('.', ',') if _es(lang) else level}"
 
 
 def filtered(title, args, lang='en'):
@@ -975,7 +1002,7 @@ def _default_title(tool, args, lang='en'):
 				f'the trend of 16-day period {part} of {var}'
 		elif args.get('breaks') is not None and args.get('step') in AREA_STEPS:
 			what += f", {AREA_STEPS[args['step']][0]}"
-		return f'Area of each class of {what}' + (f', {period}{season}' if period and not is_static(args) else '')
+		return f'Area of each class of {what}' + (f', {period}{season}' if period and not is_static(args) else '') + fdr_text(args)
 	return var or 'Result'
 
 

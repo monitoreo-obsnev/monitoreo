@@ -460,7 +460,8 @@ def cite(tool, args=None, date=None, datasets=()):
 	years = [str(args.get(k) or '')[:4] for k in ('start', 'end')]
 	if tool == 'trend_table' and all(y.isdigit() for y in years) and int(years[1]) - int(years[0]) >= 19:
 		ids += _methods('trends_change')  # the change of the trend within the period (trends.CHANGE_YEARS, 20 years or more)
-	if tool in ('trend_map', 'download_trend', 'compare_map', 'download_comparison') and args.get('fdr'):  # Benjamini-Hochberg, and Wilks 2016 on maps
+	if tool in ('trend_map', 'download_trend', 'compare_map', 'download_comparison') and args.get('fdr') or \
+		tool == 'area_by_class' and args.get('trend') and args.get('fdr'):  # Benjamini-Hochberg, and Wilks 2016 on maps
 		ids += _methods('trends_fdr')
 	if tool in ('compare_map', 'download_comparison') and args.get('z') and args.get('detrend'):  # the prediction of a line
 		ids += _methods('z_detrend')
@@ -508,6 +509,8 @@ def cite(tool, args=None, date=None, datasets=()):
 		if args.get('breaks') is not None and not args.get('trend') and args.get('step') == 'annual' and \
 				_steps_by_year(args) >= classes.TREND_YEARS:
 			ids += _test_methods('mk-ar1')  # the trend of the hectares of each class (classes.hectares_trend)
+		if args.get('trend'):  # the area expected by chance, and why it says little about a single region
+			ids += ['wilks2016']
 	if tool == 'map_figure':
 		ids += _methods('map_figure')
 	if tool == 'time_series' and args.get('doy'):  # a line per year, or the profile, over the days of the year

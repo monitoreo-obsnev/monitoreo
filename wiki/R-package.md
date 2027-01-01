@@ -406,6 +406,10 @@ With `breaks` and `step` (`"annual"`, `"monthly"` or `"16-day"`), the hectares o
 and class, with the attribute `summary` (the first, lowest, highest and last step of each class, their changes and, by years, the trend of its hectares: `trend_slope`, `trend_p_value`, `trend_p_ar1`); `mo_plot()`
 draws them. See [Concepts](Concepts#area-by-class-through-time).
 
+With `trend = TRUE`, it prints the hectares that chance alone would give (attribute `by_chance`, column `by_chance_ha`); with `fdr = 0.1`,
+instead of `alpha`, the trends significant at that false discovery rate and how many of their hectares are expected to be false (see
+[Concepts](Concepts#hectares-expected-by-chance-in-the-trend)).
+
 A data.frame with the hectares and % of each class (see [Concepts](Concepts#area-by-class)); for a land cover map, the
 attribute `by_landcover` has those of each broad land cover. With a categorical layer (`"ECOREGION"`, `"BIOME"`)
 without `breaks` or `trend`, its own classes with area in the region, with their colours; the ecoregions with their

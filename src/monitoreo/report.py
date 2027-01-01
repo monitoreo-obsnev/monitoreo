@@ -153,7 +153,8 @@ METHODS = {
 	                       'marked and left out of the first, lowest, highest and last ones. By years, with 10 of them or more, the trend of the '
 	                       "hectares of each class: Sen's slope and the Mann-Kendall test, and MK-AR1 if each year depends on the one before.",
 	'area_by_class_trend': "The trend on each pixel (Mann-Kendall test, see Trend test, and Sen's slope of the yearly "
-	                       'values) in three classes: significant decrease (p-value below alpha, slope below 0), no significant trend, '
+	                       'values) in three classes: significant decrease (p-value below alpha, or at most the threshold of the false '
+	                       'discovery rate, slope below 0), no significant trend, '
 	                       'and significant increase; the true area of each pixel summed by class over each feature; % '
 	                       'of the area with a trend (2 years or more with data).',
 	'static': 'A fixed layer, without dates: its value on each pixel (no period, temporal metric or pixel filters).',
@@ -256,7 +257,7 @@ TABLES = {
 	                              ('landcover', 'Land cover'),
 	                              ('value_from', 'From{u}'), ('value_to', 'To{u}'), ('ha', 'Hectares'),
 	                              ('percent', '% of the area with classes'), ('coverage', 'Coverage'),
-	                              ('no_data_ha', 'Hectares without data')]),
+	                              ('no_data_ha', 'Hectares without data'), ('by_chance_ha', 'Hectares expected by chance')]),
 	'transect': (('rows',), [('distance_m', 'Distance (m)'), ('value', 'Value{u}'), ('elevation', 'Elevation (m)'),
 	                         ('lon', 'Longitude'), ('lat', 'Latitude')]),
 	'area_by_class_transitions': (('rows',), [('region', 'Region'), ('from_label', 'From'), ('to_label', 'To'),
@@ -1114,7 +1115,12 @@ def item_facts(tool, args, result=None, names=None):
 		                         + (f' {unit}' if unit else '') + ' (a value equal to a break goes to the class above it)'))
 	if tool == 'area_by_class' and args.get('trend'):
 		facts.append(('Classes', f"significant decrease, no significant trend and significant increase "
-		                         f"({_test_short(args)}, p < {_num(args.get('alpha') or 0.05)})"))
+		                         f"({_test_short(args)}, " + (
+			f"at the false discovery rate q = {_num(args['fdr'])} of Benjamini-Hochberg)" if args.get('fdr') else
+			f"p < {_num(args.get('alpha') or 0.05)})")))
+		chance = result.get('by_chance')
+		if isinstance(chance, dict) and chance.get('text'):  # classes.by_chance: of the hectares, how many chance alone gives
+			facts.append(('Expected to be false' if args.get('fdr') else 'Expected by chance', chance['text']))
 	if tool == 'timelapse' and result.get('n_frames'):
 		empty = sum(1 for f in result.get('frames') or [] if not f.get('images'))
 		facts.append(('Frames', f"{_num(result['n_frames'])}, {_num(result.get('fps') or 1)} per second"
