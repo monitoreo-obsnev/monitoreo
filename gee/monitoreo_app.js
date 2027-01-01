@@ -5567,7 +5567,7 @@ var CATALOG = {
     [
      "CSIC/SPEI/2_11",
      "1901-01-01",
-     "2025-01-01",
+     "2024-12-01",
      "SPEIbase"
     ]
    ],
@@ -29215,9 +29215,16 @@ var MonitorEO = (function () {
 		return reference[0] < start ? reference[0] : start;
 	}
 
-	// anomalies.extended: the text of the note of a REFERENCE that begins before START, or null
-	function anomalyExtended(start, reference) {
-		return reference[0] >= start ? null : 'the reference starts before the period (' + start + '), so the series starts ' +
+	// anomalies._first_day: the first day of the series of a period from START with SEASON
+	function firstDay(start, season) {
+		return iso(windows([start, (Number(start.slice(0, 4)) + 2) + '-12-31'], season)[0][1]);
+	}
+
+	// anomalies.extended: the text of the note of a REFERENCE that begins before START, or null, also if no day of SEASON
+	// is between both (the first summer is the same)
+	function anomalyExtended(start, reference, season) {
+		if (reference[0] >= start || firstDay(reference[0], season) === firstDay(start, season)) return null;
+		return 'the reference starts before the period (' + start + '), so the series starts ' +
 			'on ' + reference[0] + ': its steps and episodes before the period are in the result too (in_reference says ' +
 			'which steps are of the reference)';
 	}
@@ -36043,7 +36050,7 @@ var MonitorEO = (function () {
 		var s = specOf();
 		var a = mo.anomalyCheck(state.step, s.period[0], s.period[1], anomalyReference(), state.anomalyThreshold);
 		var step = a[0], ref = a[1], threshold = a[2], minYears = a[3];
-		var before = mo.anomalyExtended(s.period[0], ref);
+		var before = mo.anomalyExtended(s.period[0], ref, s.season);
 		if (before) {  // a reference before the period: the series from its first day (services.anomalies)
 			s.period = [mo.anomalyStart(s.period[0], ref), s.period[1]];
 			mo.noteWarning(before);

@@ -493,6 +493,17 @@ out.condition = mo.notes().warnings;
 process.stdout.write(JSON.stringify(out));
 """
 
+def test_the_last_image_of_spei_is_that_of_its_month(monkeypatch):
+	rec = coverage._records()['CSIC/SPEI/2_11']  # its record ends where the time of its last image ends, on 2025-01-01
+	monkeypatch.setitem(coverage._records(), 'CSIC/SPEI/2_11', dict(rec, end='2025-01-01'))
+	assert coverage.dates(catalog.find('SPEI12')) == {'start': '1901-01-01', 'end': '2024-12-01'}
+	assert _check('SPEI12', 'SPEIbase', '2001-01-01', '2024-12-31') == []
+	assert _check('SPEI12', 'SPEIbase', '2001-01-01', '2025-01-31')[0].endswith('so its last month has no data.')
+	assert _check('SPEI12', 'SPEIbase', '2001-01-01', '2026-11-30')[0].endswith('so its last 23 months have no data.')
+	monkeypatch.setitem(coverage._records(), 'CSIC/SPEI/2_11', dict(rec, end=None))  # if it goes on
+	assert coverage.dates(catalog.find('SPEI12'))['end'] is None
+
+
 CASES = [  # variable, sensor, start, end, season
 	('NDVI', 'Sentinel-2', '2016-01-01', '2026-12-31', None), ('NDVI', 'Sentinel-2', '2015-01-01', '2016-12-31', None),
 	('NDVI', 'Sentinel-2', '2017-03-01', '2017-12-31', None), ('NDVI', 'Sentinel-2', '2027-01-01', '2027-12-31', None),
@@ -502,6 +513,8 @@ CASES = [  # variable, sensor, start, end, season
 	('PRECIP', 'TerraClimate', '2020-01-01', '2024-12-31', None),
 	('PRECIP', 'TerraClimate', '2020-01-01', '2025-03-31', None),
 	('PRECIP', 'TerraClimate', '2025-01-01', '2025-12-31', None),
+	('SPEI12', 'SPEIbase', '2001-01-01', '2026-12-31', None), ('SPEI12', 'SPEIbase', '2001-01-01', '2025-01-31', None),
+	('SPEI12', 'SPEIbase', '2001-01-01', '2024-12-31', None),
 	('PRECIP', 'TerraClimate', '2027-01-01', '2027-12-31', None), ('NDWI', 'Modis', '2027-01-01', '2027-12-31', None),
 	('ET', 'Modis', '2016-01-01', '2022-12-31', None), ('NDWI', 'Modis', '2022-01-01', '2024-12-31', None),
 	('Chl-a', 'Modis', '2024-01-01', '2026-10-31', None), ('ELEVATION', 'Copernicus', '2020-01-01', '2020-12-31', None),

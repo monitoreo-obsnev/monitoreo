@@ -31,6 +31,13 @@ real and use the Sierra Nevada National Park (WDPA ID 389011).
    # Windows: "C:/Users/ana/miniforge3/envs/monitoreo/python.exe"
    ```
 
+   If the environment is of **micromamba**, which has no `conda` command, give R its program too; without it, reticulate says
+   *"Unable to find conda binary"* and uses another Python:
+
+   ```r
+   Sys.setenv(RETICULATE_CONDA = "/Users/ana/.local/bin/micromamba")   # echo $MAMBA_EXE in a terminal gives it
+   ```
+
    If you already use rgee with its own Python, you can install the Python package in it with `mo_install()`.
 
 **Updating**: the Python package, with `mo_install()` or as the [installation of the Python

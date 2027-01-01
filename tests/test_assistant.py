@@ -1948,7 +1948,7 @@ def test_tools_of_the_mcp_server():
 	assert 'With terrain, "slope" or "aspect"' in said and 'takes categorical true' in said
 	assert 'Required: region' in f['time_series']['description']  # what it needs, now that variable has a default
 	assert f['describe_asset']['parameters']['required'] == ['asset']
-	assert f['rgb_map']['parameters']['required'] == ['region', 'variable', 'sensor', 'start', 'end']
+	assert f['rgb_map']['parameters']['required'] == ['region', 'variable', 'start', 'end']
 	# the dates where they are needed, whatever the data (not variable and sensor: data by ID instead)
 	for name in ('time_series', 'export_time_series_to_drive', 'trend_table', 'trend_map', 'download_trend'):
 		assert f[name]['parameters']['required'] == ['region', 'start', 'end'], name

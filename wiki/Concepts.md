@@ -3764,7 +3764,7 @@ rarely prove, so it is off by default and is best read next to the map of z with
 of a time series (`step` daily, monthly, 16-day or annual): its value minus the mean of the same part of the year (that month,
 those 16 days; the year) in the years of the reference period (`reference`, by default the whole
 period; one that begins before `start`, as the study of 2021 to 2025 against 2017 to 2020, makes the series start with it, and a
-warning says so; it cannot end after `end`), divided by their standard deviation (sample). A part of the year needs at least `min_years` (3) values in
+warning says so if that adds steps; it cannot end after `end`), divided by their standard deviation (sample). A part of the year needs at least `min_years` (3) values in
 the reference; with fewer, or without variation between them, it has no z. A daily step (e.g. a heat wave) is compared
 with the days of the reference years within 7 days of the same date, as one day a year is too few and often cloudy.
 
