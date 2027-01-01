@@ -1168,8 +1168,9 @@ OPEN_SEA_KM = 5  # about a pixel of the Chl-a of MODIS (4.6 km): nearer to the l
 def open_sea_only(entry):
 	"""Whether the variable of ENTRY is made for the open sea: the Chl-a of MODIS. Its algorithm takes the ratio of blue and green
 	for chlorophyll, so the sediments, the dissolved organic matter and the bottom of the coastal and inland waters pass for it
-	(Darecki & Stramski 2004, in the Baltic), and the light of the land reaches the sensor from pixels of water even 36 km offshore
-	(Bulgarelli & Zibordi 2018). See services.open_sea."""
+	(Soja-Woźniak et al. 2014, https://doi.org/10.1117/1.JRS.8.083605, in the Baltic), and the light of the land reaches the
+	sensor from pixels of water even 36 km offshore (Bulgarelli & Zibordi 2018, https://doi.org/10.1016/j.rse.2017.12.021).
+	See services.open_sea."""
 	return bool(entry) and entry.get('index') == 'Chl-a' and entry.get('sensor') == 'Modis'
 
 

@@ -319,8 +319,8 @@ que se dan son **orientativos**: dependen del lugar, la época y el sensor. Las 
     sin esa estandarización: daba unos 1,07 mg/m³ en todas partes, y esos valores no son comparables con los de ahora.
 - **Cuidado: el producto de MODIS está hecho para el mar abierto.** En lagos, embalses, lagunas costeras y junto a la costa
   sus valores no son fiables, por tres razones: su algoritmo toma por clorofila el cociente entre el azul y el verde, y los
-  sedimentos, la materia orgánica disuelta y el fondo también lo cambian (en el Báltico los algoritmos estándar no funcionan
-  bien: [Darecki y Stramski, 2004](https://doi.org/10.1016/j.rse.2003.10.012)); un píxel de 4,6 km mezcla agua y tierra; y
+  sedimentos, la materia orgánica disuelta y el fondo también lo cambian (en el Báltico los algoritmos estándar fallan a
+  menudo: [Soja-Woźniak et al., 2014](https://doi.org/10.1117/1.JRS.8.083605)); un píxel de 4,6 km mezcla agua y tierra; y
   la luz que refleja la tierra llega al sensor desde el agua que la rodea (en simulaciones de Aqua, por encima de su ruido
   incluso a 36 km de la costa: [Bulgarelli y Zibordi, 2018](https://doi.org/10.1016/j.rse.2017.12.021)). En aguas
   turbias o productivas, el [NDCI](#ndci-índice-de-clorofila-de-diferencia-normalizada) es una alternativa desde 2017: un

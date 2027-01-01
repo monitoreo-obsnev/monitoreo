@@ -316,8 +316,8 @@ are B2 (blue), B3 (green), B4 (red), B5 (red edge, 705 nm), B7 (red edge, 783 nm
     now.
 - **Beware: the MODIS product is made for the open sea.** In lakes, reservoirs, coastal lagoons and next to the coast its
   values are not reliable, for three reasons: its algorithm takes the ratio of blue and green for chlorophyll, and the
-  sediments, the dissolved organic matter and the bottom change that ratio too (in the Baltic the standard algorithms do not
-  work well: [Darecki and Stramski, 2004](https://doi.org/10.1016/j.rse.2003.10.012)); a 4.6 km pixel mixes water and
+  sediments, the dissolved organic matter and the bottom change that ratio too (in the Baltic the standard algorithms often
+  fail: [Soja-Woźniak et al., 2014](https://doi.org/10.1117/1.JRS.8.083605)); a 4.6 km pixel mixes water and
   land; and the light that the land reflects reaches the sensor from the water around it (in simulations of Aqua, above its
   noise even 36 km offshore: [Bulgarelli and Zibordi, 2018](https://doi.org/10.1016/j.rse.2017.12.021)). In turbid
   or productive waters, the [NDCI](#ndci-normalized-difference-chlorophyll-index) is an alternative since 2017: an index, not
