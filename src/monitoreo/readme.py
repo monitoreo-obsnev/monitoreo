@@ -55,7 +55,7 @@ COLUMNS = {
 	           '80 % of its images, 95 % for a sum), whose value is that of the other days. Do not compare it with the '
 	           'others: the charts draw it as a hollow diamond (or a hollow bar)',
 	'low_coverage': '1 in the steps that a warning names because they see less than 0.8 of what the best step of the feature '
-	                'sees: their value is that of the pixels seen; do not compare it with the others. The charts draw it as a '
+	                'sees, or because the images of a year or a season take less than half of the days of the best one: their value is that of the pixels or the days seen; do not compare it with the others. The charts draw it as a '
 	                'hollow circle',
 	'observed': 'fraction (0 to 1) of the images of each pixel that the sum of the step adds, those left by the pixel '
 	            'filters: their mean over the feature',
@@ -225,7 +225,7 @@ COLUMNS_AREAS = {
 	'n_images': 'images of the step over the region',
 	'partial': '1: the step is not whole (the period cuts it, it is not over yet, or its data are incomplete); left out of the '
 	           'key figures',
-	'low_coverage': '1: the step sees less than 0.8 of what the best step of the feature sees; its hectares are too low, do not '
+	'low_coverage': '1: the step sees less than 0.8 of what the best step of the feature sees (its hectares are too low), or few of its days; do not '
 	                'compare them with those of the other steps; left out of the key figures',
 }
 # the columns of the CSV of the differences of trend_table with zones (the trend of the yearly difference of two zones)

@@ -1161,7 +1161,7 @@ test_that("the chart of a series fits in 7 x 4 inches, with hollow points in the
   around <- sum(grid::convertHeight(grob$heights, "inches", valueOnly = TRUE))  # all but the panel (null units)
   expect_lt(height(axis$children[[1]]), 4 - around)
   # the circles of the low coverage are not the diamonds of the steps cut by the period, and each has its note
-  expect_match(gsub("\n", " ", labels$caption), "80 % of what", fixed = TRUE)
+  expect_match(gsub("\n", " ", labels$caption), "80 % of its best step", fixed = TRUE)
   expect_match(gsub("\n", " ", labels$caption), "diamond", ignore.case = TRUE)
 })
 
@@ -1650,7 +1650,7 @@ test_that("the area of each class through time: the step reaches the services, k
   p <- mo_plot(x)
   expect_equal(nrow(p$data), 6)  # no row for the year without data
   expect_equal(length(unique(p$data$run)), 4)  # and no line across it
-  expect_match(p$labels$caption, "less of the region seen")
+  expect_match(p$labels$caption, "part of the region or of the days seen")
   expect_match(gsub("\n", " ", p$labels$caption), "only a part of the days")
   expect_silent(ggplot2::ggplot_build(p))
   expect_s3_class(base_plot(x), "mo_result")

@@ -131,7 +131,13 @@ def test_the_apps_say_the_same(monkeypatch):
 		for left_out in (False, True):
 			lost = globals()[name] if name else None
 			out, texts, asked = _seen(monkeypatch, lost or ValueError('too big'), rows, steps, step, spec, left_out=left_out)
-			want.append({'warnings': texts, 'asked': len(asked), 'rows': out, 'hollow': [timeseries.hollow(r) for r in out]})
+			dates = coverage.sees_days(spec, steps)  # another request, for the days of each year or season (tests/test_days_in_part.py)
+			if dates and not lost:  # it fails too, and says so (as timeseries.days_seen)
+				with warnings.catch_warnings(), coverage.collect() as unseen:
+					warnings.simplefilter('ignore')
+					coverage.days_not_seen_warning(spec)
+				texts = unseen.warnings + texts
+			want.append({'warnings': texts, 'asked': len(asked) + dates, 'rows': out, 'hollow': [timeseries.hollow(r) for r in out]})
 			given.append({'ref': variable.entry_of(spec)['ref'], 'period': ['2018-01-01', '2026-12-31'], 'season': spec['season'],
 			              'quality': spec['quality'], 'lost': lost, 'rows': rows, 'steps': steps, 'step': step, 'left': [],
 			              'left_out': left_out})
@@ -141,7 +147,7 @@ def test_the_apps_say_the_same(monkeypatch):
 	                     text=True, timeout=60)
 	assert run.returncode == 0, run.stderr
 	got = json.loads(run.stdout)
-	assert got[:-1] == want and got[-1]['asked'] == 1
+	assert got[:-1] == want and got[-1]['asked'] == 2
 
 
 def test_the_callers_of_the_apps_ask_for_the_filter():

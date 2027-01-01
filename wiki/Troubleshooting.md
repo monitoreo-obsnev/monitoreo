@@ -140,6 +140,10 @@ snow) the value is not very representative. A robust metric (`median`) or a long
 less than 80 % of what the best step sees (`low_coverage` 1): the warning of the result names the filter that removes most of the
 lowest one, and how to turn it off (e.g. the water filter over dark lava: `--water permanent`).
 
+**A year or a summer falls (or rises) suddenly and its point is hollow, with a good coverage.** Its images may be of a few days only: the warning
+gives the dates (e.g. «2011-06-19 to 2011-06-28, 10 of its 92 days»). With Landsat, try to fill it with Landsat 7
+(`--landsat7-fill`), or do not read it as a change. See **Years and seasons seen only on a few days** in [Concepts](Concepts#per-pixel-filters).
+
 **The last year of the annual totals falls.** Probably it is not over: its sum has only a part of its days. The charts
 draw it as a hollow diamond (or a hollow bar) with a note, and the CSV has 1 in its column `partial`. Do not compare it
 with the other years: end the period in the last whole year, or choose a season that is over. See **Incomplete sums**

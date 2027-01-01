@@ -162,7 +162,9 @@ var CASES = {
 						done(null, {rows: out.rows.map(function (r) {
 							return {region: r.region, date: r.date, value: r.value, coverage: r.coverage};
 						}), partial_steps: out.partial.map(function (p) {
-							return {region: p.region, step: p.step, label: p.label, coverage: p.coverage, left_out: p.left_out};
+							var o = {region: p.region, step: p.step, label: p.label, coverage: p.coverage, left_out: p.left_out};
+							if (p.data_from) { o.data_from = p.data_from; o.data_to = p.data_to; }
+							return o;
 						}), warnings: noted.warnings});
 					});
 				}, null, null, true, g.area, common, {left: [], least: c.min_coverage});

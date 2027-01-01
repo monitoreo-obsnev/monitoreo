@@ -1536,12 +1536,38 @@ def data_warnings(result):
 	return [str(w) for w in found if w] if isinstance(found, list) else []
 
 
+# the code of the warnings (coverage.how_off, FILL_ON and filters_warning), in English and in Spanish, and what to ask the assistant
+# instead. Only what the page shows: the model and the report keep the code
+_FILTERS_ES = {'clouds': 'nubes', 'water': 'agua', 'snow': 'nieve', 'aerosols': 'aerosoles', 'view_zenith': 'ángulo cenital de visión'}
+_CODE = r"""(?:quality )?\{'(?P<f>\w+)': (?:false|'permanent')\} \((?:command line|línea de comandos): [^)]+\)"""
+_IN_WORDS = (
+	(r"quality \{'water': 'permanent'\} \(command line: [^)]+\)", lambda m: 'ask me to do it'),
+	(r"quality \{'water': 'permanent'\} \(línea de comandos: [^)]+\)", lambda m: 'pídeme que lo haga'),
+	(rf"(?:uncheck [^();]+ \(QGIS plugin, Earth Engine app\); in code, )?{_CODE.replace('|línea de comandos', '')}",
+	 lambda m: f"ask me to repeat it without the {m['f'].replace('_', ' ')} filter"),
+	(rf"(?:desmarca [^();]+ \(complemento de QGIS, app de Earth Engine\); en código, )?{_CODE.replace('command line|', '')}",
+	 lambda m: f"pídeme que lo repita sin el filtro de {_FILTERS_ES[m['f']]}"),
+	(r"check 'Also Landsat 7 after 2003'[^()]+\(QGIS plugin[^()]+\)[^()]+\(command line: --landsat7-fill\)",
+	 lambda m: 'ask me to repeat it with the images of Landsat 7 in those steps'),
+	(r"marca 'usar también Landsat 7 después de 2003'[^()]+\(complemento de QGIS[^()]+\)[^()]+\(línea de comandos: --landsat7-fill\)",
+	 lambda m: 'pídeme que lo repita con las imágenes de Landsat 7 en esos pasos'))
+
+
+def in_words(text):
+	"""The warning TEXT, in English or in Spanish (None: None), as the page shows it: what to ask the assistant («ask me to repeat it
+	without the aerosols filter») instead of the options of the other tools and of the code."""
+	for code, words in _IN_WORDS if text else ():
+		text = re.sub(code, words, text)
+	return text
+
+
 def warnings_text(warned):
 	"""What the model gets of the warnings WARNED of a result, which the page shows: to tell the user."""
 	if not warned:
 		return ''
 	return (' The page also shows these warnings of its data, which you must tell the user in your answer (they are of '
-	        'this result only: do not apply them to another one): ' + report.warnings_line(warned))
+	        'this result only: do not apply them to another one). If they say how to change something (uncheck, quality, command '
+	        'line), do not write that to the user: offer to repeat it so. ' + report.warnings_line(warned))
 
 
 def partial_text(result, limit=1500):
@@ -1557,6 +1583,7 @@ def partial_text(result, limit=1500):
 	for s in steps:
 		seen, n = s.get('coverage'), s.get('n_images')
 		said = [f'{100 * seen:.0f} % of the region' if isinstance(seen, (int, float)) and math.isfinite(seen) else None,
+		        f"data only from {s['data_from']} to {s['data_to']}" if s.get('data_from') and s.get('data_to') else None,
 		        f"{n:g} image{'' if n == 1 else 's'}" if isinstance(n, (int, float)) and math.isfinite(n) else None,
 		        ' and '.join(map(str, s['satellites'])) if s.get('satellites') else None,
 		        'left out of the computation' if s.get('left_out') else None]
@@ -1567,7 +1594,7 @@ def partial_text(result, limit=1500):
 		if len(text) + len(line) > limit:
 			break
 		text, shown = text + ('; ' if text else '') + line, shown + 1
-	return (f" Steps that see only a part of the region, with their images and satellites: {text}"
+	return (f" Steps that see only a part of the region or of their days, with their images and satellites: {text}"
 	        + (f'; and {len(lines) - shown} more, in the table' if shown < len(lines) else '')
 	        + '. Name no other satellite nor number of images for them.')
 
@@ -2456,7 +2483,7 @@ MAP_FAILED = {
 def map_warning(n, w):
 	"""The event of the warning W of the map of the trend of the result N, which its table does not have."""
 	es = warnings_es.spanish(w)
-	return {'type': 'data_warning', 'text': f'Result {n}, map: {w}', 'text_es': es and f'Resultado {n}, mapa: {es}'}
+	return {'type': 'data_warning', 'text': f'Result {n}, map: {in_words(w)}', 'text_es': es and f'Resultado {n}, mapa: {in_words(es)}'}
 
 
 def unfinished(result, args, today=None):
@@ -3707,7 +3734,7 @@ class Assistant:
 			except ValueError:
 				warned = []
 			for w in warned:
-				yield {'type': 'data_warning', 'text': w, 'text_es': warnings_es.spanish(w)}
+				yield {'type': 'data_warning', 'text': in_words(w), 'text_es': in_words(warnings_es.spanish(w))}
 			self._tool_message(name, text[:self.advice_limit()] + warnings_text(warned))
 			return
 		try:
@@ -3741,8 +3768,8 @@ class Assistant:
 		warned = data_warnings(result)
 		for text in warned:  # the period begins before the first image of the data, or ends after the last one
 			es = warnings_es.spanish(text)
-			yield {'type': 'data_warning', 'text': f"Result {item['id']}: {text}",
-			       'text_es': es and f"Resultado {item['id']}: {es}"}
+			yield {'type': 'data_warning', 'text': f"Result {item['id']}: {in_words(text)}",
+			       'text_es': es and f"Resultado {item['id']}: {in_words(es)}"}
 		before = set(self.layers)
 		area = self.perimeter_area(item) if tool == 'burn_severity' else None
 		if area:  # the perimeter of the burned area: a study area for the next analyses
@@ -4314,14 +4341,15 @@ class Assistant:
 		"""What the page shows of a result."""
 		tool, args, result = item['tool'], item['args'], item['result']
 		table = report.item_table(tool, result, args)
+		warned = [str(w) for w in data_warnings(result) if w]
+		said = dict(result, warnings=[in_words(w) for w in warned]) if warned else result  # (the report keeps the code)
 		card = {'id': item['id'], 'title': item['title'], 'title_es': item.get('title_es'), 'image': item['image'],
 		        **({'image_es': item['image_es']} if item.get('image_es') else {}),
-		        'facts': _facts(tool, args, result, self.all_names()) + report.view_facts(item), 'table': None,
+		        'facts': _facts(tool, args, said, self.all_names()) + report.view_facts(item), 'table': None,
 		        'files': [], 'legend': None, 'references': [], 'credits': [], 'manual': self.manual_links(item)}
-		warned = [str(w) for w in data_warnings(result) if w]
 		if warned:  # as in its facts, and in Spanish: those without a translation stay in English
-			card['warnings'] = report.warnings_line(warned)
-			card['warnings_es'] = report.warnings_line(warned, warnings_es.spanish)
+			card['warnings'] = report.warnings_line(said['warnings'])
+			card['warnings_es'] = report.warnings_line([in_words(warnings_es.spanish(w)) or in_words(w) for w in warned])
 		try:  # what to cite with it (its references never stop the page)
 			cited = report.item_references(tool, args, result)
 			card['references'] = [{'citation': r['citation'], 'url': r.get('url')} for r in cited['references']]

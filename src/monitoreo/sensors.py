@@ -364,8 +364,8 @@ LANDSAT7 = {'collection': 'LANDSAT/LE07/C02/T1_L2', 'slc_failure': '2003-05-31',
             'no_data': 0.22}
 LANDSAT7_MODES = ('all', 'gap', 'fill')  # the values of quality landsat7 (also true and false), see landsat7_mode
 # With quality {'landsat7': 'fill'}, only its images of the steps (years, months...) that Landsat 5, 8 and 9 see on less
-# than LANDSAT7_FILL of the region, or that have images on less than that fraction of their days (between Landsat 5 and 8):
-# which ones they are needs Earth Engine (variable.filled), and they are then in the quality, under LANDSAT7_STEPS, as
+# than LANDSAT7_FILL of the region, or that have images on less than that fraction of their days (between Landsat 5 and 8),
+# or data on few of the days of a year or a season (coverage.days_in_part): which ones they are needs Earth Engine (variable.filled), and they are then in the quality, under LANDSAT7_STEPS, as
 # [[first day, day after the last]]
 LANDSAT7_FILL = 0.8
 LANDSAT7_STEPS = 'landsat7_steps'

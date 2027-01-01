@@ -226,6 +226,7 @@ def test_the_gaps_of_a_map_are_counted_only_with_a_calendar(monkeypatch):
 	assert services._gaps(_spec(metric='count'), None, [_year(2019)], 'count') == set()  # a count is no gap
 	# without a calendar (Landsat, Sentinel-2), the images over the region: a year may have none (issue 485)
 	monkeypatch.setattr(services.variables, 'step_counts', lambda spec, region, steps: {a: 0 if a[:4] == '2011' else 20 for a, _ in steps})
+	monkeypatch.setattr(services, '_days_of_map', lambda *a: None)  # the days of each year (tests/test_days_in_part.py)
 	spec = _spec('NDVI', 'Landsat', ('2011-01-01', '2014-12-31'))
 	with pytest.warns(coverage.GapWarning) as found:
 		assert {'2011-01-01', '2012-01-01'} <= services._gaps(spec, None, [_year(y) for y in range(2011, 2015)], 'mean')

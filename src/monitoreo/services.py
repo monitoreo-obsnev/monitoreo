@@ -1495,16 +1495,32 @@ def _gaps(spec, region, steps, metric, left_out=True):
 		counts = variables.step_counts(spec, region, steps)
 	found = coverage.thin(spec, steps, counts)
 	coverage.thin_warning(spec, found, left_out)
-	return {a for a, _ in found}
+	left = {a for a, _ in found}
+	_days_of_map(spec, region, [s for s in steps if s[0] not in left], left_out)
+	return left
+
+
+def _days_of_map(spec, region, steps, left_out):
+	"""The warning of the years or seasons of STEPS of a map of SPEC over REGION with data on a part of their days
+	(coverage.days_in_part), which the map takes (LEFT_OUT: coverage.DAYS_ADVICE)."""
+	if not coverage.sees_days(spec, steps):
+		return
+	regions = region if isinstance(region, ee.FeatureCollection) else ee.FeatureCollection([ee.Feature(ee.Geometry(region), {'name': 'the region'})])
+	seen = timeseries.days_seen(spec, regions, steps)
+	rows = [{'region': n, 'date': a, 'value': 1, 'seen': days} for (n, a), days in seen.items()]
+	coverage.days_in_part(spec, rows, steps, 'annual', left_out)
 
 
 def _seen_in_part(spec, rows, step, min_coverage, stat, regions, left_out=True, steps=None, scale=None, common=False):
 	"""(ROWS of a series of SPEC, partial_steps) without the value of the steps that see less than MIN_COVERAGE of their region
 	(coverage.seen_in_part), or with it and only the warning (LEFT_OUT false: the time series). It also warns of the aerosols
-	filter that only Landsat 8 and 9 have (coverage.aerosols_warning). COMMON: the rows are those of common_pixels."""
+	filter that only Landsat 8 and 9 have (coverage.aerosols_warning), and of the years and seasons with data on a part of their
+	days (coverage.days_in_part, of the rows of a series with days). COMMON: the rows are those of common_pixels."""
 	steps = _steps_of(spec, step) if steps is None else steps
 	coverage.aerosols_warning(spec, rows, steps)  # before it takes any step out
-	return coverage.seen_in_part(spec, rows, steps, step, min_coverage, stat, left_out, regions, scale=scale, common=common)
+	rows, part = coverage.seen_in_part(spec, rows, steps, step, min_coverage, stat, left_out, regions, scale=scale, common=common)
+	rows, few = coverage.days_in_part(spec, rows, steps, step, left_out)  # the years with data on a part of their days keep their value
+	return rows, part + [p for p in few if all((p['region'], p['step'], p.get('period')) != (q['region'], q['step'], q.get('period')) for q in part)]
 
 
 def _common(spec, steps, reference, part_of, step):
@@ -1549,7 +1565,9 @@ def time_series(region, variable=None, sensor=None, start=None, end=None, step='
 	timeseries); the chart draws hollow the points of those under half or low_coverage (timeseries.hollow), and as hollow diamonds those
 	of the incomplete totals (partial). A warning names the steps with data on less than 0.8 of what the best step of
 	their region sees, and those without any image over it, not with MIN_COVERAGE 0; the answer has them in partial_steps:
-	[{region, step (first day), label, coverage, n_images, satellites (of Landsat and Sentinel-2), left_out}].
+	[{region, step (first day), label, coverage, n_images, satellites (of Landsat and Sentinel-2), left_out}]. Another warning
+	names the years and seasons with data on less than half of the days of the best one (coverage.days_in_part), also with
+	low_coverage and in partial_steps, with data_from and data_to.
 	Returns {'rows': [{region, date, value, n_pixels, n_images, coverage}] (with partial, 1, in those whose sum or snow
 	cover days are incomplete: coverage.mark_partial; low_coverage, 1, in those that that warning names), 'csv', 'chart', 'scale', 'unit', 'ylabel', 'title',
 	'n_steps', 'regions'}; with DOY also 'ylim' (YLIM, or None: from the data), and the rows have year and doy; with
@@ -1625,12 +1643,12 @@ def time_series(region, variable=None, sensor=None, start=None, end=None, step='
 		first_total[0] = total
 		progress(done, 2 * total)
 
-	# the steps with a value of a part of the region: a warning (coverage.seen_in_part), not with min_coverage 0
+	# the steps with a value of a part of the region: a warning (coverage.seen_in_part), not with min_coverage 0; and those with data on few of their days
 	warned = 0 if coverage.check_least(min_coverage)[0] is None else None
 	min_coverage = timeseries.check_min_coverage(min_coverage)
 	# the coverage of each step, also without a minimum: the points of those with data on less than half of the region,
 	# and of those that the warning names, are hollow (timeseries.hollow)
-	cover = {'min_coverage': min_coverage, 'coverage': True}
+	cover = {'min_coverage': min_coverage, 'coverage': True, 'days': True}
 	part = _warn_partial_sums(spec, step, metric)
 	other_part = _warn_partial_sums(other, step, other_metric) if other else set()
 	rows, used_scale = timeseries.series(spec, regions, step, metric, stat, scale,
@@ -2862,7 +2880,7 @@ def recovery_metrics(region, variable=None, sensor=None, start=None, end=None, e
 		first = recovery.reference_start(ev, reference_years, spec.get('season')).isoformat()
 		common = _common(spec, steps, before[-reference_years:] if step == 'annual' else [
 			s for s in before if s[0] >= first], {a: anomaly.part(dt.date.fromisoformat(a), step, wins) for a, _ in steps}, step)
-	rows, used_scale = timeseries.series(spec, regions, step, metric, stat, scale, progress, coverage=True, **common)
+	rows, used_scale = timeseries.series(spec, regions, step, metric, stat, scale, progress, coverage=True, days=True, **common)
 	rows = _without(rows, left, spec, step)
 	rows, partial_steps = _seen_in_part(spec, rows, step, min_coverage, stat, regions, scale=used_scale, common=common_pixels)
 	names = sorted({r['region'] for r in rows})
@@ -3002,7 +3020,7 @@ def anomalies(region, variable=None, sensor=None, start=None, end=None, step='mo
 		steps = timeseries.bins(spec, step)
 		part_of = {a: anomaly.part(dt.date.fromisoformat(a), step, wins, spec.get('season')) for a, _ in steps}
 		common = _common(spec, steps, [s for s in steps if ref[0].isoformat() <= s[0] <= ref[1].isoformat()], part_of, step)
-	series, used_scale = timeseries.series(spec, regions, step, metric, stat, scale, progress, coverage=True, **common)
+	series, used_scale = timeseries.series(spec, regions, step, metric, stat, scale, progress, coverage=True, days=True, **common)
 	series = _without(series, left, spec, step)
 	series, partial_steps = _seen_in_part(spec, series, step, min_coverage, stat, regions, scale=used_scale, common=common_pixels)
 	rows, episodes, summary = [], [], {}
@@ -4021,7 +4039,9 @@ def _areas_by_step(region, variable, sensor, start, end, metric, season, quality
 	           'coverage': g[0]['coverage'] or 0, 'n_images': g[0]['n_images'],
 	           'value': None if g[0]['ha'] is None else sum(r['ha'] for r in g)}
 	          for i, g in ((i, rows[i:i + n]) for i in range(0, len(rows), n))]
-	marked = coverage.mark_partial(spec, series, steps, partial)
+	seen = timeseries.days_seen(spec, regions, steps, res)
+	marked = [dict(r, seen=seen[(r['name'], r['date'])]) if (r['name'], r['date']) in seen else r for r in series]
+	marked = coverage.mark_partial(spec, marked, steps, partial)
 	_, partial_steps = _seen_in_part(spec, marked, step, None, None, regions, left_out=False, steps=steps, scale=res)
 	cut = [s for s in classes.cut_steps(steps, step, spec['period'], spec.get('season')) if s[0] not in partial]
 	text = classes.cut_text([s for s in cut if any(r['date'] == s[0] and r['value'] is not None for r in series)], step,
@@ -4087,7 +4107,7 @@ def area_by_class(region, variable=None, sensor=None, start=None, end=None, metr
 	reservoir each September (NDWI, BREAKS [0], STEP 'annual', SEASON ['09-01', '09-30']): the METRIC of the images of each
 	step of the period (and SEASON) on each pixel, cut at the breaks. The rows have also date (the first day of the step),
 	no_data_ha (the hectares of the region without data in it) and n_images, and partial (1) in those of an incomplete step
-	and low_coverage (1) in those of a step that sees less than 0.8 of what the best step of their region sees;
+	and low_coverage (1) in those of a step that sees less than 0.8 of what the best step of their region sees, or few of its days;
 	the features with the same name are numbered. The answer has also 'step', 'season', 'summary' (the first, lowest, highest
 	and last step of each class and the changes between them: monitoreo.classes.summary) and 'partial_steps' (those of
 	low_coverage or without data, as in time_series) and 'empty_steps' (why those without hectares have none:
@@ -4547,7 +4567,7 @@ def _seasonal_rows(spec, regions, step, metric, stat, scale, progress, common=No
 	bins = trends.seasonal_bins(spec, step)
 	part_year = {a: (p, y) for p, y, a, _ in bins}
 	rows, used = timeseries.series(spec, regions, step, metric, stat, scale, progress,
-	                               steps=[(a, b) for _, _, a, b in bins], coverage=True,
+	                               steps=[(a, b) for _, _, a, b in bins], coverage=True, days=True,
 	                               **(_common_parts(spec, common, step) if common else {}))
 	left = {a for a, _ in coverage.partial_sums(spec, [(a, b) for _, _, a, b in bins], metric, left_out=True,
 	                                           step=step)}

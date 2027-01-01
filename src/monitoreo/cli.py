@@ -337,14 +337,14 @@ LANDSAT7_HELP = ('use Landsat 7 also after 2003-05-31, with the stripes without 
 LANDSAT7_GAP_HELP = ('use Landsat 7 after 2003-05-31 only in the gap between Landsat 5 and Landsat 8, its images of '
                      '2011-11-18 to 2013-03-17 (quality landsat7 "gap")')
 LANDSAT7_FILL_HELP = ('use Landsat 7 after 2003-05-31 only in the steps that Landsat 5, 8 and 9 see on less than 80 %% of '
-                      'the region (quality landsat7 "fill"), e.g. the summers of 2008 or 2012; for the LST, until 2019')
+                      'the region, or on few of their days (quality landsat7 "fill"), e.g. the summers of 2008 or 2012; for the LST, until 2019')
 VIEW_ZENITH_HELP = ('the daily surface reflectance of MODIS (the NDWI and LSWI with --collection MODIS/061/MOD09GA or '
                     'MYD09GA, the RdNBR and the cloud frequency CF of MODIS): keep only the pixels seen at this view '
                     'zenith angle (degrees, band SensorZenith) or less; default 40; off: no limit')
 MIN_COVERAGE_HELP = ('leave without value the steps whose valid pixels (after the pixel filters) are less than this '
                      'fraction of the pixels of the region, e.g. 0.5; the CSV gets their coverage')
 MIN_COVERAGE_SERIES_HELP = MIN_COVERAGE_HELP + (' (default: none is left out, and a warning names those that see less '
-                                                'than 80 %% of what the best step sees; 0: no warning)')
+                                                'than 80 %% of what the best step sees; 0: no warning of the coverage)')
 MIN_COVERAGE_LEFT_HELP = MIN_COVERAGE_HELP + (' (default: those that see less than 80 %% of what the best step sees are '
                                               'left out, with a warning; 0 keeps them all)')
 COMMON_PIXELS_HELP = ('compare common pixels: subtract from each pixel its own mean of the reference (in trend, of all the '

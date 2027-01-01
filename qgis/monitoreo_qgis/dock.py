@@ -2227,7 +2227,7 @@ class MonitorEODock(QDockWidget):
 		# or only in the steps that Landsat 5, 8 and 9 see on less than 80 % of the region (quality landsat7 'fill')
 		self.landsat7_fill = short_check(
 			tr('Only in the steps with few images'),
-			tr('Only in the steps that Landsat 5, 8 and 9 see on less than 80% of the region'))
+			tr('Only in the steps that Landsat 5, 8 and 9 see on less than 80% of the region, or on few of their days'))
 		self.landsat7_fill.setChecked(False)
 		self.landsat7_fill.setEnabled(False)
 		for box, other in ((self.landsat7_gap, self.landsat7_fill), (self.landsat7_fill, self.landsat7_gap)):

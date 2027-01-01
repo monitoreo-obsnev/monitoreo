@@ -120,7 +120,7 @@ METHODS = {
 	                       '16 días en cada píxel) cortado en los límites, los mismos en todos los pasos (un valor igual a un límite '
 	                       'va a la clase de encima), y la superficie real de cada píxel sumada por clase sobre cada entidad; % de la '
 	                       'superficie con valores en el paso. Los píxeles sin datos no son de ninguna clase, así que las hectáreas de '
-	                       'un paso con muchos son demasiado bajas: los pasos que ven menos de 0,8 de lo que ve el mejor, y los '
+	                       'un paso con muchos son demasiado bajas: los pasos que ven menos de 0,8 de lo que ve el mejor, o pocos de sus días, y los '
 	                       'incompletos, se marcan y se dejan fuera del primero, el más bajo, el más alto y el último.',
 	'area_by_class_trend': 'La tendencia en cada píxel (prueba de Mann-Kendall, véase Prueba de tendencia, y pendiente de Sen '
 	                       'de los valores anuales) en tres clases: descenso significativo (valor p menor que alpha, pendiente '

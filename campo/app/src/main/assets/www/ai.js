@@ -97,7 +97,7 @@
       'después del incendio (valor con la métrica median, el mismo radio).\n' +
       '11. Landsat: armonizar Landsat 5 y 7 con Landsat 8 y 9 está activado por omisión (armonizar: false solo si el ' +
       'usuario lo pide). Landsat 7 después de 2003 (landsat7: all, gap para el hueco de 2011-11-18 a 2013-03-17 entre ' +
-      'Landsat 5 y 8, o fill para los pasos que los demás ven en menos del 80 % de la región) añade imágenes con franjas sin datos: úsalo solo si faltan imágenes en esos años, y dilo.\n\n' +
+      'Landsat 5 y 8, o fill para los pasos que los demás ven en menos del 80 % de la región o en pocos de sus días) añade imágenes con franjas sin datos: úsalo solo si faltan imágenes en esos años, y dilo.\n\n' +
       'Las fechas van como AAAA-MM-DD. Variables de MonitorEO (ref, índice, sensor, píxel, desde, nombre):\n' +
       variablesText();
   }
@@ -139,7 +139,7 @@
   var P_ARM = {type: 'boolean', description: 'Landsat: armonizar Landsat 5 y 7 con Landsat 8 y 9 (por omisión sí)'};
   var P_L7 = {type: 'string', enum: ['no', 'gap', 'fill', 'all'], description: 'Landsat: usar también Landsat 7 después de ' +
     '2003, con franjas sin datos: all (todas sus imágenes), gap (solo del 2011-11-18 al 2013-03-17, entre Landsat 5 y ' +
-    '8) o fill (solo en los pasos que los demás ven en menos del 80 % de la región); por omisión no'};
+    '8) o fill (solo en los pasos que los demás ven en menos del 80 % de la región o en pocos de sus días); por omisión no'};
   var TOOLS = [
     fn('puntos', 'Los puntos guardados en el teléfono (id, nombre, coordenadas) y cuál está elegido.'),
     fn('ubicacion', 'La ubicación actual del GPS del teléfono (lat, lon, precisión).'),

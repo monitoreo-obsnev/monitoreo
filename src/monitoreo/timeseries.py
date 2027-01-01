@@ -19,6 +19,7 @@ import datetime as dt
 import math
 import re
 import time
+import warnings
 
 import ee
 
@@ -174,8 +175,8 @@ LOW_COVERAGE = 0.5
 
 def hollow(row):
 	"""Whether the point of ROW (of series, with its coverage) is drawn hollow: its value is that of less than
-	LOW_COVERAGE of the pixels of its region, or its step is one of those that a warning names because they see less of it
-	than the others (low_coverage: coverage.seen_in_part)."""
+	LOW_COVERAGE of the pixels of its region, or its step is one of those that a warning names because they see less of it,
+	or of their days, than the others (low_coverage: coverage.seen_in_part and days_in_part)."""
 	return row.get('value') is not None and (bool(row.get('low_coverage')) or
 	                                         row.get('coverage') is not None and row['coverage'] < LOW_COVERAGE)
 
@@ -190,7 +191,7 @@ def partial(row):
 def extremes(rows, step, season=None, period=None, today=None):
 	"""The highest, the lowest and the last step of each region (and variable) of ROWS, a series by STEP and SEASON:
 	[{region, highest, lowest, last, left_out}], each step as {date, name (composite.step_name), value} and, in the highest
-	and the lowest, ties: how many other steps have the same value. The steps that see less of the region than the others
+	and the lowest, ties: how many other steps have the same value. The steps that see less of the region, or of their days, than the others
 	(low_coverage) and the incomplete ones (partial, and the years, seasons and months that the PERIOD (start, end) cuts or
 	that are not over TODAY: classes.cut_steps) do not count: left_out, how many. Without the series with fewer than two whole
 	steps with a value."""
@@ -433,6 +434,70 @@ def filter_losses(spec, regions, steps, scale=None):
 	return out
 
 
+DAYS_PIXELS = 2000  # about the pixels of the biggest region on which days_seen looks: some are enough for a median
+
+
+def days_seen(spec, regions, steps, scale=None):
+	"""When each of STEPS ([(first day, day after the last)]) of SPEC has data over each of REGIONS (an ee.FeatureCollection with
+	'name'), after the pixel filters, in one request: {(name, numbered as in coverage._names_of, first day): [first day, last day]},
+	the median of the first and that of the last day with data of its pixels, on a sample of them (pixels bigger than those of the
+	variable, read from its nearest ones: DAYS_PIXELS). Without the steps too short for it (coverage.long_steps); {} when it does not
+	apply (coverage.sees_days), and when Earth Engine cannot compute it, with a warning (coverage.days_not_seen_warning)."""
+	if not _coverage.sees_days(spec, steps):
+		return {}
+	steps = _coverage.long_steps(steps)
+	apart = _coverage._notes.set(_coverage.Notes())  # the images again: their own warnings are already given
+	try:
+		with warnings.catch_warnings():
+			warnings.simplefilter('ignore')
+			geom = regions.geometry()
+			native = float(variable.native_scale(spec))
+			col = variable.collection(dict(spec, metric='mean'), geom, native)
+			scale = max(scale or native, math.sqrt(areas.max_area(regions) / DAYS_PIXELS))
+
+			def days(a, b):
+				def day(i):
+					n = ee.Image.constant(ee.Number(i.date().difference(ee.Date(a), 'day')).floor()).toInt16()
+					return n.updateMask(ee.Image(i).select('value').mask()).rename('day')
+				# (an image without data, so that a step without images has its bands too)
+				none = ee.ImageCollection([ee.Image(0).toInt16().updateMask(0).rename('day')])
+				return col.filterDate(a, b).map(day).merge(none).reduce(ee.Reducer.minMax())
+			crs = region_crs(regions)
+
+			def ask(some):  # in halves when they are too many for one request
+				img = ee.Image.cat([days(a, b).rename([f'first{i}', f'last{i}']) for i, (a, b) in enumerate(some)])
+				try:
+					got = get_info(img.reduceRegions(collection=regions, reducer=ee.Reducer.median(), crs=crs, scale=scale, tileScale=4))
+				except ee.EEException as e:
+					if len(some) == 1 or not any(s in str(e).lower() for s in SPLIT_ERRORS):
+						raise
+					half = len(some) // 2
+					return {**ask(some[:half]), **ask(some[half:])}
+				return _days_of(got['features'], some)
+			found = ask(steps)
+	except Exception:  # only a warning needs them: the result goes on without it
+		found = None
+	finally:
+		_coverage._notes.reset(apart)
+	if found is None:
+		_coverage.days_not_seen_warning(spec)
+	return found or {}
+
+
+def _days_of(features, steps):
+	"""The answer of days_seen for STEPS, from the FEATURES of Earth Engine."""
+	out, times = {}, {}
+	for f in features:
+		p = f['properties']
+		name = str(p.get('name'))
+		times[name] = times.get(name, 0) + 1
+		name = name if times[name] == 1 else f'{name} ({times[name]})'
+		for i, (a, _) in enumerate(steps):
+			if p.get(f'first{i}') is not None and p.get(f'last{i}') is not None:
+				out[(name, a)] = [(dt.date.fromisoformat(a) + dt.timedelta(days=round(p[f'{k}{i}']))).isoformat() for k in ('first', 'last')]
+	return out
+
+
 def common_reference(spec, steps, reference, part_of):
 	"""What table and series need to compare the steps on common pixels (common): each pixel minus its own mean of the
 	METRIC of the steps of the REFERENCE ([(first day, day after the last)], of the period of SPEC) of the same part of
@@ -474,13 +539,14 @@ def _own_mean(common, part, regions, geom, scale):
 
 
 def series(spec, regions, step='monthly', metric='mean', stat='mean', scale=None, progress=None, steps=None,
-           min_coverage=None, coverage=False, common=None):
+           min_coverage=None, coverage=False, common=None, days=False):
 	"""Rows [{region, date, value, n_pixels, n_images}] of the time series, sorted by region and date, and the scale
 	used. STEPS: [(first day, day after the last)] instead of the steps of STEP. The steps are requested in blocks of
 	at most MAX_ROWS rows; PROGRESS(done, total) is called after each. With MIN_COVERAGE, also coverage in each row, and
 	no value in the steps below it (see table); with COVERAGE, coverage without a minimum. A region of few pixels of
 	coarse data gives a warning (few_pixels), and so do the steps without data of the aerosols of MODIS (dust_warning,
-	which needs the coverage). COMMON: see common_reference."""
+	which needs the coverage). COMMON: see common_reference. With DAYS, the rows have seen where it applies (days_seen:
+	[first day, last day] with data), which coverage.days_in_part takes."""
 	min_coverage = check_min_coverage(min_coverage)
 	coverage = bool(coverage) or is_aerosols(spec)
 	geom = regions.geometry()
@@ -503,6 +569,12 @@ def series(spec, regions, step='monthly', metric='mean', stat='mean', scale=None
 	for r in rows:
 		r['region'] = str(r.get('region'))
 	rows.sort(key=lambda r: (r['region'], r['date']))
+	if days:
+		seen = days_seen(spec if days is True else variable.with_metric(spec, days), regions, steps, scale)
+		names = _coverage._names_of(rows) if seen else {}
+		for r in rows:
+			if r.get('value') is not None and (names.get(id(r)), str(r['date'])[:10]) in seen:
+				r['seen'] = seen[(names[id(r)], str(r['date'])[:10])]
 	text = few_pixels(rows, spec, scale) if metric != 'count' else None  # (not of the images counted)
 	if text:
 		_coverage._warn(text, _coverage.FewPixelsWarning)

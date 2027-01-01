@@ -46,6 +46,7 @@ LAVA = {'geojson': {'type': 'FeatureCollection', 'features': [{'type': 'Feature'
 	'type': 'Polygon', 'coordinates': [[[-17.873, 28.616], [-17.885, 28.620], [-17.900, 28.618], [-17.912, 28.617], [-17.925, 28.614],
 	                                    [-17.920, 28.605], [-17.905, 28.603], [-17.890, 28.606], [-17.876, 28.610], [-17.873, 28.616]]]}}]}}
 LAVA_LST = {'ref': 14, 'period': ['2018-01-01', '2026-12-31'], 'season': ['06-01', '08-31'], 'metric': 'mean'}
+ALBEDO = {'ref': 11, 'period': ['2004-01-01', '2015-12-31'], 'season': ['06-01', '08-31'], 'metric': 'mean'}
 LSWI = {'ref': 3, 'period': ['2005-01-01', '2013-12-31'], 'season': ['07-01', '08-31'], 'metric': 'median'}
 CASES = {
 	# what measures water, without quality: its filter of water is off, and the Chl-a of Sentinel-2 has data only on water
@@ -284,6 +285,18 @@ CASES = {
 	                             'min_coverage': 0},
 	'seen_in_part_filled': {'kind': 'seen_in_part', 'region': BAZA, 'metric': 'median',
 	                        'spec': dict(LSWI, quality={'landsat7': 'fill'})},
+	# the summer of 2011 of the greenhouses of El Ejido has images only on 19 and 28 June (coverage.days_in_part)
+	'seen_in_part_days': {'kind': 'seen_in_part', 'region': EL_EJIDO, 'metric': 'mean', 'spec': ALBEDO},
+	'seen_in_part_days_filled': {'kind': 'seen_in_part', 'region': EL_EJIDO, 'metric': 'mean', 'spec': dict(ALBEDO, quality={'landsat7': 'fill'})},
+	# the period cuts its first summer, which has few days to look at; and where keeps the season of the variable
+	'gaps_days_cut': {'kind': 'gaps', 'region': EL_EJIDO, 'step': 'annual', 'metric': 'mean', 'spec': dict(ALBEDO, period=['2005-08-01', '2015-12-31'])},
+	'seen_in_part_days_where': {'kind': 'seen_in_part', 'region': EL_EJIDO, 'metric': 'mean', 'spec': dict(
+		ALBEDO, period=['2005-01-01', '2015-12-31'], where=[{'variable': 'NDVI', 'sensor': 'Landsat', 'ref': 24, 'max': 0.3}])},
+	'gaps_days': {'kind': 'gaps', 'region': EL_EJIDO, 'step': 'annual', 'metric': 'mean', 'spec': ALBEDO},
+	'compare_days': {'kind': 'compare', 'region': EL_EJIDO, 'step': 'annual', 'metric': 'mean', 'stat': 'mean', 'warned': True,
+	                 'other': ['2010-01-01', '2015-12-31'], 'spec': dict(ALBEDO, period=['2004-01-01', '2009-12-31'])},
+	'areas_days': {'kind': 'area_steps', 'region': EL_EJIDO, 'breaks': [0.3], 'unit': '', 'step': 'annual', 'metric': 'mean', 'warned': True,
+	               'spec': ALBEDO},
 	# the summers of the lava of La Palma of 2021, whose dark rock the water filter takes for water: the filter that the warning names
 	'seen_in_part_lava': {'kind': 'seen_in_part', 'region': LAVA, 'metric': 'mean', 'spec': LAVA_LST},
 	'areas_lava': {'kind': 'area_steps', 'region': LAVA, 'breaks': [45], 'unit': '°C', 'step': 'annual', 'metric': 'mean', 'warned': True,

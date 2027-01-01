@@ -62,6 +62,15 @@ LESS_COVERAGE = 0.5  # the min_coverage that the warning suggests when the analy
 # steps of at least these different years on each side: by chance, one time in 10 with 3 and 3 independent years, and fewer with
 # more (the months of a cloudy winter are not independent). A convention, not a test
 JUMP_YEARS = 3
+# A year or a season whose data, from the first day to the last one, take less than this fraction of its days is that of a part of
+# them (days_in_part): the summer of 2011 of El Ejido has images of Landsat only on 19 and 28 June, before its roofs are whitened,
+# so its albedo looks like a fall. A convention: in simulated summers, springs and years of 2014-2026 of Landsat in five places of
+# Spain (albedo, NDVI and LST, leaving out dates at random), the error was the greatest with very few days and fell up to about 40 % of the
+# days in the summers, and up to 50-60 % in the springs and the years. It tested the fraction of the step itself, not that of the best one
+MIN_DAYS = 0.5
+# and not in the seasons shorter than these days: with an image every 16 days, they have less than half of them between the first and
+# the last one without missing any
+SHORT_SEASON = 59
 SATELLITES_OF = 200  # the steps in part, at most, whose images and satellites are asked to Earth Engine
 LATE = 180  # days: the images of a step that ended before are not expected any more (ERA5-Land comes months later)
 ASSET_STEP = 31  # days: the images of the data given by their ID may each cover up to a month (their step is unknown)
@@ -194,6 +203,11 @@ class NothingSignificantWarning(DataDatesWarning):
 class SampleSizeWarning(DataDatesWarning):
 	"""A class of the sample of the accuracy of a map (services.accuracy_sample) has fewer points than the minimum (see
 	monitoreo.accuracy): a DataDatesWarning, so that the tools show it with the warnings of the periods."""
+
+
+class DaysInPartWarning(DataDatesWarning):
+	"""Years or seasons of a series with data on only a part of their days (see days_in_part): a DataDatesWarning, so that the
+	tools show it with the warnings of the periods."""
 
 
 class LowCoverageWarning(DataDatesWarning):
@@ -1110,7 +1124,12 @@ MANY_STEPS = 8  # the steps without images that a warning names
 
 def _fill_advice(spec, steps):
 	"""What to try for the STEPS of Landsat that its images see in part or not at all, after 2003 and without Landsat 7 yet."""
-	return ' The images of Landsat 7 may fill them (quality landsat7: "fill").' if not_filled(spec, steps) else ''
+	return f' The images of Landsat 7 may fill them: {FILL_ON}.' if not_filled(spec, steps) else ''
+
+
+# how to ask for quality landsat7 'fill' in the tools with a window, and in code
+FILL_ON = ("check 'Also Landsat 7 after 2003', only in the steps that the others see in part (QGIS plugin, Earth Engine app); in code, "
+           'quality landsat7: "fill" (command line: --landsat7-fill)')
 
 
 def not_filled(spec, steps):
@@ -1324,6 +1343,106 @@ def seen_in_part(spec, rows, steps, step, min_coverage=None, stat=None, left_out
 	return [dict(r, value=None) if id(r) in drop else r for r in rows], out
 
 
+def sees_days(spec, steps):
+	"""Whether days_in_part says something of the STEPS of SPEC: some are long (long_steps), of a variable of the
+	catalog whose images do not come every day (IRREGULAR, but for the swaths of MODIS, which do), and not the number of its images nor
+	the day of the last snow."""
+	from . import composite, variable
+	if variable.kind(spec) != 'catalog' or not steps or counts(spec) or composite.is_melt(spec.get('metric')):
+		return False
+	entry = variable.entry_of(spec)
+	return entry['sensor'] in IRREGULAR and entry['col'] not in IRREGULAR and not entry.get('static') and not composite.is_yearly(
+		entry) and bool(long_steps(steps))
+
+
+def long_steps(steps):
+	"""Those of STEPS of SHORT_SEASON days or more: the first or the last year or season may be shorter, if the period cuts it."""
+	return [(a, b) for a, b in steps if (dt.date.fromisoformat(b) - dt.date.fromisoformat(a)).days >= SHORT_SEASON]
+
+
+DAYS_NOT_SEEN = 'Earth Engine could not compute on which days '  # how that warning begins
+
+
+def days_not_seen_warning(spec, fill=False):
+	"""The warning that Earth Engine could not say when the steps of SPEC have data (timeseries.days_seen), so days_in_part says
+	nothing of them; with FILL, that quality landsat7 'fill' only looked at the region seen (variable.filled)."""
+	what = 'season' if spec.get('season') else 'year'
+	return _warn(f'{DAYS_NOT_SEEN}each {what} of {_name_of(spec)} has data, so '
+	             + ("landsat7 'fill' only looked at how much of the region is seen: repeat the analysis, or try a smaller region or fewer years."
+	                if fill else f'a {what} seen only on a few days would not be named here: look at n_images, or try a smaller region or fewer years.'),
+	             DaysInPartWarning)
+
+
+def days_share(seen, bounds):
+	"""(the days from the first to the last of SEEN ([first day, last day] with data), those of the step BOUNDS (first day, day after
+	the last), and their fraction)."""
+	first, last, a, b = (dt.date.fromisoformat(d) for d in (*seen, *bounds))
+	n, of = (last - first).days + 1, (b - a).days
+	return n, of, n / of
+
+
+def short_spans(spans):
+	"""The steps of a region with data on few of their days, from SPANS ({step: the fraction of days_share}): (those with less than
+	MIN_DAYS of what its best step has, or none if that one has less than MIN_DAYS of its own days, whether that is so). Against the
+	best one, as in seen_in_part: where the snow hides the ground half of each year, all the years are seen on the same part."""
+	best = max(spans.values(), default=0)
+	return ([], True) if spans and best < MIN_DAYS else ([s for s, x in spans.items() if x < MIN_DAYS * best - 1e-9], False)
+
+
+# what days_in_part says of the steps, by its LEFT_OUT
+DAYS_ADVICE = {False: 'do not compare {it} with the others.', True: '{it_is} in the analysis with the others.',
+               'map': 'the map takes {it} with the others.',
+               'period': 'a part of the difference between the periods may be of the season.'}
+
+
+def days_in_part(spec, rows, steps, step, left_out=False):
+	"""(ROWS without their seen, partial_steps): the years or seasons of the ROWS of a series of SPEC ([{region, date, value, seen}], over
+	STEPS [(first day, day after the last)] of STEP) whose data are of a part of their days: seen, [first day, last day] with data of
+	most of the pixels of the region (timeseries.days_seen), takes less than half of the days that its best step has (short_spans). A
+	DaysInPartWarning names them with their dates, and they have low_coverage (1), so the charts draw their points hollow; they keep
+	their value, also in the analyses (LEFT_OUT: see DAYS_ADVICE). Not of the steps already incomplete (partial), nor of two dates at
+	both ends of a season without any between them. Partial_steps: as in seen_in_part, with data_from and data_to."""
+	if not any(r.get('seen') for r in rows):
+		return rows, []
+	name, end, by = _names_of(rows), dict(steps), {}
+	for r in rows:
+		day = str(r['date'])[:10]
+		if r.get('seen') and r.get('value') is not None and not r.get('partial') and day in end:
+			by.setdefault(name[id(r)], {})[id(r)] = (r, *days_share(r['seen'], (day, end[day])))
+	found, never = {}, []
+	for n, mine in by.items():
+		short, none = short_spans({i: x[3] for i, x in mine.items()})
+		found.update({i: mine[i] for i in short})
+		if none:
+			never.append((n, max(mine.values(), key=lambda x: x[3])))
+	what = 'season' if spec.get('season') else 'year'
+	if found:
+		of = {}  # of each step, the region that sees the fewest of its days
+		for r, n, days, share in found.values():
+			day = str(r['date'])[:10]
+			if day not in of or share < of[day][3]:
+				of[day] = (r, n, days, share)
+		one, total = len(of) == 1, len({str(x[0]['date'])[:10] for mine in by.values() for x in mine.values()})
+		first = sorted(of, key=lambda d: (of[d][3], d))[:PART_NAMED]
+		named = ', '.join(f"{step_label(d, end[d], step, spec.get('season'))} ({'' if len(by) == 1 else name[id(of[d][0])] + ': '}{of[d][0]['seen'][0]} to {of[d][0]['seen'][1]}, {of[d][1]} of its "
+		                  f"{of[d][2]} days)" for d in sorted(first))
+		more = f', and {len(of) - PART_NAMED} more with more days' if len(of) > PART_NAMED else ''
+		where = '' if len(by) == 1 else ' in some of the regions'
+		advice = DAYS_ADVICE[left_out].format(it='it' if one else 'them', it_is='it is' if one else 'they are')
+		_warn(f'{len(of)} of the {total} steps of {_name_of(spec)} {"has" if one else "have"} data on only a part of {"its" if one else "their"} '
+		      f'{what}{"" if one else "s"}{where}: {named}{more}. {"Its value is that" if one else "Their values are those"} of those days, maybe of '
+		      f'another time of the year, and may look like a change: {advice}{_fill_advice(spec, [(d, end[d]) for d in of])}', DaysInPartWarning)
+	if never:
+		never.sort(key=lambda x: (x[1][3], x[0]))
+		n, (_, days, of, _) = never[0]
+		_warn(f'No step of {_name_of(spec)} has data on half of its {what} in {n}{f" and {len(never) - 1} more" if len(never) > 1 else ""} (at most on {days} of '
+		      f'{of} days, from the first to the last one): the values are those of a part of the {what}, maybe not the same one in every step.',
+		      DaysInPartWarning)
+	out = [dict({k: v for k, v in r.items() if k != 'seen'}, **({'low_coverage': 1} if id(r) in found else {})) for r in rows]
+	return out, [dict(_partial_step(r, name[id(r)], (str(r['date'])[:10], end[str(r['date'])[:10]]), step, False, spec.get('season')),
+	                  data_from=r['seen'][0], data_to=r['seen'][1]) for r in rows if id(r) in found]
+
+
 # With the filter of aerosols, a warning when the steps of Landsat 8 and 9 see on average this fraction of a region less than
 # those of Landsat 5 and 7, which have no such filter (a convention: see aerosols_warning)
 AEROSOLS_LOST = 0.03
@@ -1371,8 +1490,7 @@ def aerosols_warning(spec, rows, steps):
 	return _warn(f'The steps of Landsat 8 and 9 of {_name_of(spec)} have data on {now:.0%} of {n} on average, and those of Landsat 5 '
 	             f'and 7 on {old:.0%}{more}. The aerosols filter, on, may be the cause: only Landsat 8 and 9 have it, and it also '
 	             'removes some land covers (greenhouses, salt pans, water, shaded slopes), so a part of a change between both may come '
-	             "from the pixels lost. See if the result holds without it: quality {'aerosols': false} (command line: "
-	             '--no-aerosols).', AerosolsFilterWarning)
+	             f"from the pixels lost. See if the result holds without it: {how_off('aerosols')}.", AerosolsFilterWarning)
 
 
 def _of_water(spec):
@@ -1444,10 +1562,17 @@ def no_data_text(said):
 
 LOSS_DAYS = 5 * 366  # over more days than these the filters are not counted: too many images for a warning (_lost_text)
 FILTER_LOSS = 0.05  # the fraction of a region from which the pixels that a filter removes are named (lost_text)
-# filter: (its option in Python, that of the command line, how to turn it off in the QGIS plugin and the Earth Engine app)
+# filter: (its option in Python, that of the command line, how to turn it off in the QGIS plugin and the Earth Engine app): how_off
 FILTER_OFF = {**{f: (f"{{'{f}': false}}", f'--no-{f}', f"uncheck '{f}' in 'Remove pixels with'")
                  for f in ('clouds', 'water', 'snow', 'aerosols')},
               'view_zenith': ("{'view_zenith': false}", '--view-zenith off', "uncheck the view zenith angle")}
+
+
+def how_off(name):
+	"""How to turn the pixel filter NAME off, in the warnings: first in the tools with a window, for who does not write code. The
+	assistant says it in its own words (assistant.in_words)."""
+	option, command, box = FILTER_OFF[name]
+	return f'{box} (QGIS plugin, Earth Engine app); in code, quality {option} (command line: {command})'
 
 
 def removable(spec):
@@ -1479,10 +1604,8 @@ def lost_text(spec, name, lost):
 	if gain < FILTER_LOSS:
 		return (f'Its pixel filters ({names}) remove {none - now:.0%} of {name} ({none:.0%} has data without them), but several of them '
 		        'the same pixels: turning off only one changes little. Compare with the result without them.')
-	option, command, box = FILTER_OFF[main]
 	text = (f"The {main.replace('_', ' ')} filter removes {gain:.0%} of {name}{', the most of its filters' if many else ''}: without "
-	        f'it, {lost[main]:.0%} has data. To turn it off: quality {option} (command line: {command}; QGIS plugin and Earth Engine '
-	        f'app: {box}).')
+	        f'it, {lost[main]:.0%} has data. To turn it off: {how_off(main)}.')
 	if main == 'water':
 		return text + ('' if sensors.water_permanent(spec.get('quality')) else
 		               " Or remove only the permanent water: quality {'water': 'permanent'} (command line: --water permanent).")
@@ -1587,7 +1710,7 @@ def _names_of(rows):
 
 def _partial_step(row, name, bounds, step, left, season=None):
 	return {'region': name, 'step': bounds[0], 'label': step_label(*bounds, step, season),
-	        'coverage': round(row['coverage'], 4), 'n_images': row.get('n_images'), 'left_out': bool(left),
+	        'coverage': None if row.get('coverage') is None else round(row['coverage'], 4), 'n_images': row.get('n_images'), 'left_out': bool(left),
 	        **({'period': row['period']} if row.get('period') else {})}
 
 
@@ -1950,7 +2073,7 @@ def _verdict(spec, entry=None, today=None):
 			       (dt.date.fromisoformat(after) - dt.timedelta(days=1)).isoformat())
 			seven = ('' if entry is None or entry.get('col') != LANDSAT else ' Or add Landsat 7 after 2003, with the '
 			         'gaps of its scan line corrector, which has images then (quality landsat7: "gap", only from 2011-11-18 to '
-			         '2013-03-17, "fill", only in the steps that the others see on less than 80 % of the region, or true).')
+			         '2013-03-17, "fill", only in the steps that the others see on less than 80 % of the region or on few of their days, or true).')
 			return (f'The images of {data} have none from {gap[0]} to {gap[1]}: the period asked for{season}, {a} to '
 			        f'{b}, has no data. Choose a period before or after those days.{seven}'), []
 		return None, []
@@ -2075,6 +2198,8 @@ def filled_warning(spec, found, step=None):
 	if not found:
 		return None
 
+	days = any(isinstance(c, str) and ' to ' in c for c in found.values())  # those seen on few of their days (days_in_part)
+
 	def text(s):
 		c = found[s]
 		name = step_label(*s, step, spec.get('season'))
@@ -2084,7 +2209,8 @@ def filled_warning(spec, found, step=None):
 		f' and {len(steps) - MANY_STEPS} more' if len(steps) > MANY_STEPS else '')
 	return _warn(f'{_name_of(spec)} also takes the images of Landsat 7 after {sensors.LANDSAT7["slc_failure"]} (quality landsat7: '
 	             f'fill) in {len(steps)} step{"s" if len(steps) > 1 else ""}, which Landsat 5, 8 and 9 see on less than '
-	             f'{sensors.LANDSAT7_FILL:.0%} of the region (in brackets, the region seen without it and with it): {named}. About '
+	             f'{sensors.LANDSAT7_FILL:.0%} of the region{f" or on less than {MIN_DAYS:.0%} of their days" if days else ""} (in brackets, '
+	             f'the region{" or the days" if days else ""} seen without it and with it): {named}. About '
 	             f'{round(100 * sensors.LANDSAT7["no_data"])} % of the pixels of each of its images have no data, in stripes, and '
 	             'its reflectance is that of ETM+, not that of OLI (Roy et al. 2016, '
 	             'https://doi.org/10.1016/j.rse.2015.12.024).', Landsat7Warning)

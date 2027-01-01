@@ -119,7 +119,7 @@ and snow);
 harmonized, turned off or of a variable that cannot have it, gives a warning); \code{list(landsat7 = TRUE)}: Landsat 7 also after 2003-05-31, with the stripes of the
 failure of its scan line corrector, which fills 2012-05-05 to 2013-03-18; \code{list(landsat7 = "gap")} only its
 images of 2011-11-18 to 2013-03-17, the gap between Landsat 5 and 8, and \code{list(landsat7 = "fill")} only those
-of the steps that Landsat 5, 8 and 9 see on less than 80 \% of the region (of the LST, until 2019); off by default, for Landsat.
+of the steps that Landsat 5, 8 and 9 see on less than 80 \% of the region or on few of their days (of the LST, until 2019); off by default, for Landsat.
 \code{list(view_zenith = 40)}: the daily surface reflectance of MODIS (the NDWI and LSWI with
 \code{collection = "MODIS/061/MOD09GA"} or \code{"MODIS/061/MYD09GA"}, the RdNBR and the cloud frequency CF of
 MODIS) keeps only the pixels seen at that view zenith angle (degrees) or less; 40 by default, \code{FALSE} for no
@@ -208,7 +208,7 @@ A data.frame (region, class, label and, for a land cover map, map, year and land
   with its colour (with \code{other_year}, the largest changes). With \code{breaks} and \code{step}, also the columns
   date (the first day of the step), no_data_ha (the hectares of the region without data in it, which may be of any
   class), n_images, and, when there are any, partial (1: only a part of the step, do not compare) and low_coverage
-  (1: the step sees less than 0.8 of what the best step of the region sees, too few hectares); and the attributes step,
+  (1: the step sees less than 0.8 of what the best step of the region sees, too few hectares, or few of its days); and the attributes step,
   season and summary (a row per region and class: the date, name and hectares of the first, lowest, highest and last
   step, first_last_percent, first_lowest_percent and lowest_last_percent, the changes in \%, with first_last_unsure,
   ..., \code{TRUE} if the pixels without data could turn the change round, first_last_ha, ..., the changes in hectares,
