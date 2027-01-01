@@ -11,6 +11,7 @@ channels:
 dependencies:
   - python=3.12
   - earthengine-api>=1.0
+  - grpcio>=1.83       # a library of earthengine-api: with an older one, every command printed a warning of Google
   - numpy
   - pyyaml             # recipes of variables (monitoreo download)
   - gdal>=3.6          # reading of vector files and writing of GeoTIFFs (optional for time series)

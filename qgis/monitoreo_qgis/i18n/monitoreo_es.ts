@@ -1592,6 +1592,10 @@
             <translation>RdNBR en cada entidad de la región</translation>
         </message>
         <message>
+            <source>%n warnings: click to read them</source>
+            <translation>%n avisos: pulsa para leerlos</translation>
+        </message>
+        <message>
             <source>MonitorEO: time series and maps of Google Earth Engine</source>
             <translation>MonitorEO: series temporales y mapas de Google Earth Engine</translation>
         </message>

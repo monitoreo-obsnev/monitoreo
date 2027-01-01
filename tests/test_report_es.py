@@ -238,7 +238,7 @@ def test_the_page_in_spanish(tmp_path):
 
 
 def test_the_names_of_the_classes_of_the_maps_stay_whole():
-	"""A class of a land cover map goes with its code and its name in the map, and the words of that name are not
+	"""A class of a land cover map goes with its code and its name (in the map, or in Spanish for CORINE), and the words of that name are not
 	translated one by one («80 Permanent agua bodies»); the broad land covers are."""
 	from monitoreo import landcover
 	for m in landcover.maps():
@@ -249,9 +249,10 @@ def test_the_names_of_the_classes_of_the_maps_stay_whole():
 			broad, spanish = ('trees', 'árboles') if m['classes'][code] == 'water' else ('water', 'agua')
 			text = 'only where ' + landcover.text({'landcover': m['key'], 'year': year, 'classes': [int(code), broad]})
 			out = report_es.fact('Pixels of the region', text)[1]
+			name = landcover.class_name(m, code, 'es')  # that in Spanish of CORINE
 			assert f'{code} {name}' in out and spanish in out and 'solo donde' in out and '\x00' not in out, (text, out)
 	text = 'only where ' + landcover.text({'landcover': 'CORINE', 'year': 2018, 'classes': [312, 222]})
-	assert '312 Coniferous forest o 222 Fruit trees and berry plantations' in report_es.fact('Pixels of the region', text)[1]
+	assert '312 Bosques de coníferas o 222 Frutales y plantaciones de bayas' in report_es.fact('Pixels of the region', text)[1]
 
 
 def test_the_thousands_of_the_titles():

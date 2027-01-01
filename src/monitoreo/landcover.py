@@ -43,6 +43,27 @@ import unicodedata
 from . import catalog
 
 KEYS = {'landcover', 'year', 'classes', 'exclude'}  # of a land cover condition of where
+# the names in Spanish of the classes of CORINE Land Cover, those that the Spanish administration uses: Ministerio para la
+# Transición Ecológica y el Reto Demográfico, «Ficha introductoria al proyecto cartográfico de LULUCF» (Sistema Español de
+# Inventario de Emisiones), table of the correspondence between LULUCF and CLC, and, for 334, the table of land uses of
+# «Conservación de los invertebrados amenazados» (Inventario Español del Patrimonio Natural y de la Biodiversidad), both in
+# miteco.gob.es. The other maps have no names of their own in Spanish: theirs stay as in the map
+NAMES_ES = {'CORINE': {
+	'111': 'Tejido urbano continuo', '112': 'Tejido urbano discontinuo', '121': 'Zonas industriales y comerciales',
+	'122': 'Redes viarias, ferroviarias y terrenos asociados', '123': 'Zonas portuarias', '124': 'Aeropuertos',
+	'131': 'Zonas de extracción minera', '132': 'Escombreras y vertederos', '133': 'Zonas en construcción',
+	'141': 'Zonas verdes urbanas', '142': 'Instalaciones deportivas y recreativas', '211': 'Tierras de labor en secano',
+	'212': 'Terrenos regados permanentemente', '213': 'Arrozales', '221': 'Viñedos',
+	'222': 'Frutales y plantaciones de bayas', '223': 'Olivares', '231': 'Prados y praderas',
+	'241': 'Cultivos anuales asociados con cultivos permanentes', '242': 'Mosaico de cultivos',
+	'243': 'Terrenos principalmente agrícolas con importantes espacios de vegetación natural',
+	'244': 'Sistemas agro-forestales', '311': 'Bosques de frondosas', '312': 'Bosques de coníferas', '313': 'Bosque mixto',
+	'321': 'Pastizales naturales', '322': 'Landas y matorrales mesófilos', '323': 'Vegetación esclerófila',
+	'324': 'Matorral boscoso de transición', '331': 'Playas, dunas y arenales', '332': 'Roquedo',
+	'333': 'Espacios con vegetación escasa', '334': 'Zonas quemadas', '335': 'Glaciares y nieves permanentes',
+	'411': 'Humedales y zonas pantanosas', '412': 'Turberas y prados turbosos', '421': 'Marismas', '422': 'Salinas',
+	'423': 'Zonas llanas intermareales', '511': 'Cursos de agua', '512': 'Láminas de agua', '521': 'Lagunas costeras',
+	'522': 'Estuarios', '523': 'Mares y océanos'}}
 SHARE = 0.5  # a pixel is left out when the land covers excluded cover this share of it or more, or kept when those of classes do
 
 
@@ -296,9 +317,28 @@ def label(key, lang='en'):
 	return (c.get(lang) or c['en']) if c else key
 
 
+def class_name(m, code, lang='en'):
+	"""The name of the class CODE of the map M: that of the map or, with LANG 'es', that in Spanish if it has one
+	(NAMES_ES)."""
+	return (NAMES_ES.get(m['key'], {}).get(str(code)) if lang == 'es' else None) or m['names'][str(code)]
+
+
+def classes_es():
+	"""{'212 Permanently irrigated land': '212 Terrenos regados permanentemente'}: the classes with a name in Spanish, by
+	their code and name as the results give them."""
+	return {f"{code} {m['names'][code]}": f'{code} {name}' for m in maps() for code, name in NAMES_ES.get(m['key'], {}).items()}
+
+
+def in_spanish(text):
+	"""TEXT with the classes that it names by their code and name (212 Permanently irrigated land) by their name in Spanish, those
+	that have one (classes_es)."""
+	found = classes_es()
+	return re.sub('|'.join(rf'(?<![\w.]){re.escape(n)}(?!\w)' for n in sorted(found, key=len, reverse=True)), lambda m: found[m[0]], text)
+
+
 def _item(m, k, lang='en'):
 	"""The land cover K of a condition on the map M in words: a broad land cover (trees), or a class of the map with its
-	code and its name in the map (312 Coniferous forest)."""
+	code and its name in the map (312 Coniferous forest), as the Earth Engine app (in Spanish, see in_spanish)."""
 	return label(k, lang).lower() if isinstance(k, str) else f"{k} {m['names'][str(k)]}"
 
 
@@ -394,7 +434,7 @@ def describe(lang='en'):
 		ys = years(m)
 		by = {}
 		for code, k in sorted(m['classes'].items(), key=lambda x: int(x[0])):
-			by.setdefault(k, []).append(f"{code} {m['names'][code]}")
+			by.setdefault(k, []).append(f'{code} {class_name(m, code, lang)}')
 		out['maps'].append({'key': m['key'], 'name': m['name'], 'resolution_m': m['m'], 'coverage': m['coverage'],
 		                    'years': ys if m.get('years') else f'{ys[0]}-{ys[-1]}', 'default_year': default_year(m),
 		                    'dataset': m.get('dataset'), 'how': m.get('how', ''), 'crosswalk': m.get('crosswalk', ''),

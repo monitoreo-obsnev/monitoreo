@@ -342,12 +342,13 @@ MO.chart = (() => {
 		const sen = (result.sen || []).flatMap((s) => [s.from, s.to].map((y) => ({
 			t: utc(`${y}${md}`), value: s.intercept + s.slope * (y - s.origin), region: s.region,
 			serie: `${L("Sen's line", 'Recta de Sen')} ${s.period}` + (regions.length > 1 ? ` · ${s.region}` : '') +
-				(s.significant ? ` (p ${MO.pValue(s.p_value).startsWith('<') ? '' : '= '}${MO.pValue(s.p_value)})` :
+				(s.significant ? ` (${pText(s.p_value)}${lostAr1(s, s.alpha) ? `; MK-AR1: ${pText(s.p_ar1)}` : ''})` :
 					L(' (not significant)', ' (no significativa)')),
 			slope: s.slope, p_value: s.p_value})));
 		const domain = [...new Set(data.map((d) => d.serie).concat(sen.map((d) => d.serie)))];
 		const color = {field: 'serie', type: 'nominal', scale: {domain, range: palette()},
-			legend: domain.length > 1 ? {columns: narrow ? 1 : Math.min(domain.length, 2)} : null};
+			// the Sen lines of several regions have long names, with their p-values: a line each, whole
+			legend: domain.length > 1 ? {columns: narrow || sen.length && regions.length > 1 ? 1 : 2, ...(narrow ? {} : {labelLimit: 640})} : null};
 		const yTitle = axisTitle(result);
 		// an annual series: a label under the point of each year (of one in 5 in a long one)
 		const nYears = new Set(data.map((d) => String(d.date).slice(0, 4))).size;
@@ -396,6 +397,27 @@ MO.chart = (() => {
 		}], spacing: 6};
 	}
 
+	// 'p = 0.09', 'p < 0.001'
+	function pText(p) {
+		const text = MO.pValue(p);
+		return text.startsWith('<') ? `p ${text}` : `p = ${text}`;
+	}
+
+	// Whether the trend R, significant at ALPHA, is not when each year depends on the one before (its p_ar1: the test
+	// MK-AR1, monitoreo.trends.ar1_warning); false in a report of an earlier version, without p_ar1
+	const lostAr1 = (r, alpha) => Boolean(r.significant) && Number.isFinite(r.p_ar1) && r.p_ar1 >= (alpha || 0.05);
+
+	// What the card of the significant trend R of RESULT says of MK-AR1, or null: nothing of a trend that is not
+	// significant, nor if MK-AR1 was its test
+	function ar1Text(r, result) {
+		if (!r.significant || !Number.isFinite(r.p_ar1) || result.test === 'mk-ar1') return null;
+		return lostAr1(r, result.alpha) ?
+			L(`but not if each year depends on the one before (MK-AR1, ${pText(r.p_ar1)})`,
+				`pero no si cada año depende del anterior (MK-AR1, ${pText(r.p_ar1)})`) :
+			L(`also if each year depends on the one before (MK-AR1, ${pText(r.p_ar1)})`,
+				`también si cada año depende del anterior (MK-AR1, ${pText(r.p_ar1)})`);
+	}
+
 	// The unit of the Sen slope as shown: that of the result ('°C/año'), or 'change per year' for data without a unit
 	// (its slope_unit 'per year', 'por año').
 	function slopeUnit(result) {
@@ -424,6 +446,8 @@ MO.chart = (() => {
 							{field: 'slope', title: L('Slope per year', 'Pendiente por año'), format: '+.3~g'},
 							{field: 'decade', title: L('Slope per decade', 'Pendiente por década'), format: '+.3~g'},
 							{field: 'p_value', title: `${COLUMNS.p_value} (${TESTS[result.test] || TESTS.mk})`, format: '.2~g'},
+							...(result.test !== 'mk-ar1' && rows.some((r) => Number.isFinite(r.p_ar1)) ?
+								[{field: 'p_ar1', title: `${COLUMNS.p_value} (MK-AR1)`, format: '.2~g'}] : []),
 							{field: 'tau', title: L("Kendall's τ", 'τ de Kendall'), format: '.2f'},
 							{field: 'n', title: L('Years with data', 'Años con datos')}]}},
 				{mark: {type: 'rule', color: MO.css('--baseline')}, encoding: {y: {datum: 0}}},
@@ -446,7 +470,8 @@ MO.chart = (() => {
 					el('div', {class: 'value'}, MO.pValue(r.p_value)),
 					el('div', {class: 'sub'}, el('span', {class: `badge ${r.significant ? 'yes' : 'no'}`},
 						r.significant ? L(`Significant (p < ${MO.num(result.alpha || 0.05)})`, `Significativa (p < ${MO.num(result.alpha || 0.05)})`) :
-							L('Not significant', 'No significativa')))),
+							L('Not significant', 'No significativa'))),
+					ar1Text(r, result) && el('div', {class: 'sub'}, ar1Text(r, result))),
 				el('div', {class: 'stat'}, el('div', {class: 'label'}, L("Kendall's τ", 'τ de Kendall')), el('div', {class: 'value'}, MO.num(r.tau, 2))),
 				el('div', {class: 'stat'}, el('div', {class: 'label'}, withData), el('div', {class: 'value'}, MO.num(r.n)),
 					el('div', {class: 'sub'}, season ? `${yearName(r.first_year, season)}${L(' to ', ' a ')}${yearName(r.last_year, season)}` :

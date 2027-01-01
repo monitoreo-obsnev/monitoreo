@@ -174,7 +174,8 @@ map: with another map, only the broad land covers stay checked. A pixel is left 
   itself. The first and the last year may be incomplete. A period that ends before the first image of the data,
   falls between Landsat 5 and Landsat 8 or begins after today is refused, with their dates. One that begins before the
   first image (the Sentinel-2 surface reflectance, Level-2A, starts on 2017-03-28) or ends after the last one of data
-  that ended is computed with a warning in the message bar and, in orange, in the window of the result, which also says,
+  that ended is computed with a warning in the message bar and, in orange, in the window of the result (several warnings
+  are one line, **⚠ 4 warnings: click to read them**, that opens and closes their list), which also says,
   under its first line and under its chart, which data the values come from (*Data: COPERNICUS/S2_SR_HARMONIZED
   (Harmonized Sentinel-2 MSI, Level-2A (SR))*; see [Concepts](Concepts#the-dates-of-the-data)).
 - **Season**: with the **only** box and two `MM-DD` dates, only those days of each year (useful in periods of

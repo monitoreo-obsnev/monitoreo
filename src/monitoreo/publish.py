@@ -85,6 +85,7 @@ import csv
 import datetime as dt
 import glob
 import http.server
+import importlib
 import json
 import math
 import os
@@ -1941,7 +1942,7 @@ def _results(item, files, n, lang='en'):
 		kind = os.path.splitext(res['file'])[1].lstrip('.').upper()
 		path = files.add(res['file'], 'files', ft['figure'].format(kind=kind, title=title), kind)
 		return [{'id': f'r{n + 1}', 'kind': 'figure', 'title': title, 'caption': item.get('caption'), 'tool': tool,
-		         'image': path if kind == 'PNG' else None, 'file': path, 'call': call, **_provenance(res)}]
+		         'image': path if kind == 'PNG' else None, 'file': path, 'call': call, **_provenance(res, lang)}]
 	gif = res.get('gif') or (res.get('file') if str(res.get('file') or '').lower().endswith('.gif') else None)
 	if gif:  # an animation (services.timelapse): its GIF, and its MP4 to download
 		entry = {'id': f'r{n + len(out) + 1}', 'kind': 'animation', 'title': title, 'caption': item.get('caption'),
@@ -2062,15 +2063,18 @@ def _results(item, files, n, lang='en'):
 		files.add(res['chart'], 'files', ft['png'].format(title=title), 'PNG')
 	if not out:
 		raise ValueError(f'the result of {tool or "a file"} has no GeoTIFF, CSV nor animation to publish: {sorted(res)}')
-	return [dict(e, **_provenance(res)) for e in out]
+	return [dict(e, **_provenance(res, lang)) for e in out]
 
 
-def _provenance(res):
+def _provenance(res, lang='en'):
 	"""What the viewer says on the card of a result RES besides its values: its warnings (those of its periods, its
-	Landsat sensors not harmonized or Landsat 7 after the SLC failure, its pixel filters, the open sea; as the tools
-	give them, in English) and the data its values come from (data_source)."""
+	Landsat sensors not harmonized or Landsat 7 after the SLC failure, its pixel filters, the open sea) in LANG, as the
+	assistant gives them (one without a translation stays in English), and the data its values come from (data_source)."""
 	out = {}
 	warns = list(dict.fromkeys(str(w).strip() for w in _list(res.get('warnings')) if str(w or '').strip()))
+	if warns and _es(lang):
+		spanish = importlib.import_module(f'{__package__}.warnings_es').spanish  # by its name: the QGIS plugin does not have it
+		warns = list(dict.fromkeys(spanish(w) or w for w in warns))
 	if warns:
 		out['warnings'] = warns
 	if res.get('data_source'):
@@ -2103,7 +2107,8 @@ def _link_trends(results, folder, lang='en'):
 				lines.append({'region': r['region'], 'trend': t['id'], 'start': b['start'], 'end': b['end'],
 				              'period': period_text(b['start'], b['end'], lang), 'origin': origin,
 				              'from': int(r['first_year']), 'to': int(r['last_year']), 'slope': _num(r['slope']),
-				              'intercept': _num(r['intercept']), 'p_value': _num(r['p_value']),
+				              'intercept': _num(r['intercept']), 'p_value': _num(r['p_value']), 'p_ar1': _num(r.get('p_ar1')),
+				              'alpha': float(b.get('alpha') or 0.05),
 				              'significant': r.get('significant') == 'True'})
 		if lines:
 			s['sen'] = lines
@@ -2129,7 +2134,8 @@ def _own_trend(entry, folder, alpha=0.05, lang='en'):
 		start, end = f'{years[0]}-01-01', f'{years[-1]}-12-31'
 		lines.append({'region': region, 'trend': None, 'start': start, 'end': end, 'period': period_text(start, end, lang),
 		              'origin': years[0], 'from': years[0], 'to': years[-1], 'slope': slope, 'intercept': intercept,
-		              'p_value': p, 'significant': p < alpha})
+		              'p_value': p, 'p_ar1': trends.ar1_test(years, values, slope)['p_value'], 'alpha': alpha,
+		              'significant': p < alpha})
 	return lines
 
 

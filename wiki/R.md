@@ -206,6 +206,7 @@ gráficos base):
 | `mo_image_count()` | Las observaciones válidas por píxel de cada paso en barras, y la cobertura (fracción de la región con datos) en una línea roja sobre un eje derecho de 0 a 1; un panel por región |
 | `mo_area_by_class()` | Las hectáreas de cada clase en su color, con su %, un panel por región; con `other_year`, los 15 mayores cambios de una clase a otra, en el color de la clase a la que van. Los colores están en el atributo `classes` (class, label, colour) |
 | `mo_burn_severity()` | Las hectáreas de cada clase en los colores de su leyenda, un panel por región; para el RBR, su rango en cada región (mínimo a máximo, p10 a p90 y la mediana) |
+| `mo_trend_table()` | El valor de cada año (puntos) y la recta de Sen (discontinua), un panel por parte del año y un color por región; con una sola región, su pendiente por año y su valor p |
 
 ```r
 x <- mo_anomalies(mo_wdpa(555700945), "NDVI", "Modis", "2001-01-01", "2024-12-31", step = "annual")
@@ -214,6 +215,8 @@ cs <- mo_area_by_class(mo_wdpa(389011), landcover = "CORINE", year = 2018)
 attr(cs, "classes")                              # cada clase con el color de su cubierta general
 mo_plot(cs) + ggplot2::labs(subtitle = "CORINE 2018")
 ```
+
+Cualquier otra tabla da un error que nombra el argumento `chart` de su función, que guarda la gráfica en un PNG.
 
 Si el paquete de R y el paquete de Python monitoreo no son de la misma versión, la primera llamada avisa y remite a
 `mo_install()`: instala los dos de la misma versión.

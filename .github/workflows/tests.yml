@@ -47,7 +47,7 @@ jobs:
         with:
           environment-name: monitoreo
           create-args: >-
-            python=3.12 earthengine-api numpy pyyaml gdal matplotlib-base mcp starlette uvicorn pypdf pillow pytest
+            python=3.12 earthengine-api grpcio numpy pyyaml gdal matplotlib-base mcp starlette uvicorn pypdf pillow pytest
           cache-environment: true
           cache-environment-key: environment-${{ steps.week.outputs.week }}
 

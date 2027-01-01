@@ -171,6 +171,7 @@ import calendar
 import datetime as dt
 import importlib
 import math
+import statistics
 
 import ee
 
@@ -1165,6 +1166,10 @@ HOMOGENEITY_YEARS = 3  # years per series that the corrected homogeneity test ne
 # the cases if the series are independent and 53 % with a correlation of 0.6, the published test in 87 and 70 %; with 3,
 # in 87 and 100 % (96 and 98 %), and in one series alone in 70 % with 0.6 (11 %)
 COMBINED_YEARS = 10  # years: with fewer, the covariances of the series, and so p_corrected, are noisy
+HOMOGENEITY_PHI = 0.2  # mean phi of the series from which regions_note says that the homogeneity test finds too many
+# differences: in simulations of 2 equal trends with a correlation of 0.6 over 26 and 42 years (600 to 1500 each), 4 and 5 % with
+# phi 0, 7 and 10 % with 0.2, 10 and 14 % with 0.3 and 27 and 24 % with 0.6. With the same slope (0.05 standard deviations a year)
+# and noise 3 times higher in one of them, 23 and 68 % with phi 0: it compares the Z
 
 
 def _sgn(a, b):
@@ -1369,6 +1374,62 @@ def homogeneity_warning(combined):
 		return None
 	return ('; '.join(out) + ': the homogeneity test of van Belle and Hughes finds that they differ, so the common trend and '
 	        'its slope do not describe all of them; read the trend of each one in its own row')
+
+
+def regions_note(combined, alpha=0.05, lang='en'):
+	"""What the homogeneity test of the regional Kendall test (COMBINED, the result of trend_table or combined_rows) lets say
+	of whether the trends of the regions differ at ALPHA, in LANG ('en' or 'es'), for the tools that show it to people: a
+	sentence with its limits. With several parts of the year, their p-values are corrected with Holm (1979): of 12 months
+	with equal trends, about half of the tables have one below 0.05. None without the test (one region, trends by zones, or no
+	series that vary). The p-value is that of _judged."""
+	es = lang == 'es'
+	rows = [r for r in combined.get('regional') or [] if r.get('homogeneous') is not None]
+	if not rows:
+		return None
+
+	def number(v):
+		return f'{v:g}'.replace('.', ',') if es else f'{v:g}'
+
+	def p_text(p):  # with the digits that tell it from alpha: 0.0496 is not 0.05
+		if p < 0.001:
+			return f'p < {number(0.001)}'
+		digits = next((d for d in range(2, 8) if p == alpha or (r := float(f'{p:.{d}g}')) != alpha and (r < alpha) == (p < alpha)), 8)
+		return f"p = {number(float(f'{p:.{digits}g}'))}"
+	ps = [r['p_homogeneity'] if r.get('p_homogeneity_corrected') is None else r['p_homogeneity_corrected'] for r in rows]
+	ps = holm(ps)
+	found = [(r, p) for r, p in zip(rows, ps) if p < alpha]
+	n, level = max(r['series'] for r in rows), number(alpha)
+	if len(rows) == 1:
+		which = p_text(ps[0]) + (f', al nivel {level}' if es else f', at the level {level}')
+	else:
+		cell = importlib.import_module(f'{__package__}.report_es').cell if es else str  # by its name: the QGIS plugin does not have it
+		names = ', '.join(cell(r['label']) for r, _ in found)
+		which = (f"{len(found)} de {len(rows)} partes del año{f' ({names})' if names else ''}, p corregida de Holm < {level}" if es else
+		         f"{len(found)} of {len(rows)} parts of the year{f' ({names})' if names else ''}, Holm-corrected p < {level}")
+	test = 'la prueba de homogeneidad de van Belle y Hughes' if es else 'the homogeneity test of van Belle and Hughes'
+	limit = ('Esta prueba compara lo constante que es cada tendencia, no su pendiente: ' if es else
+	         'This test compares how steady each trend is, not its slope: ')
+	if not found:
+		return (f'No se demuestra que las tendencias de las {n} zonas sean distintas, sea o no significativa cada una ({test}: {which}); '
+		        f'tampoco esto prueba que sean iguales. {limit}dos zonas que suben de forma constante pueden salir iguales aunque una '
+		        'suba mucho más deprisa.' if es else
+		        f'The trends of the {n} areas are not shown to differ, whether or not each one is significant ({test}: {which}); '
+		        f'nor does this prove that they are equal. {limit}two areas that rise steadily can come out as equal even if one rises '
+		        'much faster.')
+	differ = (('difieren' if es else 'differ') if n == 2 else 'no son todas iguales' if es else 'are not all the same')
+	text = (f'{test[0].upper()}{test[1:]} encuentra que las tendencias de las {n} zonas {differ} ({which}). {limit}con la misma pendiente, '
+	        'una zona con años más variables puede salir distinta.' if es else
+	        f'{test[0].upper()}{test[1:]} finds that the trends of the {n} areas {differ} ({which}). {limit}with the same slope, an area whose '
+	        'years vary more can come out as different.')
+	phi = statistics.median(r.get('phi') or 0 for r, _ in found)
+	if phi >= HOMOGENEITY_PHI:
+		text += (f' Además, los años de estas zonas parecen depender del anterior (autocorrelación estimada {number(round(phi, 2))}), y entonces '
+		         'la prueba encuentra diferencias de más: tómalo como un indicio.' if es else
+		         f' Besides, the years of these areas seem to depend on the one before (estimated autocorrelation {number(round(phi, 2))}), and '
+		         'then the test finds too many differences: take it as a hint.')
+	if min(r['years'] for r, _ in found) < COMBINED_YEARS:
+		text += (f' Con menos de {COMBINED_YEARS} años, es poco segura.' if es else f' With fewer than {COMBINED_YEARS} years, it is unsure.')
+	return text
 
 
 def combined_ar1_warning(combined, alpha=0.05):

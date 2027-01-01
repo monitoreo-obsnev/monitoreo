@@ -34,7 +34,8 @@ the PNOA orthophoto.
 - The result.
 - Under the title of each result, if it has any, **its warnings about the data** («Warnings about the data»): days
   without images, Landsat sensors not harmonized, Landsat 7 after 2003 with its stripes without data, a pixel filter
-  that removes what the variable measures or the open sea; and under the result, a line **Data:** with the Earth
+  that removes what the variable measures or the open sea. In a report in Spanish they are in Spanish (publish again a
+  report published before January 2027 to have them so); and under the result, a line **Data:** with the Earth
   Engine collections of its values and their product level.
 - **One map per GeoTIFF**, over “Map (OpenStreetMap)” or “PNOA orthophoto (Spain)” (or “No base map”): the one chosen by
   whoever published it (`basemap`; otherwise OpenStreetMap), which can be changed in **Base map**. It opens with the
@@ -120,6 +121,8 @@ the PNOA orthophoto.
   selector of the region when there are several (see
   [Concepts](Concepts#seasonal-profile-of-one-or-two-variables)). Its table and its CSV are the profile: a row per
   region, variable and step of the year, with the years with a value (`n_years`).
+- **The card of a trend** of the year: its slope, its p-value and, if it is significant, whether it also is when each year
+  depends on the one before (the p-value of MK-AR1; see [Concepts](Concepts#autocorrelated-yearly-values-mk-ar1-hamed-rao-and-tfpw)).
 - **One chart per table**: the time series (with the Sen lines of their trends and, if they are long, an overview to
   choose the years), the trends of each month (the significant ones in color), the trends of a single part of the year
   (in figures), the comparison of two periods with its difference (with an annual step, the value of each year

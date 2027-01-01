@@ -110,8 +110,7 @@
 			section.append(el('div', {class: 'result-warnings', role: 'note'},
 				el('strong', {}, L('Warnings about the data', 'Avisos sobre los datos')),
 				el('p', {}, L('Some days or pixels of this result may have no data, or values not comparable between sensors:',
-					'Algunos días o píxeles de este resultado pueden no tener datos, o valores no comparables entre sensores ' +
-					'(detalle en inglés, como lo dan las herramientas):')),
+					'Algunos días o píxeles de este resultado pueden no tener datos, o valores no comparables entre sensores:')),
 				el('ul', {}, r.warnings.map((w) => el('li', {}, String(w))))));
 		}
 		const content = el('div', {class: 'result-body'});
