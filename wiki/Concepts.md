@@ -3019,30 +3019,41 @@ Example: the LSWI of Landsat in the broad-leaved forest (CORINE 311) of Cabañer
 decrease and 2,971 increase with p < 0.05. Without any trend, some 730 ha would be expected: 365 in each direction, and not 730 among
 the decreases.
 
-**It is a mean, not a limit, and comparing with it is not a test.** Two things make chance give more:
+**It is a mean, not a limit, and comparing with it is not a test:**
 
-- **The pixels of a region share their weather.** A dry end of the period lowers them all together, so chance gives little in most
-  regions and a lot in a few.
-- **Each year depends on the one before.** The test then finds more false trends than it says
-  ([MK-AR1](#autocorrelated-yearly-values-mk-ar1-hamed-rao-and-tfpw)).
+- **The pixels of a region share their weather.** A dry end of the period lowers them all together. The mean is the same, but chance gives
+  little in most regions and a lot in a few.
+- **Each year depends on the one before.** This does raise the mean: the test finds more false trends than it says, and
+  [MK-AR1](#autocorrelated-yearly-values-mk-ar1-hamed-rao-and-tfpw) corrects most of that, not all.
+- **With few years, the test gives less.** The p-value of Mann-Kendall is approximate, and with independent years the share that really has
+  p < 0.05 is 0 % with 4 years, 1.7 % with 5 or 6, 3 % with 7 or 8 and 4.5 to 5 % from 9 on. The line and the column use that exact
+  share when it is clearly below `alpha` (with `mk` and `mk-ar1`).
 
-Simulated regions **without any trend**, 42 years, Mann-Kendall (our own simulation, not a published one; φ: how much each year depends on the
-one before):
+Simulated regions, 42 years (250 regions of 400 pixels in each case; our own simulation, not a published one; φ: how much each year
+depends on the one before). The first number is for Mann-Kendall and the second for MK-AR1:
 
-| Region | Mean area with p < 0.05 | One region in 20 gives more than | Regions with any significant pixel with FDR q = 0.1 |
-| --- | --- | --- | --- |
-| Each pixel on its own | 5 % | 5 % | 5 % |
-| Half of the variance is common weather | 5 % | 22 % | 3 % |
-| The same, and φ = 0.3 | 14 % | 41 % | 38 % |
-
-With fewer than 9 years, on the contrary, the test gives less than 5 % by chance (none with 4 years), and the line says so.
+| Region | No trend: mean area with p < 0.05 | No trend: one region in 20 gives more than | No trend: regions with any significant pixel, FDR q = 0.1 | A fifth of the pixels with a trend: false share of the significant area, FDR q = 0.1 (mean) |
+| --- | --- | --- | --- | --- |
+| Each pixel on its own | 5 / 4 % | 7 / 5 % | 7 / 5 % | 7 / 5 % |
+| Half of the variance is common weather | 4 / 3 % | 20 / 17 % | 4 / 3 % | 6 / 4 % |
+| The same, and φ = 0.3 | 14 / 6 % | 46 / 23 % | 38 / 14 % | 25 / 11 % |
+| The same, and φ = 0.6 | 32 / 8 % | 70 / 26 % | 97 / 40 % | 47 / 13 % |
 
 **With a false discovery rate** (`fdr`, e.g. 0.1, instead of `alpha`), the classes are those significant at that rate over all the
-pixels of the region, with the same threshold p\* as the [map of the trend](#false-discovery-rate-of-the-trend-maps), and the line says
-how many of the significant hectares are expected to be false, on average and at most (10 % with q = 0.1). It answers a more useful question, and it holds
-when the pixels share their weather (the table), but **not when each year depends on the one before**: use it with the test `mk-ar1`. It
-does not always give fewer hectares: where half of the area has a trend, p\* is about 0.05, and in Cabañeros both give the same (with
-`mk-ar1` and q = 0.1, 3,859 ha decrease and 2,729 increase).
+pixels of the region, with the same threshold p\* as the [map of the trend](#false-discovery-rate-of-the-trend-maps). The line says how
+many hectares q × the significant ones are. Read it well:
+
+- **q limits a mean over many regions alike, not the false hectares of yours.** In the simulation with common weather and a fifth of the
+  pixels with a trend, the mean false share was 6 %, but one region in six was over 10 %, and one in 20 over 27 %. And in a region without any
+  trend, everything significant is false.
+- **It counts decreases and increases together**, and all the features of the region together. If one direction has few hectares, all of them
+  may be false, and the line says so.
+- **It holds when the pixels share their weather, but not when each year depends on the one before.** The test `mk-ar1` brings it close to q if φ
+  is about 0.3, and falls short with 0.6 (the table).
+- **It does not always give fewer hectares.** Where half of the area has a trend, p\* is about 0.05, and in Cabañeros both give the same
+  (with `mk-ar1` and q = 0.1, 3,859 ha decrease and 2,729 increase).
+- The threshold is that of the pixels of the data. In very big regions (over some 900,000 ha with Landsat), or with a coarser `scale`,
+  the hectares are measured on bigger pixels, and q is only approximate.
 
 What to do: give the FDR if the result is «how many hectares change»; use `mk-ar1`; and, to say that *the forest as a whole* changes, test its
 mean in the [trend table](#seasonal-trends-mann-kendall-and-sen), a single test, instead of counting pixels.

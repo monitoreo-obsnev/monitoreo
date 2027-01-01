@@ -872,24 +872,31 @@ def chance_text(info):
 	"""classes.chance_text in Spanish: the hectares of the classes of a trend expected by chance (INFO: classes.by_chance)."""
 	def num(v, spec=None):
 		return number(classes.chance_number(v, spec))
-	ar1 = (info.get('test') or 'mk') != 'mk-ar1'
+	ar1 = info.get('test') == 'mk-ar1'
 	down, up, tested = (num(info[k]) for k in ('decrease_ha', 'increase_ha', 'tested_ha'))
 	if info.get('fdr') is not None:
 		q, share = num(info['fdr'], 'g'), num(100 * info['fdr'], '.3g')
-		if not info.get('p_star'):
+		both, false = info['decrease_ha'] + info['increase_ha'], info['false_ha']
+		if info.get('m') == 0:
+			return f'Tasa de falsos descubrimientos q = {q} (Benjamini-Hochberg): ningún píxel con un valor p que comparar.'
+		if not both:
 			least = info.get('min_q')
 			return (f'Ningún píxel es significativo con la tasa de falsos descubrimientos q = {q} (Benjamini-Hochberg)' + (
 				f'; la menor q con alguno es {num(least, ".3g")}' if least else '') + '. Eso no prueba que no haya tendencia: con '
 				'pocos años solo se ven las fuertes.')
-		p, both, false = num(info['p_star'], '.3g'), num(info['decrease_ha'] + info['increase_ha']), num(info['false_ha'])
-		return (f'Tasa de falsos descubrimientos q = {q} (Benjamini-Hochberg, p ≤ {p}): de las {both} ha significativas se espera '
-		        f'que sean falsas, de media, unas {false} ha como mucho ({share} %)' + (
-		        ', o más si cada año depende del anterior (la prueba mk-ar1 lo tiene en cuenta).' if ar1 else '.'))
-	a, share, every, half = num(info['alpha'], 'g'), num(100 * info['alpha'], 'g'), num(info['expected_ha']), num(info['expected_ha'] / 2)
-	few = (info.get('years') or classes.FEW_YEARS) < classes.FEW_YEARS
-	return (f'Esperado por azar: si ningún píxel tuviera tendencia, unas {every} ha (el {share} % de las {tested} ha analizadas) '
+		p = f", p ≤ {num(info['p_star'], '.3g')}" if info.get('p_star') else ''
+		less, which = min((info['decrease_ha'], 'descenso'), (info['increase_ha'], 'aumento'))
+		return (f'Tasa de falsos descubrimientos q = {q} (Benjamini-Hochberg{p}): en muchas regiones parecidas, de media sería falso como '
+		        f'mucho el {share} % de lo significativo; de las {num(both)} ha significativas de aquí, unas {num(false)} ha, entre descensos '
+		        'y aumentos. Es una media, no un límite: en una sola región puede ser mucho más' + (
+		        ', y es algo más si cada año depende del anterior (mk-ar1 corrige la mayor parte, no todo)' if ar1 else
+		        ', y es más si cada año depende del anterior (la prueba mk-ar1 corrige la mayor parte)') + '.' + (
+		        f' Las {num(less)} ha de {which} son menos que esas: todas podrían ser falsas.' if 0 < less < false else ''))
+	a, share, every, half = num(info['alpha'], 'g'), num(100 * info['share'], '.2g'), num(info['expected_ha']), num(info['expected_ha'] / 2)
+	few = f", pues con {info['years']} años la prueba da menos del {num(100 * info['alpha'], 'g')} %" if info['share'] < info['alpha'] else ''
+	return (f'Esperado por azar: si ningún píxel tuviera tendencia, unas {every} ha (el {share} % de las {tested} ha analizadas{few}) '
 	        f'tendrían igualmente p < {a}, {half} ha de descenso y {half} ha de aumento; aquí son {down} ha y {up} ha. Es una '
 	        'media, no un límite: los píxeles vecinos cambian juntos, y en una sola región el azar puede dar mucho más o mucho '
-	        'menos' + (', y da más si cada año depende del anterior (la prueba mk-ar1 lo tiene en cuenta)' if ar1 else '') +
-	        '.' + (f" Con {info['years']} años la prueba da menos que eso por azar." if few else '') +
-	        ' La tasa de falsos descubrimientos (fdr) limita, de media, la parte falsa de lo significativo.')
+	        'menos' + (', y da algo más si cada año depende del anterior (mk-ar1 corrige la mayor parte, no todo)' if ar1 else
+	        ', y da más si cada año depende del anterior (la prueba mk-ar1 corrige la mayor parte)') +
+	        '. La tasa de falsos descubrimientos (fdr) limita, de media, la parte falsa de lo significativo.')

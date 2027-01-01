@@ -3070,30 +3070,41 @@ columna `by_chance_ha` da esa mitad en cada región, al lado de las hectáreas d
 Ejemplo: el LSWI de Landsat en el bosque de frondosas (CORINE 311) del Parque Nacional de Cabañeros, veranos de 1985 a 2026. De 14 607 ha analizadas,
 4408 bajan y 2971 suben con p < 0,05. Sin ninguna tendencia se esperarían unas 730 ha: 365 en cada sentido, y no 730 entre los descensos.
 
-**Es una media, no un límite, y compararse con ella no es una prueba.** Dos cosas hacen que el azar dé más:
+**Es una media, no un límite, y compararse con ella no es una prueba:**
 
-- **Los píxeles de una región comparten el tiempo que hace.** Un final seco del periodo los baja a todos a la vez, así que el azar da poco
-  en la mayoría de las regiones y mucho en unas pocas.
-- **Cada año depende del anterior.** Entonces la prueba encuentra más tendencias falsas de las que dice
-  ([MK-AR1](#valores-anuales-autocorrelacionados-mk-ar1-hamed-rao-y-tfpw)).
+- **Los píxeles de una región comparten el tiempo que hace.** Un final seco del periodo los baja a todos a la vez. La media es la misma, pero
+  el azar da poco en la mayoría de las regiones y mucho en unas pocas.
+- **Cada año depende del anterior.** Esto sí sube la media: la prueba encuentra más tendencias falsas de las que dice, y
+  [MK-AR1](#valores-anuales-autocorrelacionados-mk-ar1-hamed-rao-y-tfpw) corrige la mayor parte, no todo.
+- **Con pocos años, la prueba da menos.** El valor p de Mann-Kendall es aproximado, y con años independientes la parte que tiene de verdad
+  p < 0,05 es el 0 % con 4 años, el 1,7 % con 5 o 6, el 3 % con 7 u 8 y del 4,5 al 5 % desde 9. La línea y la columna usan esa parte
+  exacta cuando es claramente menor que `alpha` (con `mk` y `mk-ar1`).
 
-Regiones simuladas **sin ninguna tendencia**, 42 años, Mann-Kendall (simulación propia, no publicada; φ: cuánto depende cada año del
-anterior):
+Regiones simuladas, 42 años (250 regiones de 400 píxeles en cada caso; simulación propia, no publicada; φ: cuánto depende cada año del
+anterior). El primer número es de Mann-Kendall y el segundo de MK-AR1:
 
-| Región | Superficie media con p < 0,05 | Una región de cada 20 da más de | Regiones con algún píxel significativo con FDR q = 0,1 |
-| --- | --- | --- | --- |
-| Cada píxel por su cuenta | 5 % | 5 % | 5 % |
-| La mitad de la varianza es tiempo común | 5 % | 22 % | 3 % |
-| Lo mismo, y φ = 0,3 | 14 % | 41 % | 38 % |
-
-Con menos de 9 años pasa lo contrario: la prueba da por azar menos del 5 % (nada con 4 años), y la línea lo dice.
+| Región | Sin tendencia: superficie media con p < 0,05 | Sin tendencia: una región de cada 20 da más de | Sin tendencia: regiones con algún píxel significativo, FDR q = 0,1 | Un quinto de los píxeles con tendencia: parte falsa de la superficie significativa, FDR q = 0,1 (media) |
+| --- | --- | --- | --- | --- |
+| Cada píxel por su cuenta | 5 / 4 % | 7 / 5 % | 7 / 5 % | 7 / 5 % |
+| La mitad de la varianza es tiempo común | 4 / 3 % | 20 / 17 % | 4 / 3 % | 6 / 4 % |
+| Lo mismo, y φ = 0,3 | 14 / 6 % | 46 / 23 % | 38 / 14 % | 25 / 11 % |
+| Lo mismo, y φ = 0,6 | 32 / 8 % | 70 / 26 % | 97 / 40 % | 47 / 13 % |
 
 **Con una tasa de falsos descubrimientos** (`fdr`, p. ej. 0,1, en vez de `alpha`), las clases son las significativas con esa tasa sobre
-todos los píxeles de la región, con el mismo umbral p\* que el [mapa de la tendencia](#tasa-de-falsos-descubrimientos-de-los-mapas-de-tendencia), y la línea
-dice cuántas de las hectáreas significativas se espera que sean falsas, de media y como mucho (el 10 % con q = 0,1). Responde a una pregunta más útil y vale
-cuando los píxeles comparten el tiempo que hace (la tabla), pero **no cuando cada año depende del anterior**: úsala con la prueba `mk-ar1`. No
-siempre da menos hectáreas: donde la mitad de la superficie tiene tendencia, p\* es de cerca de 0,05, y en Cabañeros las dos dan lo mismo (con
-`mk-ar1` y q = 0,1, bajan 3859 ha y suben 2729).
+todos los píxeles de la región, con el mismo umbral p\* que el [mapa de la tendencia](#tasa-de-falsos-descubrimientos-de-los-mapas-de-tendencia). La línea
+dice cuántas hectáreas son q × las significativas. Léela bien:
+
+- **q limita una media de muchas regiones parecidas, no las hectáreas falsas de la tuya.** En la simulación con tiempo común y un quinto de los
+  píxeles con tendencia, la parte falsa media fue del 6 %, pero una región de cada seis pasó del 10 %, y una de cada 20, del 27 %. Y en una
+  región sin ninguna tendencia, todo lo significativo es falso.
+- **Cuenta juntos los descensos y los aumentos**, y juntas todas las entidades de la región. Si un sentido tiene pocas hectáreas, todas pueden ser
+  falsas, y la línea lo dice.
+- **Vale cuando los píxeles comparten el tiempo que hace, pero no cuando cada año depende del anterior.** La prueba `mk-ar1` la acerca a q si φ es de
+  cerca de 0,3, y se queda corta con 0,6 (la tabla).
+- **No siempre da menos hectáreas.** Donde la mitad de la superficie tiene tendencia, p\* es de cerca de 0,05, y en Cabañeros las dos dan lo
+  mismo (con `mk-ar1` y q = 0,1, bajan 3859 ha y suben 2729).
+- El umbral es el de los píxeles de los datos. En regiones muy grandes (más de unas 900 000 ha con Landsat), o con una `scale` más gruesa, las
+  hectáreas se miden con píxeles más grandes, y q es solo aproximada.
 
 Qué hacer: da el FDR si el resultado es «cuántas hectáreas cambian»; usa `mk-ar1`; y, para decir que cambia *el bosque en conjunto*, prueba su media en
 la [tabla de tendencias](#tendencias-estacionales-mann-kendall-y-sen), una sola prueba, en vez de contar píxeles.

@@ -533,7 +533,7 @@ def _result_of(tool, args, path):
 	columns = _columns(path) if table else set()
 	if tool == 'area_by_class' and {'from_label', 'to_label'} <= columns:
 		out['mode'] = 'transitions'
-	if tool == 'area_by_class' and 'by_chance_ha' in columns:  # the classes of a trend with p < alpha
+	if tool == 'area_by_class' and args.get('trend') and {'class', 'ha'} <= columns:
 		chance = _chance_of(path, args)
 		if chance:
 			out['by_chance'] = chance
@@ -569,7 +569,12 @@ def _chance_of(path, args):
 	from . import classes
 	with open(path, newline='', encoding='utf-8-sig') as f:
 		rows = [(int(float(r['class'])), float(r['ha'])) for r in csv.DictReader(f) if r.get('class') and r.get('ha')]
-	info = classes.by_chance([('', {c: h}) for c, h in rows], float(args.get('alpha') or 0.05), str(args.get('test') or 'mk').lower())
+	fdr = float(args['fdr']) if args.get('fdr') else None  # its threshold is not in the CSV
+	years = None
+	if args.get('start') and args.get('end'):  # those of the period, as the CSV does not tell which have data
+		years = int(str(args['end'])[:4]) - int(str(args['start'])[:4]) + 1
+	info = classes.by_chance([('', {c: h}) for c, h in rows], float(args.get('alpha') or 0.05), str(args.get('test') or 'mk').lower(),
+	                         years, fdr and {'q': fdr})
 	return info and dict(info, text=classes.chance_text(info))
 
 

@@ -264,7 +264,7 @@ var CASES = {
 						mo.splitNoData(fc.features);
 						var rows = mo.areaRows(fc.features, mo.TREND_CLASSES.map(function (k) { return [k[0], k[1], {}]; }), {});
 						var chance = mo.byChance(rows, 0.05, c.test, mo.trendYears(s, c.step, c.part), info);
-						done(null, {rows: info ? rows : mo.addChance(rows, 0.05), p_star: info && info.p_star, text: mo.chanceText(chance, 'en')});
+						done(null, {rows: info ? rows : mo.addChance(rows, chance ? chance.share : 0.05), p_star: info && info.p_star, text: mo.chanceText(chance, 'en')});
 					});
 			}
 		});

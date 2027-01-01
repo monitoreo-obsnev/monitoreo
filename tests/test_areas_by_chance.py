@@ -4,6 +4,7 @@ the Earth Engine app, the errors before Earth Engine, and the option in the serv
 report, the titles and the references."""
 
 import csv
+import itertools
 import json
 import os
 import shutil
@@ -44,14 +45,32 @@ def test_the_hectares_expected_by_chance():
 	assert 'about 730 ha (5 % of the 14,600 ha tested)' in text and '365 ha as decreases and 365 ha as increases' in text
 	assert 'here they are 4,209 ha and 91.4 ha' in text and 'a mean, not a limit' in text and 'mk-ar1' in text
 	assert '\n' not in text  # a line
-	assert 'mk-ar1' not in classes.chance_text(cases()[1]) and 'p < 0.01' in classes.chance_text(cases()[1])
-	assert 'With 6 years the test gives less' in classes.chance_text(cases()[2])
+	assert 'mk-ar1 corrects most of that, not all' in classes.chance_text(cases()[1]) and 'p < 0.01' in classes.chance_text(cases()[1])
+	assert cases()[2]['expected_ha'] == pytest.approx(730)  # tfpw with 6 years passes more, not less
+
+
+def test_with_few_years_the_test_gives_less_by_chance():
+	"""The exact size of the test against every order of the values, and the hectares with it."""
+	for n in (4, 5, 6, 7):
+		orders = list(itertools.permutations(range(n)))
+		found = sum(trends.mann_kendall(list(range(n)), list(o))[3] < 0.05 for o in orders) / len(orders)
+		assert classes.mk_size(n, 0.05) == pytest.approx(found), n
+	assert classes.chance_share(0.05, 'mk', 42) == 0.05 == classes.chance_share(0.05, 'mk', None) == classes.chance_share(0.05, 'mk', 9)
+	assert classes.chance_share(0.05, 'mk', 4) == 0 and classes.chance_share(0.01, 'mk', 10) == pytest.approx(0.0047, abs=1e-4)
+	ha = classes.split_no_data(HA)[0]
+	text = classes.chance_text(classes.by_chance(ha, 0.05, 'mk', 6))
+	assert 'about 243 ha (1.7 % of the 14,600 ha tested, as with 6 years the test passes less than 5 %)' in text
+	assert 'about 0.0 ha (0 % of' in classes.chance_text(classes.by_chance(ha, 0.05, 'mk', 4))
 
 
 def test_with_a_false_discovery_rate_it_says_how_many_are_expected_to_be_false():
 	info = cases()[4]
 	assert info['false_ha'] == pytest.approx(430) and 'expected_ha' not in info
-	assert 'of the 4,300 ha significant, on average at most about 430 ha (10 %) are expected to be false' in classes.chance_text(info)
+	text = classes.chance_text(info)
+	assert 'on average at most 10 % of what is significant would be false; of the 4,300 ha significant here, about 430 ha' in text
+	assert 'a mean, not a limit' in text and 'The 91.4 ha of increase are fewer than those: all of them could be false' in text
+	assert 'fewer than those' not in classes.chance_text(dict(info, increase_ha=3000.0))
+	assert 'no pixel with a p-value' in classes.chance_text(classes.by_chance([('a', {0: 9.0})], fdr={'q': 0.1, 'p_star': None, 'm': 0}))
 	none = classes.chance_text(cases()[5])
 	assert 'No pixel is significant' in none and 'the smallest q with any is 0.42' in none and 'does not prove' in none
 
@@ -60,7 +79,7 @@ def test_the_line_in_spanish():
 	text = report_es.chance_text(cases()[0])
 	assert 'unas 730 ha (el 5 % de las 14\u202f600 ha analizadas)' in text and 'aquí son 4209 ha y 91,4 ha' in text
 	assert 'p < 0,05, 365 ha de descenso y 365 ha de aumento' in text
-	assert 'unas 430 ha como mucho (10 %)' in report_es.chance_text(cases()[4])
+	assert 'unas 430 ha, entre descensos y aumentos' in report_es.chance_text(cases()[4])
 
 
 def test_each_row_has_those_of_its_feature():
@@ -77,8 +96,9 @@ def test_the_errors_before_earth_engine():
 		services.class_map(REGION, 'NDVI', 'Modis', '2001-01-01', '2020-12-31', breaks=[0.2], fdr=0.1)
 	with pytest.raises(ValueError, match='not both'):
 		services.area_by_class(**ARGS, alpha=0.01, fdr=0.1)
-	with pytest.raises(ValueError, match='between 0 and 1'):
-		services.area_by_class(**ARGS, fdr=10)
+	for wrong in (10, 0, 0.0):  # 0 is not «without it»
+		with pytest.raises(ValueError, match='between 0 and 1'):
+			services.area_by_class(**ARGS, fdr=wrong)
 
 
 @pytest.fixture
@@ -125,6 +145,8 @@ def test_the_service_gives_them_with_p_below_alpha_or_a_false_discovery_rate(ear
 	assert 'FDR q = 0.1' in out['title'] and 'by_chance_ha' not in out['rows'][0]
 	with open(path, encoding='utf-8') as f:
 		assert 'by_chance_ha' not in f.readline()
+	again = publish._result_of('area_by_class', dict(ARGS, fdr=0.1), path)['by_chance']  # saved, without its threshold
+	assert again['false_ha'] == pytest.approx(430) and 'q = 0.1 (Benjamini-Hochberg): over many' in again['text']
 	assert 'wilks2016' in json.dumps(out['references']).lower() or 'Wilks' in json.dumps(out['references'])
 
 
@@ -137,7 +159,7 @@ def test_the_command_line_and_the_mcp_server_take_it(earth_engine, monkeypatch, 
 	assert 'about 730 ha (5 % of the 14,600 ha tested)' in capsys.readouterr().out
 	monkeypatch.setattr(sys, 'argv', ['monitoreo'] + base + ['--fdr', '0.1'])
 	cli.main()
-	assert earth_engine['q'] == 0.1 and 'expected to be false' in capsys.readouterr().out
+	assert earth_engine['q'] == 0.1 and 'would be false' in capsys.readouterr().out
 	assert 'fdr' in mcp_server.area_by_class.__doc__ and 'fdr' in assistant.CLASS_ARGS
 
 
@@ -166,7 +188,7 @@ global.ee = new Proxy({}, {get: function () { return function () { return {}; };
 var mo = global.MonitorEO;
 process.stdout.write(JSON.stringify(JSON.parse(fs.readFileSync(0, 'utf8')).map(function (c) {
 	var info = mo.byChance(c[0], c[1], c[2], c[3], c[4]);
-	return [info, mo.addChance(c[0], c[1]).map(function (r) { return r.by_chance_ha; }), info && mo.chanceText(info, 'en'),
+	return [info, mo.addChance(c[0], mo.chanceShare(c[1], c[2], c[3])).map(function (r) { return r.by_chance_ha; }), info && mo.chanceText(info, 'en'),
 		info && mo.chanceText(info, 'es')];
 })));
 """
@@ -176,7 +198,8 @@ process.stdout.write(JSON.stringify(JSON.parse(fs.readFileSync(0, 'utf8')).map(f
 def test_the_earth_engine_app_says_the_same():
 	"""byChance, chanceText and addChance of gee/core.js against classes, in both languages."""
 	given = [
-		(HA, 0.05, 'mk', 42, None), (HA, 0.01, 'mk-ar1', 42, None), (HA, 0.05, 'tfpw', 6, None),
+		(HA, 0.05, 'mk', 42, None), (HA, 0.05, 'mk', 6, None), (HA, 0.05, 'mk-ar1', 4, None), (HA, 0.001, 'mk', 20, None),
+		(HA, 0.05, 'mk', 42, {'q': 0.1234, 'p_star': None, 'm': 0, 'significant': 0}), (HA, 0.01, 'mk-ar1', 42, None), (HA, 0.05, 'tfpw', 6, None),
 		([('a', {-1: 3.26, 0: 40.0}), ('b', {1: 0.5})], 0.05, 'mk', None, None), (HA, 0.05, 'mk', 42, FDR),
 		([('a', {0: 90.0})], 0.05, 'mk', 42, NONE), (HA, 0.05, 'mk', 42, dict(FDR, q=0.025, p_star=0.0000123)),
 		([('a', {classes.NO_DATA: 9.0})], 0.05, 'mk', 42, None)]
@@ -187,7 +210,7 @@ def test_the_earth_engine_app_says_the_same():
 		rows = classes.rows(ha, legend, {}, cover)
 		info = classes.by_chance(ha, alpha, test, years, fdr)
 		sent.append([rows, alpha, test, years, fdr])
-		expected.append([info, [r['by_chance_ha'] for r in classes.add_chance(rows, alpha)]] + (
+		expected.append([info, [r['by_chance_ha'] for r in classes.add_chance(rows, classes.chance_share(alpha, test, years))]] + (
 			[classes.chance_text(info), report_es.chance_text(info)] if info else [None, None]))
 	run = subprocess.run(['node', '-e', CODE, os.path.join(ROOT, 'gee')], input=json.dumps(sent), capture_output=True, text=True,
 	                     timeout=60)
@@ -197,3 +220,42 @@ def test_the_earth_engine_app_says_the_same():
 		if want[0]:
 			assert got[0] == pytest.approx(want[0])
 		assert got[1] == pytest.approx(want[1]) and got[2:] == want[2:]
+
+
+# the group Area by class of the app (gee/ui.js) with the trend, as a user drives it: what it classifies with and what it shows
+PANEL = r"""
+var mo = MonitorEO, used = [], asked = [], classify = mo.classifyTrend;
+mo.classifyTrend = function (trend, alpha, fdr) { used.push([alpha || null, fdr || null]); return classify(trend, alpha, fdr); };
+mo.fdrHistogram = function () { return {evaluate: function (then) { then({}); }}; };
+mo.fdrCounts = function () { return []; };
+mo.bhThreshold = function (counts, q) { asked.push(q); return Object.assign({}, input.threshold, {q: q}); };
+out.runs = [null, 0.1].map(function (fdr) {
+	answer = input.answer;
+	var p = {region: {wdpa_id: 555588816}, variable: 'NDVI', sensor: 'Modis', start: '2001-01-01', end: '2020-12-31', trend: true,
+		step: 'annual', metric: 'mean'};
+	if (fdr) p.fdr = fdr;
+	var applied = apply({analysis: 'area_by_class', parameters: p});
+	used.length = asked.length = 0;
+	answer = Object.assign({}, input.answer, {features: [{properties: {name: 'park', groups: [{'class': -1, sum: 300},
+		{'class': 0, sum: 690}, {'class': 1, sum: 10}]}}]});
+	button('Compute the areas').opts.onClick();
+	return {report: applied.report, used: used.slice(), asked: asked.slice(), texts: texts(results),
+		tables: find(results, 'Chart').map(function (c) { return c.opts.table || c.opts.data || null; }),
+		again: show('area_by_class').json};
+});
+"""
+
+
+@pytest.mark.skipif(not shutil.which('node'), reason='no Node')
+def test_the_panel_of_the_app_uses_the_threshold_and_shows_the_line():
+	from test_parameters_gee import _app
+	plain, fdr = _app(PANEL, threshold={'p_star': 0.02, 'm': 900, 'significant': 300})['runs']
+	assert plain['used'][-1] == [0.05, None] and plain['asked'] == []
+	text = ' '.join(plain['texts'])
+	assert 'about 50.0 ha (5 % of the 1,000 ha tested)' in text and 'here they are 300 ha and 10.0 ha' in text
+	assert 'Hectares expected by chance' in json.dumps(plain['tables'])
+	assert fdr['asked'] == [0.1] and fdr['used'][-1] == [None, {'p_star': 0.02, 'm': 900, 'significant': 300, 'q': 0.1}]
+	text = ' '.join(fdr['texts'])
+	assert 'of the 310 ha significant here, about 31.0 ha' in text and 'FDR q = 0.1' in text and 'p ≤ 0.02' in text
+	assert 'Hectares expected by chance' not in json.dumps(fdr['tables'])
+	assert fdr['again']['parameters']['fdr'] == 0.1 and 'fdr' not in plain['again']['parameters']

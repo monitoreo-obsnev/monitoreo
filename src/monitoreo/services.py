@@ -4015,7 +4015,7 @@ def _class_image(region, variable=None, sensor=None, start=None, end=None, metri
 def _trend_fdr(fdr, mode, alpha):
 	"""FDR of the classes of MODE (classes.mode_of), checked before Earth Engine (trends.check_fdr): only for those of a trend, and
 	instead of an ALPHA other than the default."""
-	if fdr in (None, '', False):
+	if fdr is None or fdr is False or fdr == '':  # not 0, which is an error (0 == False)
 		return None
 	if mode != 'trend':
 		raise ValueError('fdr: only for the classes of the trend (trend)')
@@ -4133,7 +4133,7 @@ def area_by_class(region, variable=None, sensor=None, start=None, end=None, metr
 	monitoreo.classes.empty_steps); give the changes of the summary in ha and in %; the summary leaves out the partial and the low_coverage ones; CHART is a line of the hectares per class. PROGRESS(done, total): the steps computed. Without a STEP, a
 	single table of the whole period.
 	With TREND, the answer has also by_chance (monitoreo.classes.by_chance): the hectares that would be significant if no pixel had
-	a trend, ALPHA of those tested, half of them in each direction (also by_chance_ha, in the rows of both) or, with FDR, those
+	a trend, ALPHA of those tested (less with few years: classes.chance_share), half of them in each direction (also by_chance_ha, in the rows of both) or, with FDR, those
 	of the significant ones expected to be false; its 'text' says it in a line. And, with FDR, fdr (the threshold, as trend_map).
 	With BREAKS or TREND, each row also has coverage: the fraction of the area of the feature (what where and
 	exclude_landcover keep) that has data. Below classes.MIN_COVERAGE a warning says so, since the hectares are only those
@@ -4146,7 +4146,7 @@ def area_by_class(region, variable=None, sensor=None, start=None, end=None, metr
 	step = step or None
 	if mode != 'trend':  # an option that the classes do not take is an error, never ignored
 		_check_area_step(mode, step, temporal, interannual)
-		given = [k for k, v in (('part', part), ('min_years', min_years), ('fdr', fdr)) if v not in (None, '', False)] + [
+		given = [k for k, v in (('part', part), ('min_years', min_years), ('fdr', fdr)) if v is not None and v is not False and v != ''] + [
 			k for k, v, usual in (('alpha', alpha, 0.05), ('test', test, 'mk')) if v not in (None, '', usual)]
 		if given:
 			raise ValueError(f"{' and '.join(given)}: only for the classes of the trend (trend)"
@@ -4187,7 +4187,7 @@ def area_by_class(region, variable=None, sensor=None, start=None, end=None, metr
 	if mode == 'trend':
 		chance = classes.by_chance(ha, alpha, str(test or 'mk').lower(), made['years'], made.get('fdr'))
 		if not made.get('fdr'):
-			rows = classes.add_chance(rows, alpha)
+			rows = classes.add_chance(rows, classes.chance_share(alpha, str(test or 'mk').lower(), made['years']))
 	if covered:
 		text = classes.low_coverage([(name, c) for (name, _), c in zip(ha, cover)])
 		if text:

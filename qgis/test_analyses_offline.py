@@ -573,7 +573,7 @@ dock.run_areas()
 wait()
 assert calls[-1]['fdr'] == dock.trend_fdr_q.value() == 0.1, calls[-1]
 dlg = dock.series_dialogs[len(dock.series) - 1]
-assert 'expected to be false' in dlg.findChild(QLabel, 'areas_chance').text()
+assert 'would be false' in dlg.findChild(QLabel, 'areas_chance').text()
 dock.trend_fdr.setChecked(False)
 
 # Gradients: the statistics of each elevation band, and the profile along the selected line of a layer

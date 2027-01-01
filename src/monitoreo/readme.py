@@ -220,7 +220,7 @@ COLUMNS_AREAS = {
 	'coverage': 'fraction of the area of the feature (what where and exclude_landcover keep) with data, 0 to 1: the '
 	            'hectares are only those of that part',
 	'by_chance_ha': 'hectares of the class that chance alone would give, on average, if no pixel of the feature had a trend: half of '
-	                'alpha of its hectares with a trend computed, for the decreases and for the increases (empty for no significant '
+	                'alpha (less with few years, as the test does) of its hectares with a trend computed, for the decreases and for the increases (empty for no significant '
 	                'trend). Not a limit: neighbouring pixels change together, and it is higher if each year depends on the one before',
 	'date': 'first day of the step (of the year, the season, the month or the 16 days) whose map is cut at the breaks',
 	'no_data_ha': 'hectares of the feature without data in the step (clouds, filters): they may be of any class, so ha may be '

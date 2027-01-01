@@ -3594,7 +3594,7 @@
 			}
 			if (kind === 'trend') {
 				chance = mo.byChance(rows, 0.05, state.trendTest, trendN, trendFdr);
-				if (!trendFdr) rows = mo.addChance(rows, 0.05);
+				if (!trendFdr) rows = mo.addChance(rows, chance ? chance.share : 0.05);
 			}
 			var expected = kind === 'trend' && !trendFdr;  // the column of the hectares expected by chance
 			var regionNames = regionsOf(rows);
