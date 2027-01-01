@@ -768,7 +768,8 @@ test_that("the trends: mo_plot draws the years and the line of Sen of each part 
   environment(base) <- list2env(list(requireNamespace = function(...) FALSE), parent = environment(mo_plot))
   grDevices::pdf(NULL)
   on.exit(grDevices::dev.off(), add = TRUE)
-  for (x in list(one, months, winters)) expect_identical(base(x), x)
+  year <- trend(parts = 1:12)
+  for (x in list(one, months, winters, year)) expect_identical(base(x), x)
   # without its yearly values, or a table that mo_plot does not draw: a clear error at once, not when it is drawn
   lost <- one
   attr(lost, "yearly") <- NULL
@@ -782,6 +783,8 @@ test_that("the trends: mo_plot draws the years and the line of Sen of each part 
   expect_equal(p$data[[3]]$x, 2005)  # hollow
   expect_equal(as.character(p$layout$layout$panel), "year  +0.01/year, p=0.0003")
   expect_equal(nrow(built(months)$layout$layout), 2)  # a panel per month
+  # twelve narrow panels: the slope and the p below the month, where they fit
+  expect_equal(as.character(built(year)$layout$layout$panel)[1], "Jan\n+0.01/year, p=0.0003")
   expect_equal(nrow(built(months)$data[[2]]), 4)  # and a line per region in each one
   expect_equal(nrow(built(months[months$region == "Tabernas", ])$data[[2]]), 2)
   expect_true("2000-01" %in% built(winters)$layout$panel_params[[1]]$x$get_labels() ||

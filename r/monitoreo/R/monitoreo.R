@@ -2343,10 +2343,11 @@ plot_trends <- function(ts, title, gg, src) {
   regions <- unique(rows$region)
   parts <- sort(unique(y$part))
   one <- length(regions) == 1
+  small <- length(parts) > 3  # narrow panels: the title in two lines and fewer years in the axis
   names_of <- vapply(parts, function(k) {  # the name of each panel
     r <- rows[rows$part == k, ][1, ]
     if (one && !is.na(r$slope)) {
-      paste0(r$label, sprintf("  %+.3g/year", r$slope), if (!is.na(r$p_value)) sprintf(", p=%.2g", r$p_value))
+      paste0(r$label, if (small) "\n" else "  ", sprintf("%+.3g/year", r$slope), if (!is.na(r$p_value)) sprintf(", p=%.2g", r$p_value))
     } else as.character(r$label)
   }, "")
   lines <- do.call(rbind, lapply(seq_len(nrow(rows)), function(i) {  # the ends of Sen's line, over its years with a value
@@ -2359,7 +2360,7 @@ plot_trends <- function(ts, title, gg, src) {
   }))
   season <- attr(ts, "season")
   years <- function(x) {  # the labels of the axis: whole years, 5 at most
-    at <- unique(round(pretty(x, 4)))
+    at <- unique(round(pretty(x, if (small) 2 else 4)))
     at[at >= min(x) & at <= max(x)]
   }
   named <- function(x) if (is.null(season)) as.character(x) else sprintf("%d-%02d", as.integer(x), (as.integer(x) + 1L) %% 100L)
@@ -2385,7 +2386,7 @@ plot_trends <- function(ts, title, gg, src) {
   if (length(parts) == 1) title <- paste(c(title, names_of), collapse = "\n")  # above its only panel
   old <- base_panels(names_of, title, length(base_lines(src, note)))
   on.exit(par(old), add = TRUE)
-  if (length(parts) > 3) par(mfrow = c(ceiling(length(parts) / 4), 4), mar = c(2, 2, 2, 0.5))  # as in Python
+  if (small) par(mfrow = c(ceiling(length(parts) / 4), 4), mar = c(2, 2, if (one) 3 else 2, 0.5))  # as in Python
   for (k in seq_along(parts)) {
     v <- y[y$part == parts[k], ]
     l <- lines[lines$part == parts[k], ]
