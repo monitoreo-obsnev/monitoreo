@@ -2333,8 +2333,10 @@ def _recovery(args, services, progress):
 	files = (f" | CSV {res['csv']}" if res['csv'] else '') + (f" | chart {res['chart']}" if res['chart'] else '')
 	found = [m for one in ([p.get('metrics') for p in res.get('pairs') or []] or [res.get('metrics')]) for m in (one or {}).values()]
 	empty = '; '.join((['not back in the reference interval (median ± MAD)'] if any(
-		m.get('RRT_years') is None and not m.get('reference_reason') for m in found) else []) + list(dict.fromkeys(
-			f"not known, {m['reference_reason']}" for m in found if m.get('reference_reason')))) or \
+		m.get('RRT_years') is None and not m.get('reference_reason') and m.get('impact') is not None for m in found) else [])
+		+ list(dict.fromkeys(f"not known, {m['reference_reason']}" for m in found if m.get('reference_reason')))
+		+ (['not computed, see the notes of the metrics'] if any(
+			m.get('impact') is None and not m.get('reference_reason') for m in found) else [])) or \
 		'not back in the reference interval (median ± MAD)'
 	print(f"\n{res['title']} | scale {res['scale']:g} m | years from the event; RRT empty: {empty}" + files
 	      + _documented(res))

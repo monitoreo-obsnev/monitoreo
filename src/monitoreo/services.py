@@ -2468,17 +2468,19 @@ def _missing_reference(metrics, reference_years, parts, areas_of, pair=None):
 			f"the MAD of the reference of {'the difference' if zero == ['difference'] else 'the affected area'}"
 			f"{f' ({pair})' if pair else ''} is 0 (half of its values or more are the same): impact_mad, RRT and the share "
 			'recovered are left empty; give more reference_years')
-	lost = [(a, b) for a, b, has in years(least) if not has]
+	lost = [(a, b, lacks) for a, b, has, lacks in years(least) if not has]
 	names = areas_of if both else areas_of[:1]
 	days = {str(p['step'])[:10] for p in parts or [] if p.get('left_out') and p.get('coverage') and p['region'] in names}
-	low = sum(any(a.isoformat() <= x < b.isoformat() for x in days) for a, b in lost)
+	low = sum(sum(a.isoformat() <= x < b.isoformat() for x in days) >= lacks for a, b, lacks in lost)  # enough with them
 	rest = len(lost) - low
 	why = [f'{low} left out for {"its" if low == 1 else "their"} coverage'] if low else []
 	why += [f'{rest} without enough images'] if rest else []
+	flat = n >= recovery.LEAST_REFERENCE and (metrics.get(least) or {}).get('reference_reason')
 	return (f"{recovery.years_with_data(n, reference_years)}{where} ({', '.join(why)}): "
 	        + ('lower the minimum coverage (min_coverage) ' if low else 'give more reference_years ') + 'or use another sensor. '
 	        + (f'With fewer than {recovery.LEAST_REFERENCE}, impact_mad, RRT and the share recovered are left empty'
-	           if n < recovery.LEAST_REFERENCE else 'The interval median ± MAD of so few years is unsure, and with it '
+	           if n < recovery.LEAST_REFERENCE else 'The MAD of those years is 0: impact_mad, RRT and the share recovered are '
+	           'left empty' if flat else 'The interval median ± MAD of so few years is unsure, and with it '
 	           'impact_mad, RRT and the share recovered'))
 
 
@@ -2518,7 +2520,7 @@ def recovery_map(region, variable=None, sensor=None, start=None, end=None, event
 	(recovery.PIXEL_BANDS: S95, impact, impact_pct and impact_mad as the columns of the table of recovery_metrics, S95 with the value of
 	impact; no band of the minimum effect: with one value a year it is the size of S95). Returns {'file', 'yearly', 'bands', 'years', 'event', 'grid', 'resolution',
 	'native_resolution', 'summary': {pixels (with metrics), recovered_share (with an RRT, of those whose reference can tell it),
-	without_reference (the pixels whose reference cannot: fewer than 3 years with data, or a MAD of 0), RRT_median, impact_pct_median,
+	without_reference (the share of the pixels whose reference cannot: fewer than 3 years with data, or a MAD of 0), RRT_median, impact_pct_median,
 	recovered_pct_median}, 'name', 'unit'}. A grid of more than MAX_PIXELS (RECOVERY_MAP_PIXELS) gets bigger pixels (see
 	download_image): every year is downloaded and the metrics run on each pixel. A SEASON across the new year (e.g.
 	11-01 to 03-31) is refused: its windows would not be one per calendar year. PROGRESS(done, total, what) for the
@@ -2649,7 +2651,7 @@ def recovery_map(region, variable=None, sensor=None, start=None, end=None, event
 		               'recovered_pct have no value there, which does not mean that they have not recovered, and the share '
 		               'recovered of the summary leaves them out; give more reference_years', coverage.RecoveryReferenceWarning)
 	summary = {'pixels': n, 'recovered_share': float(np.isfinite(got['RRT_years'][able]).mean()) if able.any() else None,
-	           'without_reference': blind,
+	           'without_reference': blind / n if n else None,
 	           'RRT_median': median('RRT_years'), 'impact_pct_median': median('impact_pct'),
 	           'recovered_pct_median': median('recovered_pct')}
 	if null is not None:
@@ -3105,7 +3107,7 @@ def recovery_metrics(region, variable=None, sensor=None, start=None, end=None, e
 	_warn_reference(out_metrics, reference_years, partial_steps, [affected, control], short)
 	table = [_recovery_row(k, affected if k == 'affected' else control if k == 'control' else
 	                        f'{affected} - {control}', m) for k, m in out_metrics.items()]
-	fit = recovery.pre_fit(of[affected], of[control], step, ev) if control else None
+	fit = recovery.pre_fit(of[affected], of[control], step, ev, season) if control else None
 	text = recovery.pre_fit_warning(fit, affected, control)
 	if text:
 		coverage._warn(text, coverage.ControlFitWarning)

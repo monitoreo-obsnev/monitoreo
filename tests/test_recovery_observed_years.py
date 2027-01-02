@@ -71,6 +71,41 @@ def test_the_months_without_data_do_not_move_the_mean_of_their_year():
 	assert abs(m['trends']['before']['sen_per_year']) < 1e-3
 
 
+def test_the_rounding_of_a_flat_series_is_not_a_trend():
+	"""A constant without some of its months: the seasonal component leaves and comes back with differences of 1e-17."""
+	rng = np.random.default_rng(3)
+	for _ in range(25):
+		rows = [dict(r, value=None) if rng.random() < 0.25 else r for r in _monthly(2000, 14, lambda i: 0.3)]
+		t = recovery.of_series(rows, 'monthly', dt.date(2011, 7, 15))['trends']['before']
+		assert (t['tau'], t['p_value'], t['sen_per_year']) == (0, 1, 0)
+
+
+def test_a_winter_that_holds_the_event_is_not_before_it():
+	values = {2007: 0.7, 2008: 0.71, 2010: 0.69, 2011: 0.3, **{y: 0.4 for y in range(2012, 2020)}}
+	rows = [{'date': f'{y}-11-01', 'value': values.get(y)} for y in range(2007, 2020)]
+	t = recovery.of_series(rows, 'annual', dt.date(2012, 1, 20), 4, season=['11-01', '03-31'])['trends']
+	assert t['before'] is None and t['years_before'] == [2007, 2010] and t['years_after'] == [2013, 2019]
+
+
+def test_the_fit_of_the_control_does_not_take_the_months_seen_for_a_trend():
+	def rows(level):
+		return [{'date': dt.date(y, m, 1).isoformat(), 'value': level + (0.2 if m == 7 else 0.1 if m == 4 else 0) * level}
+		        for y in range(2000, 2012) for m in ((1, 2, 4) if y < 2005 else (4, 7, 8))]
+	got = recovery.pre_fit(rows(1), rows(0.5), 'monthly', FIRE)['trend']
+	assert got['n'] == 12 and got['p_value'] > 0.9
+	one = [r for r in rows(1) if r['date'][5:7] == '04' or r['date'] < '2003']
+	assert recovery.pre_fit(one, rows(0.5), 'monthly', FIRE)['trend'] is None  # a month is not a year with data
+
+
+def test_a_null_event_without_a_reference_is_not_one_that_did_not_recover():
+	values = {y: 0.6 + 0.01 * (y * 7 % 5) for y in range(1990, 2012) if y not in (1996, 1997, 2003, 2004, 2009)}
+	rows = [{'date': f'{y}-06-01', 'value': v} for y, v in {**values, **AFTER}.items()]
+	got = recovery.placebo(rows, 'annual', FIRE, {'RRT_years': 2.9, 'impact_mad': -9.0}, 3, season=SUMMER)
+	times, nulls = got['metrics']['RRT_years'], got['metrics']['impact_mad']['null']
+	able = [v for v, w in zip(nulls, got['years_after']) if w >= 2.9]
+	assert None in able and times['compared'] == sum(v is not None for v in able)
+
+
 # the reference ---------------------------------------------------------------------------------------------------------
 
 def test_a_reference_of_one_year_cannot_tell_a_recovery():
@@ -141,6 +176,29 @@ def test_the_warning_is_of_the_years_that_are_left():
 	assert text.startswith('the MAD of the reference of the affected area is 0') and 'es 0' in warnings_es.spanish(text)
 
 
+def test_the_mad_of_0_of_a_few_years_is_said():
+	m = _annual({2000: 0.6, **{y: 0.7 for y in (2009, 2010, 2011)}, 2012: None, **AFTER})
+	text = services._missing_reference({'affected': m}, 8, [], ['fire', None])
+	assert text.startswith('only 3 of the 8') and 'The MAD of those years is 0' in text and 'is unsure' not in text
+	assert 'La MAD de esos años es 0' in warnings_es.spanish(text)
+
+
+def test_a_year_is_lost_for_its_coverage_only_if_the_steps_left_out_would_do():
+	rows = [r if r['date'][:4] in ('2004', '2005') or r['date'] > '2012-08' else dict(r, value=None)
+	        for r in _monthly(2003, 15, lambda i: 0.5 + 0.1 * np.cos(i / 1.9) + 0.01 * (i % 5))]
+	ms = {'affected': recovery.of_series(rows, 'monthly', FIRE, 8)}
+	one = [{'step': f'{y}-03-01', 'region': 'fire', 'coverage': 0.4, 'left_out': True} for y in range(2007, 2012)]
+	text = services._missing_reference(ms, 8, one, ['fire', None])
+	assert 'left out for' not in text and 'without enough images' in text
+	three = [dict(p, step=p['step'].replace('-03-', f'-0{m}-')) for p in one for m in (3, 4, 5)]
+	assert '(5 left out for their coverage' in services._missing_reference(ms, 8, three, ['fire', None])
+
+
+def test_a_series_too_short_for_stl_still_counts_its_reference():
+	m = recovery.of_series(_monthly(2011, 2, lambda i: 0.5), 'monthly', dt.date(2012, 1, 1), 1)
+	assert services._recovery_row('affected', 'a', m)['n_reference'] == 1 and m.get('impact') is None
+
+
 # the map ---------------------------------------------------------------------------------------------------------------
 
 def test_the_pixels_count_their_reference_years():
@@ -202,6 +260,8 @@ process.stdout.write(JSON.stringify(input.map(function (c) {
 		ms[k] = MonitorEO.ofSeries(c.rows[k], c.step, c.event, c.years, 0.05, k !== 'difference', c.season);
 	});
 	return {metrics: ['affected'].map(function (k) { return MonitorEO.recoveryClean(ms[k]); })[0],
+		fit: MonitorEO.preFit(c.rows.affected, c.rows.affected.map(function (r, i) {
+			return {date: r.date, value: r.value === null ? null : r.value * (i % 3)}; }), c.step, c.event, c.season),
 		text: MonitorEO.missingReference(ms, c.years, c.parts, ['fire', 'ring'])};
 })));
 """
@@ -221,6 +281,9 @@ def test_the_earth_engine_app_gives_the_same():
 		({**some, **AFTER}, _parts([2004])), ({**flat, **AFTER}, []))]
 	cases.append(({'affected': rows({**full, **AFTER}), 'difference': rows(ONE)}, 'annual', _parts(range(2005, 2012), 'ring')))
 	cases.append(({'affected': gaps}, 'monthly', []))
+	cases.append(({'affected': [dict(r, value=None) if i % 7 in (1, 3) else r for i, r in enumerate(_monthly(2000, 18, lambda i: 0.3))]},
+	              'monthly', []))
+	cases.append(({'affected': rows({2000: 0.6, **{y: 0.7 for y in (2009, 2010, 2011)}, **AFTER})}, 'annual', []))
 	run = subprocess.run(['node', '-e', SCRIPT, GEE], capture_output=True, text=True, input=json.dumps([
 		{'rows': r, 'step': s, 'event': str(FIRE), 'years': 8, 'season': SUMMER if s == 'annual' else None, 'parts': p}
 		for r, s, p in cases]))
@@ -229,6 +292,9 @@ def test_the_earth_engine_app_gives_the_same():
 		ms = {k: recovery.of_series(x, step, FIRE, 8, relative=k != 'difference', season=SUMMER if step == 'annual' else None)
 		      for k, x in r.items()}
 		assert got['text'] == services._missing_reference(ms, 8, parts, ['fire', 'ring'])
+		other = [dict(x, value=None if x['value'] is None else x['value'] * (i % 3)) for i, x in enumerate(r['affected'])]
+		fit = recovery.pre_fit(r['affected'], other, step, FIRE, SUMMER if step == 'annual' else None)['trend']
+		assert got['fit']['trend'] == fit or got['fit']['trend'] == pytest.approx(fit, rel=1e-3)
 		want = json.loads(json.dumps({k: v for k, v in ms['affected'].items() if not k.startswith('_')}))
 		for k in ('reference_reason', 'impact_mad', 'RRT_years', 'recovered_pct', 'notes', 'reference'):
 			assert got['metrics'].get(k) == (pytest.approx(want[k]) if isinstance(want.get(k), (float, int)) else want.get(k)) \

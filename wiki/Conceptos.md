@@ -4379,7 +4379,7 @@ métricas de las trayectorias posincendio de [Marcos et al. (2023)](https://doi.
   dice por qué, y un aviso cuenta los años y da la salida: «solo 1 de los 8 años de la referencia tiene datos (7 fuera por
   su cobertura): baja la cobertura mínima (min_coverage) o usa otro sensor». `S95`, `impact`, `impact_pct`, DIT y el RET
   de un área se mantienen, frente a la mediana de los años que hay: léelos con la misma cautela. Un RRT vacío tiene, por tanto, dos
-  significados, «aún no se ha recuperado» y «no se sabe»; la línea de comandos y los informes dicen cuál. Tres años es lo
+  significados, «aún no se ha recuperado» y «no se sabe»; la línea de comandos y las notas de las métricas dicen cuál. Tres años es lo
   mínimo para calcular una MAD, no lo suficiente para un intervalo fiable (ver «Una referencia corta»).
 - **Tiempos, en años desde el evento**: DIT, hasta la inflexión de la tendencia (el punto más profundo); RRT, hasta que
   la tendencia y la mediana móvil de un año vuelven al intervalo de referencia (el **tiempo de recuperación**; vacío si

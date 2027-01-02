@@ -392,7 +392,7 @@ def test_the_panel_has_the_recovery_in_both_languages():
 			assert (row[i] == '' and m.get(k) is None) or float(row[i]) == pytest.approx(m[k], rel=1e-3), (k, row[i])
 	assert out['lines'][0]['cols'] == ['Date', 'affected', 'affected, without seasonality', 'affected, trend (STL)',
 	                                   'reference (median − MAD)', 'reference (median + MAD)', 'control',
-	                                   'no data: filled by interpolation']  # March 2017
+	                                   *['no data: filled by interpolation'] * 2]  # March 2017, of the area and the control
 	assert out['lines'][1]['cols'][1:4] == ['difference', 'difference, without seasonality', 'difference, trend (STL)']
 	assert [x['rows'] for x in out['lines']] == [108, 108]
 	texts = out['result']['texts']

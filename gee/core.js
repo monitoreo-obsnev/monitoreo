@@ -10268,7 +10268,7 @@ var MonitorEO = (function () {
 	var LEAST_REFERENCE = 3, LEAST_STEPS = 0.25, NO_MAD = 1e-9;
 
 	// recovery.reference_years_seen: which of the REFERENCE_YEARS before the EVENT have data: [[first day, day after the
-	// last, whether it has]]
+	// last, whether it has, the steps it lacks for it]]
 	function referenceYearsSeen(dates, event, referenceYears, per, observed, season) {
 		var out = [], since = addYears(event, -referenceYears), ends, k;
 		function real(j) { return !observed || observed[j]; }
@@ -10277,7 +10277,7 @@ var MonitorEO = (function () {
 			dates.forEach(function (x, j) { if (real(j)) have[x.slice(0, 4)] = true; });
 			for (var y = Number(since.slice(0, 4)) - 1; y <= Number(event.slice(0, 4)); y++) {
 				var w = yearWindow(y, season);
-				if (since < w[1] && w[1] <= event) out.push([w[0], w[1], Boolean(have[y])]);
+				if (since < w[1] && w[1] <= event) out.push([w[0], w[1], Boolean(have[y]), have[y] ? 0 : 1]);
 			}
 			return out.slice(-referenceYears);
 		}
@@ -10287,7 +10287,8 @@ var MonitorEO = (function () {
 		}
 		for (k = referenceYears; k > 0; k--) {
 			var a = addYears(event, -k), b = addYears(event, 1 - k);
-			out.push([a, b, seenIn(a, b) >= LEAST_STEPS * per]);
+			var lacks = Math.max(0, Math.ceil(LEAST_STEPS * per) - seenIn(a, b));
+			out.push([a, b, !lacks, lacks]);
 		}
 		return out;
 	}
@@ -10314,6 +10315,7 @@ var MonitorEO = (function () {
 		equilibrium = equilibrium || EQUILIBRIUM;
 		relative = relative !== false;
 		var out = {notes: []}, window = per % 2 === 0 ? per + 1 : per + 2, season, sa, tr, i;
+		out._reference_years = referenceYearsSeen(dates, event, referenceYears, per, observed, months);
 		if (per > 1) {
 			if (y.length < 2 * per + 1) {
 				out.notes.push('the series is too short for STL (two years at least)');
@@ -10350,7 +10352,6 @@ var MonitorEO = (function () {
 			out.notes.push((pre.length ? 'only ' + pre.length : 'no') + ' value' + (pre.length === 1 ? '' : 's') + ' in the ' +
 				(referenceYears > 1 ? referenceYears + ' years' : 'year') + ' before the event');
 		}
-		out._reference_years = referenceYearsSeen(dates, event, referenceYears, per, observed, months);
 		var withData = out._reference_years.filter(function (x) { return x[2]; }).length;
 		if (!pre.length) {
 			out.reference_reason = referenceReason(0, referenceYears);
@@ -10495,21 +10496,40 @@ var MonitorEO = (function () {
 		return by;
 	}
 
+	// recovery._tied: VALUES with those that differ by LEAST or less, the rounding of their sums, made equal
+	function tied(values, least) {
+		var out = values.slice(), start = null;
+		values.map(function (v, i) { return i; }).sort(function (a, b) { return values[a] - values[b]; }).forEach(function (i) {
+			if (start === null || values[i] - start > least) start = values[i];
+			out[i] = start;
+		});
+		return out;
+	}
+
 	// recovery.yearly_trends: the trends of the yearly means before the year of the event and after it, of the years with data
 	// (OBSERVED: whether each value is of the data, not filled; LEAST_STEPS of the PER steps of the year); the mean of a year with
 	// some steps filled is that of the others without their SEASONAL component, which the mean of the year has again
-	function yearlyTrends(dates, y, event, observed, seasonal, per) {
+	// SEASON: that of an annual series: one across the new year that holds the event is not before it
+	function yearlyTrends(dates, y, event, observed, seasonal, per, months) {
+		var size = NO_MAD * Math.max.apply(null, y.map(Math.abs)), ks = [], means = [];
 		var by = byYear(dates, dates.map(function (x, i) { return i; }));
 		var year = Number(event.slice(0, 4)), pre = [[], []], after = [[], []];
 		function season(i) { return seasonal ? seasonal[i] : 0; }
 		Object.keys(by).sort().forEach(function (k) {
-			var part = Number(k) < year ? pre : Number(k) > year ? after : null, all = by[k];
+			var all = by[k];
 			var have = all.filter(function (i) { return !observed || observed[i]; });
 			var whole = all.length === (per || all.length);  // not a year that the series begins or ends
-			if (!part || !have.length || have.length < LEAST_STEPS * (per || 0)) return;
-			part[0].push(Number(k));
-			part[1].push(whole && have.length === all.length ? meanOf(have.map(function (i) { return y[i]; })) :
+			if (!have.length || have.length < LEAST_STEPS * (per || 0)) return;
+			ks.push(Number(k));
+			means.push(whole && have.length === all.length ? meanOf(have.map(function (i) { return y[i]; })) :
 				meanOf(have.map(function (i) { return y[i] - season(i); })) + (whole ? meanOf(all.map(season)) : 0));
+		});
+		means = tied(means, size);
+		ks.forEach(function (k, i) {
+			var part = k < year && (per !== 1 || yearWindow(k, months)[1] <= event) ? pre : k > year ? after : null;
+			if (!part) return;
+			part[0].push(k);
+			part[1].push(means[i]);
 		});
 		return {before: yearlyTrend(pre[0], pre[1]), after: yearlyTrend(after[0], after[1]),
 			years_before: pre[0].length ? [pre[0][0], pre[0][pre[0].length - 1]] : null,
@@ -10549,7 +10569,7 @@ var MonitorEO = (function () {
 		m.gaps = pyRound(g[2], 3);
 		m.anomalies = anomalies(dates, y, event, step, season, seen);
 		var per = STEPS_PER_YEAR[step];
-		m.trends = yearlyTrends(dates, y, event, seen, m._series && m._series.seasonal, per);
+		m.trends = yearlyTrends(dates, y, event, seen, m._series && m._series.seasonal, per, season);
 		if (m._series && per > 1) m.seasonal_amplitude = seasonalAmplitude(dates, m._series.seasonal, event, seen, per);
 		m._series = m._series || {dates: dates, deseasonalized: y, trend: null, seasonal: null};
 		m._series.values = y;
@@ -10575,7 +10595,7 @@ var MonitorEO = (function () {
 
 	// recovery.pre_fit: how the control B followed the affected area A before the event (the assumption of a BACI
 	// design): {steps, r (of their anomalies), difference_sd, trend (of the yearly means of their difference)}
-	function preFit(rowsA, rowsB, step, event) {
+	function preFit(rowsA, rowsB, step, event, season) {
 		var a = recoveryObserved(rowsA, step), of = recoveryObserved(rowsB, step), keep = [];
 		var year = Number(event.slice(0, 4));
 		Object.keys(a).sort().forEach(function (x) {
@@ -10585,10 +10605,11 @@ var MonitorEO = (function () {
 		if (!keep.length) return out;
 		var d = keep.map(function (k) { return k[0]; });
 		var va = keep.map(function (k) { return k[1]; }), vc = keep.map(function (k) { return k[2]; });
+		var key, groups = {};
 		if (step !== 'annual') {
-			var key = d.map(function (x) {
+			key = d.map(function (x) {
 				return step === 'monthly' ? Number(x.slice(5, 7)) : Math.floor((dayOfYear(date(x)) - 1) / 16);
-			}), groups = {};
+			});
 			key.forEach(function (k, i) { (groups[k] = groups[k] || []).push(i); });
 			Object.keys(groups).forEach(function (k) {
 				var ma = meanOf(groups[k].map(function (i) { return va[i]; }));
@@ -10616,7 +10637,14 @@ var MonitorEO = (function () {
 			diff.forEach(function (v) { s2 += (v - md) * (v - md); });
 			out.difference_sd = Math.sqrt(s2 / (diff.length - 1));
 		}
-		out.trend = yearlyTrends(d, diff, event).before;
+		var cycle = null;  // the usual difference of each month or 16 days, minus the mean of them
+		if (step !== 'annual') {
+			var usual = {};
+			Object.keys(groups).forEach(function (k) { usual[k] = meanOf(groups[k].map(function (i) { return diff[i]; })); });
+			var middle = meanOf(Object.keys(usual).map(function (k) { return usual[k]; }));
+			cycle = key.map(function (k) { return usual[k] - middle; });
+		}
+		out.trend = yearlyTrends(d, diff, event, null, cycle, STEPS_PER_YEAR[step], season).before;
 		return out;
 	}
 
@@ -10758,14 +10786,15 @@ var MonitorEO = (function () {
 			return p.left_out && p.coverage && names.indexOf(p.region) >= 0;
 		}).map(function (p) { return String(p.step).slice(0, 10); });
 		var low = lost.filter(function (x) {
-			return days.some(function (d) { return x[0] <= d && d < x[1]; });
+			return days.filter(function (d) { return x[0] <= d && d < x[1]; }).length >= x[3];  // enough with them
 		}).length, rest = lost.length - low, why = [];
 		if (low) why.push(low + ' left out for ' + (low === 1 ? 'its' : 'their') + ' coverage');
 		if (rest) why.push(rest + ' without enough images');
 		return yearsWithData(n, referenceYears) + (both ? ' in both the affected area and its control' : '') + ' (' + why.join(', ') +
 			'): ' + (low ? 'lower the minimum coverage (min_coverage) ' : 'give more reference_years ') + 'or use another sensor. ' +
 			(n < LEAST_REFERENCE ? 'With fewer than ' + LEAST_REFERENCE + ', impact_mad, RRT and the share recovered are left empty' :
-				'The interval median ± MAD of so few years is unsure, and with it impact_mad, RRT and the share recovered');
+				n >= LEAST_REFERENCE && metrics[least].reference_reason ? 'The MAD of those years is 0: impact_mad, RRT and the share ' +
+				'recovered are left empty' : 'The interval median ± MAD of so few years is unsure, and with it impact_mad, RRT and the share recovered');
 	}
 
 	// services._recovery_row: the row of the table (RECOVERY_COLUMNS) of the metrics M of SERIES (affected, control or
@@ -10804,7 +10833,7 @@ var MonitorEO = (function () {
 			keys.push('control', 'difference');
 		}
 		var region = {affected: names[0], control: names[1], difference: names[0] + ' - ' + names[1]};
-		var fit = control ? preFit(affected, control, step, event) : null;
+		var fit = control ? preFit(affected, control, step, event, season) : null;
 		var gaps = control ? recoveryGaps(affected, control, step) : null;
 		var change = control ? controlChange(m.affected, m.control, step, event, referenceYears, season) : null;
 		return {metrics: m, rows: keys.map(function (k) { return recoveryRow(k, region[k], m[k]); }), pre_fit: fit,

@@ -5998,19 +5998,28 @@
 		function measured(q, values) {  // null where there is no data: the line breaks there
 			return values && values.map(function (v, j) { return seen(q, j) ? v : null; });
 		}
-		function filled(q, values) {  // those of the gaps, from the value before to the value after, or null without any
-			var out = values.map(function () { return null; }), at = [], some = false;
+		// those of the gaps, from the value before to the value after: a column, or two that take turns, so that a gap does not
+		// go on to the next one over the value between them
+		function filled(q, values) {
+			var out = [], at = [];
 			values.forEach(function (v, j) { if (seen(q, j)) at.push(j); });
 			for (var i = 0; i + 1 < at.length; i++) {
 				if (at[i + 1] === at[i] + 1 || (q.dates[at[i]] <= ev && ev <= q.dates[at[i + 1]])) continue;
-				for (var k = at[i]; k <= at[i + 1]; k++) out[k] = values[k];
-				some = true;
+				var c = out.length && out[0][at[i]] !== null ? 1 : 0;
+				out[c] = out[c] || values.map(function () { return null; });
+				for (var k = at[i]; k <= at[i + 1]; k++) out[c][k] = values[k];
 			}
-			return some ? out : null;
+			return out;
+		}
+		function lone(q, values) {  // the values without another one beside them, which a line does not show
+			var out = values.map(function (v, j) {
+				return seen(q, j) && !(j && seen(q, j - 1)) && !(j + 1 < values.length && seen(q, j + 1)) ? v : null;
+			});
+			return out.some(function (v) { return v !== null; }) ? out : null;
 		}
 		// ANNUAL: no seasonality to take out: the values are the only line of the area
 		var lines = [[measured(s, s.values), label, annual ? {color: '#c0504d', lineWidth: 2, pointSize: 4} :
-			{color: '#c0504d', lineWidth: 1, lineDashStyle: [2, 2]}]].concat(annual ? [] : [
+			{color: '#e3a9a6', lineWidth: 1}]].concat(annual ? [] : [
 			[measured(s, s.deseasonalized), label + ', ' + t('recDeseasonalized'), {color: '#c0504d', lineWidth: 1.5}],
 			[measured(s, s.trend), label + ', ' + t('recTrend'), {color: '#7f1d1d', lineWidth: 3}]], [
 			[level(ref[0]), t('recReferenceLow'), {color: '#999999', lineWidth: 1, lineDashStyle: [6, 3]}],
@@ -6021,9 +6030,23 @@
 			lines.push([s.dates.map(function (d) { return at[d]; }), t('recControl'), {color: '#4f81bd', lineWidth: 1}]);
 		}
 		if (!m.direction) lines = [lines[0]];  // too short: the values alone
-		var dashed = {lineWidth: 1, lineDashStyle: [4, 3], pointSize: 0, color: '#c0504d'};
-		var gap = filled(s, annual || !m.direction ? s.values : s.trend);  // of the line of the area, or of its trend
-		if (gap) lines.push([gap, t('recFilled'), dashed]);
+		var own = annual || !m.direction ? s.values : s.trend, legend = true;  // the line of the area, or its trend
+		function gaps(q, values, color) {
+			filled(q, values).forEach(function (v) {
+				lines.push([v, t('recFilled'), {color: color, lineWidth: 1, lineDashStyle: [4, 3], pointSize: 0, visibleInLegend: legend}]);
+				legend = false;  // once
+			});
+			var alone = annual ? null : lone(q, values);
+			if (alone) lines.push([alone, label, {color: color, lineWidth: 0, pointSize: 4, visibleInLegend: false}]);
+		}
+		gaps(s, own, '#c0504d');
+		if (other && other._series && m.direction) {
+			var beside = {};
+			other._series.dates.forEach(function (d, i) { beside[d] = i; });
+			var same = s.dates.map(function (d) { return beside[d]; });
+			gaps({dates: s.dates, observed: same.map(function (i) { return i !== undefined && seen(other._series, i); })},
+				same.map(function (i) { return i === undefined ? null : other._series.values[i]; }), '#4f81bd');
+		}
 		lines.forEach(function (l, i) {
 			cols.push({id: 'c' + i, label: l[1], type: 'number'});
 			series[i] = l[2];

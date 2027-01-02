@@ -4308,7 +4308,7 @@ metrics of the post-fire trajectories of [Marcos et al. (2023)](https://doi.org/
   the years and gives the way out: «only 1 of the 8 reference years has data (7 left out for their coverage): lower the
   minimum coverage (min_coverage) or use another sensor». `S95`, `impact`, `impact_pct`, DIT and the RET of an area stay,
   against the median of the years there are: read them with the same care. An empty RRT therefore has two meanings, «not
-  recovered yet» and «not known»; the command line and the reports say which. Three years is the least to compute a MAD,
+  recovered yet» and «not known»; the command line and the notes of the metrics say which. Three years is the least to compute a MAD,
   not enough for a reliable interval (see «A short reference»).
 - **Times, in years from the event**: DIT, to the inflection of the trend (the deepest point); RRT, until the trend and
   the running median of a year are back in the reference interval (the **recovery time**; empty if it has not

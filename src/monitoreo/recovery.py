@@ -300,7 +300,7 @@ def split_stl(dates, y, event, per, window):
 
 def reference_years_seen(dates, event, reference_years, per, observed=None, season=None):
 	"""Which of the REFERENCE_YEARS before the EVENT have data in a regular series of PER steps a year on DATES:
-	[(first day, day after the last, whether it has)] from the first to the last. An annual value is of a year or SEASON
+	[(first day, day after the last, whether it has, the steps it lacks for it)] from the first to the last. An annual value is of a year or SEASON
 	(annual_masks); with finer steps, a year needs LEAST_STEPS of them. OBSERVED: as in metrics."""
 	d = np.array(dates)
 	seen = np.ones(len(d), dtype=bool) if observed is None else np.asarray(observed, dtype=bool)
@@ -308,11 +308,13 @@ def reference_years_seen(dates, event, reference_years, per, observed=None, seas
 		have = {x.year for x, v in zip(dates, seen) if v}
 		since = add_years(event, -reference_years)
 		wins = [(y, year_window(y, season)) for y in range(since.year - 1, event.year + 1)]
-		return [(a, b, y in have) for y, (a, b) in wins if since < b <= event][-reference_years:]
+		return [(a, b, y in have, 0 if y in have else 1) for y, (a, b) in wins if since < b <= event][-reference_years:]
 	ends, out = step_ends(dates), []
 	for k in range(reference_years, 0, -1):
 		a, b = add_years(event, -k), add_years(event, 1 - k)
-		out.append((a, b, bool(((d >= a) & (d < b) & (ends <= event) & seen).sum() >= LEAST_STEPS * per)))
+		n = int(((d >= a) & (d < b) & (ends <= event) & seen).sum())
+		lacks = max(0, math.ceil(LEAST_STEPS * per) - n)
+		out.append((a, b, not lacks, lacks))
 	return out
 
 
@@ -370,6 +372,7 @@ def metrics(dates, y, event, per, reference_years=REFERENCE_YEARS, equilibrium=E
 	out = {'notes': []}
 	months = season  # the season of the values (the name season is that of the seasonal component below)
 	y = np.asarray(y, dtype=float)
+	out['_reference_years'] = reference_years_seen(dates, event, reference_years, per, observed, months)
 	window = per + 1 if per % 2 == 0 else per + 2  # the smallest odd number greater than the steps per year
 	if per > 1:
 		if len(y) < 2 * per + 1:
@@ -404,7 +407,6 @@ def metrics(dates, y, event, per, reference_years=REFERENCE_YEARS, equilibrium=E
 	if len(pre) < max(3, per):
 		out['notes'].append(f"{f'only {len(pre)}' if len(pre) else 'no'} value{'' if len(pre) == 1 else 's'} in the "
 		                    f"{f'{reference_years} years' if reference_years > 1 else 'year'} before the event")
-	out['_reference_years'] = reference_years_seen(dates, event, reference_years, per, observed, months)
 	n = sum(x[2] for x in out['_reference_years'])
 	if len(pre) == 0:
 		out['reference_reason'] = reference_reason(0, reference_years)
@@ -537,10 +539,21 @@ def _trend(years, values):
 	return {'n': n, 'tau': round(tau, 3), 'p_value': round(p, 4), 'sen_per_year': slope, 'significant': p < 0.05}
 
 
-def yearly_trends(dates, y, event, observed=None, seasonal=None, per=None):
+def _tied(values, size):
+	"""The VALUES with those that differ only in the rounding of sums of numbers up to SIZE (NO_MAD of it) made equal: the
+	Mann-Kendall test counts every rise, even one of 1e-17, and a flat series would have a trend."""
+	out, start = list(values), None
+	for i in sorted(range(len(out)), key=lambda i: values[i]):
+		start = values[i] if start is None or values[i] - start > NO_MAD * size else start
+		out[i] = start
+	return out
+
+
+def yearly_trends(dates, y, event, observed=None, seasonal=None, per=None, season=None):
 	"""The trends of the yearly means before the year of the event and after it. OBSERVED (as in metrics): the years
 	with fewer than LEAST_STEPS of their PER steps of the data have no mean, and that of a year with some steps filled by
-	interpolation is that of the others, each without its SEASONAL component (which the mean of the year has again)."""
+	interpolation is that of the others, each without its SEASONAL component (which the mean of the year has again).
+	SEASON: that of an annual series (year_window): one across the new year that holds the event is not before it."""
 	y = np.asarray(y, dtype=float)
 	seen = np.ones(len(y), dtype=bool) if observed is None else np.asarray(observed, dtype=bool)
 	part = np.zeros(len(y)) if seasonal is None else np.asarray(seasonal, dtype=float)
@@ -555,7 +568,8 @@ def yearly_trends(dates, y, event, observed=None, seasonal=None, per=None):
 			continue
 		means.append((k, float(np.mean(y[have])) if whole and len(have) == len(by[k]) else
 		              float(np.mean((y - part)[have]) + (np.mean(part[by[k]]) if whole else 0))))
-	pre = [(k, m) for k, m in means if k < event.year]
+	means = list(zip([k for k, _ in means], _tied([m for _, m in means], float(np.abs(y).max()) if len(y) else 0)))
+	pre = [(k, m) for k, m in means if k < event.year and (per != 1 or year_window(k, season)[1] <= event)]
 	post = [(k, m) for k, m in means if k > event.year]
 	return {'before': _trend([k for k, _ in pre], [m for _, m in pre]),
 	        'after': _trend([k for k, _ in post], [m for _, m in post]),
@@ -596,7 +610,7 @@ def of_series(rows, step, event, reference_years=REFERENCE_YEARS, equilibrium=EQ
 	m['gaps'] = round(gaps, 3)
 	m['anomalies'] = anomalies(dates, y, event, step, season, seen)
 	per = STEPS_PER_YEAR[step]
-	m['trends'] = yearly_trends(dates, y, event, seen, (m.get('_series') or {}).get('seasonal'), per)
+	m['trends'] = yearly_trends(dates, y, event, seen, (m.get('_series') or {}).get('seasonal'), per, season)
 	if '_series' in m and per > 1:
 		m['seasonal_amplitude'] = seasonal_amplitude(dates, m['_series']['seasonal'], event, seen, per)
 	m.setdefault('_series', {'dates': dates, 'deseasonalized': y, 'trend': None, 'seasonal': None})
@@ -626,7 +640,8 @@ def placebo(rows, step, event, observed=None, reference_years=REFERENCE_YEARS, e
 	least |observed|) / (1 + those with a value), North et al. 2002), 'compared' (the null values it is compared with)}}},
 	or None when no null event fits. Each null event has REFERENCE_YEARS before it and the years after it up to the
 	real event (years_after): a time (DIT, RRT, RET) is compared only with the null events with at least as many years
-	after them as its value, those without a value (not reached in their years) counted as later. DIRECTION: that of
+	after them as its value, those without a value (not reached in their years) counted as later; not those whose
+	reference cannot tell it (reference_reason) nor those without data in their first year. DIRECTION: that of
 	the real event, given to each null event too (of_series). START: the first day of the period of an annual series: a
 	window of the reference that begins before it is cut, and its null event does not count."""
 	dates, _ = _grid(rows, step)
@@ -671,7 +686,9 @@ def placebo(rows, step, event, observed=None, reference_years=REFERENCE_YEARS, e
 		if obs is not None and name in PLACEBO_TIMES:
 			# a time: only against the null events with at least as many years after them, where one without a value
 			# (no inflection, recovery or equilibrium in its years) is later than the observed one (right-censored)
-			pool = [math.inf if v is None else v for v, w in zip(null, window) if w >= obs]
+			blind = name == 'RRT_years' or (name == 'RET_years' and not relative)  # not known is not later
+			pool = [math.inf if v is None else v for v, w, m in zip(null, window, got)
+			        if w >= obs and m.get('impact') is not None and not (blind and m.get('reference_reason'))]
 		else:
 			pool = [v for v in null if v is not None]
 		item['compared'] = len(pool)
@@ -730,7 +747,7 @@ def difference(rows_a, rows_b, step):
 	return [{'date': str(x), 'value': v - b[x]} for x, v in sorted(a.items()) if x in b]
 
 
-def pre_fit(rows_a, rows_b, step, event):
+def pre_fit(rows_a, rows_b, step, event, season=None):
 	"""How the control B followed the affected area A before the EVENT (the assumption of a BACI design, Stewart-Oaten
 	et al. 1986, doi 10.2307/1939815: before it, their difference is stable), on the steps of the regular grid of STEP
 	with a value in both (not filled), of the years before that of the event: {'steps', 'r' (Pearson's correlation of
@@ -738,7 +755,8 @@ def pre_fit(rows_a, rows_b, step, event):
 	themselves in an
 	annual series: the seasons alone would correlate any two series), 'difference_sd' (the standard deviation of the
 	difference A - B: the noise against which its change after the event is seen), 'trend' (the Mann-Kendall test and
-	the Sen slope of the yearly means of the difference: a significant trend is a control that did not follow the
+	the Sen slope of the yearly means of the difference, as yearly_trends (SEASON: that of an annual series), each month
+	or 16 days without its usual difference, so that those missing do not move their year: a significant trend is a control that did not follow the
 	affected area)}, the values None where they cannot be computed (r with fewer than 3 steps)."""
 	a, b = observed(rows_a, step), observed(rows_b, step)
 	keep = [(x, v, b[x]) for x, v in sorted(a.items()) if x in b and x.year < event.year]
@@ -758,7 +776,11 @@ def pre_fit(rows_a, rows_b, step, event):
 	diff = np.array([v - w for _, v, w in keep], dtype=float)
 	if len(diff) >= 2:
 		out['difference_sd'] = float(np.std(diff, ddof=1))
-	out['trend'] = yearly_trends(d, diff, event)['before']
+	cycle = None
+	if step != 'annual':
+		usual = {k: float(diff[key == k].mean()) for k in set(key.tolist())}
+		cycle = np.array([usual[k] for k in key.tolist()]) - np.mean(list(usual.values()))
+	out['trend'] = yearly_trends(d, diff, event, None, cycle, STEPS_PER_YEAR[step], season)['before']
 	return out
 
 

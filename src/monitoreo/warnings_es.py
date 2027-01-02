@@ -473,7 +473,8 @@ def _reference_years(m):
 	return (head + (f" ({m['pair']})" if m['pair'] else '') + (' en la zona afectada y en su control a la vez' if m['both'] else '')
 	        + f" ({', '.join(why)}): " + ('baja la cobertura mínima (min_coverage)' if m['low'] else 'da más reference_years')
 	        + ' o usa otro sensor. ' + ('Con menos de 3, impact_mad, RRT y la parte recuperada quedan vacíos'
-	                                    if m['few'].startswith(' With') else 'El intervalo mediana ± MAD de tan pocos años es inseguro, '
+	                                    if m['few'].startswith(' With') else 'La MAD de esos años es 0: impact_mad, RRT y la parte '
+	                                    'recuperada quedan vacíos' if m['few'].startswith(' The MAD') else 'El intervalo mediana ± MAD de tan pocos años es inseguro, '
 	                                    'y con él impact_mad, RRT y la parte recuperada'))
 
 
@@ -1015,7 +1016,7 @@ RULES = [  # (the English text whole, a regular expression; the Spanish one, a t
 	           'así que impact_mad, RRT y la parte recuperada quedan vacíos; da reference_years 5 o más si las imágenes lo permiten'),
 	(r'(?P<y>none of the \d+ reference years has|only \d+ of the \d+ reference years ha(?:s|ve)|the reference year has no) data'
 	 r'(?: \((?P<pair>.+? - .+?)\))?(?P<both> in both the affected area and its control)? \((?:(?P<low>\d+) left out for (?:its|their) '
-	 r'coverage)?(?:, )?(?:(?P<rest>\d+) without enough images)?\): .+?(?P<few> With fewer than \d+, .+| The interval .+)', _reference_years),
+	 r'coverage)?(?:, )?(?:(?P<rest>\d+) without enough images)?\): .+?(?P<few> With fewer than \d+, .+| The MAD .+| The interval .+)', _reference_years),
 	(r'the MAD of the reference of (?P<w>the difference|the affected area)(?: \((?P<pair>.+)\))? is 0 .+',
 	 lambda m: f"la MAD de la referencia de {'la diferencia' if m['w'] == 'the difference' else 'la zona afectada'}"
 	           f"{' (' + m['pair'] + ')' if m['pair'] else ''} es 0 (la mitad de sus valores o más son iguales): impact_mad, RRT y la "
