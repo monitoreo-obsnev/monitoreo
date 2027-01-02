@@ -1114,6 +1114,15 @@ RULES = [  # (the English text whole, a regular expression; the Spanish one, a t
 	 r'(?P<c>\S+) are not in it',
 	 r'este resultado termina el \g<a>, pero sus datos llegan hasta el último año (o temporada) completo, que acabó el \g<b>: los años '
 	 r'posteriores al \g<c> no están en él'),
+	# monitoreo.assistant_calls: what the result has different from the call that failed, and the elevation that only the model chose
+	(r'the first attempt at this computation was too large for Earth Engine, so this result is computed differently: (?P<what>.+)',
+	 lambda m: 'el primer intento de este cálculo era demasiado grande para Earth Engine, así que este resultado se ha calculado de otra forma: '
+	           + '; '.join(_apply(_CHANGED, w) or w for w in m['what'].split('; '))),
+	(r'this result has only the land (?:between (?P<a>\S+) and (?P<b>\S+) m|above (?P<low>\S+) m|below (?P<high>\S+) m), a limit that the '
+	 r'assistant chose, .+',
+	 lambda m: 'este resultado solo tiene el terreno ' + (f"entre {m['a']} y {m['b']} m" if m['a'] else f"por encima de {m['low']} m" if m['low']
+	           else f"por debajo de {m['high']} m") + ', un límite que ha elegido el asistente, no tú: pide la zona entera, o sus franjas de '
+	           'altitud, para ver qué pasa en el resto'),
 	# monitoreo.assistant.greenness_warning: the recovery of a forest with an index of the green cover
 	(r'the (?P<i>\S+) measures the green cover, and after a fire or a felling it often returns .+',
 	 r'el \g<i> mide la cubierta verde, y tras un incendio o una corta suele volver con la hierba, los helechos o los matorrales años antes que '
@@ -1167,6 +1176,23 @@ def _apply(rules, text):
 			return to(m) if callable(to) else m.expand(to)
 	return None
 
+
+# the parts of the warning of monitoreo.assistant_calls.changed_text
+_STEPS_CHANGED = {'annual': 'anual', 'monthly': 'mensual', '16-day': 'de 16 días', 'daily': 'diario'}
+_CHANGED = [
+	(r'without the topographic correction', 'sin la corrección topográfica'),
+	(r'with the topographic correction', 'con la corrección topográfica'),
+	(r'over another area', 'en otra zona'),
+	(r'with other pixel filters', 'con otros filtros de píxel'),
+	(r'from (\S+) to (\S+) instead of from (\S+) to (\S+)', r'del \1 al \2 en lugar del \3 al \4'),
+	(r'in the season (\S+) to (\S+)', r'en la temporada del \1 al \2'),
+	(r'in the whole year, without a season', 'en todo el año, sin temporada'),
+	(r'with the step (\S+) instead of (\S+)', lambda m: f'con el paso {_STEPS_CHANGED.get(m[1], m[1])} en lugar del {_STEPS_CHANGED.get(m[2], m[2])}'),
+	(r'with the sensor (.+) instead of (.+)', r'con el sensor \1 en lugar de \2'),
+	(r'with other conditions on the pixels', 'con otras condiciones sobre los píxeles'),
+	(r'with other zones or classes', 'con otras zonas o clases'),
+	(r'with pixels of another size', 'con píxeles de otro tamaño'),
+]
 
 # the start of the warnings of a condition of where (coverage.labelled: variable.where_specs) and of a result of the page
 _LABEL = re.compile(r'(where, the condition on .+?: )(.+)', re.S)
