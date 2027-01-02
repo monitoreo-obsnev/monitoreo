@@ -104,6 +104,12 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
+### Unreleased
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin** (fix): A long series or trend of Landsat with the topographic correction no longer stops with «Earth Engine capacity exceeded»: it is asked in blocks of 5 years (12 months, 23 periods of 16 days); on common pixels, a long reference can still be too much. When Earth Engine has no capacity for a request twice, the series, the area by class of each step and the tiles of a download are asked in smaller parts, not whole again.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin** (fix): With the topographic correction, the warning of the years that see part of the region names again the pixel filter that takes most of it: its request failed without a word, after some minutes.
+- **Command line** (fix): An error of Earth Engine is two lines, what is wrong and what to do (without the topographic correction, a shorter period, a bigger pixel), not a traceback of Python.
+- **Command line** (fix): `breaks-map` says «pixels with an increase».
+
 ### [v0.3.167](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.167) · 2027-01-02 · package 0.3.177
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin** (fix): The search of burnt areas by place also finds those of 2000 to 2015, which EFFIS only serves by country: they are asked by country, and those whose perimeter touches the region are kept. It gave an empty list without a warning: for Garajonay in 2012 it now finds the fire of 2,306 ha (ID 8639). A warning says which years could not be searched, those before 2000 or those for which EFFIS did not answer. The control ring looks for the other fires from 2000 too.
 - **QGIS plugin**: The list **Burnt area (EFFIS)** takes the ID of a fire, or several (`203085, 50364`), without a search, and the map goes to it. The message of a search without results says the years searched.
