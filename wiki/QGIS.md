@@ -611,8 +611,9 @@ porque un invierno con nieve puede invertir la del primer año; ver
 [Conceptos](Conceptos#recuperación-tras-una-perturbación)). **Compute the recovery** toma el periodo, la temporada, la métrica, el estadístico y
 los filtros de píxeles del panel, y abre una ventana con la serie de la región afectada sin su estacionalidad, su
 tendencia, el intervalo de referencia y las métricas de Marcos et al. (2023) (dirección, S95, efecto mínimo, impacto en % y en MAD, DIT, RRT, RET y
-parte recuperada), en una tabla y un gráfico. Con **Control ring** marcado en **Time series** (su separación y anchura
-en metros), también las del anillo alrededor de la región y la diferencia afectada − control (BACI). O un control
+parte recuperada), en una tabla y un gráfico. Con **Control ring** marcado, también las del anillo alrededor de la región
+y la diferencia afectada − control (BACI): es la misma casilla que en **Time series**, donde se eligen su separación y su
+anchura (en metros), y el grupo las muestra («on, 150 m + 1500 m»). O un control
 propio: **Affected** y **Control** (afectada y control), los nombres de dos entidades de la capa de la región
 (**Region → Layer**, en su campo de nombres), p. ej. las zonas de una receta; **Apply parameters** los rellena desde
 `affected` y `control`, y toma una región `{"file": ...}` como la capa del proyecto que lee ese fichero, o añade el
