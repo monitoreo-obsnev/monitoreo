@@ -2952,7 +2952,7 @@
 		if (text) mo.withNotes(runNotes, function () { mo.noteWarning(text); });
 	}
 
-	// The warning of the change of the hour of MODIS or Landsat in a change between years of the LST (mo.driftWarning) over PERIODS
+	// The warning of the change of the hour of MODIS or Landsat in a change between years of the LST or the clouds (mo.driftWarning) over PERIODS
 	// (default: that of the panel), with those of the computation that is starting
 	function noteDrift(e, periods) {
 		var text = mo.driftWarning(e, periods || [state.period], state.seasonOn ? state.season : null, state.quality);

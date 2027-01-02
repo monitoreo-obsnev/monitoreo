@@ -87,9 +87,9 @@ class LandsatSensorsWarning(DataDatesWarning):
 
 
 class OrbitDriftWarning(DataDatesWarning):
-	"""A trend, a comparison or the anomalies of the land surface temperature of MODIS reach the years in which its
-	satellite passes at another hour (see drift_warning): a DataDatesWarning, so that the tools show it with the warnings
-	of the periods."""
+	"""A trend, a comparison or the anomalies of the land surface temperature or of the cloud frequency of MODIS reach the
+	years in which its satellite passes at another hour (see drift_warning): a DataDatesWarning, so that the tools show it
+	with the warnings of the periods."""
 
 
 class RecoveryReferenceWarning(DataDatesWarning):
@@ -726,6 +726,9 @@ def tide_warning(share):
 ORBIT_DRIFT = {'MOD': {'satellite': 'Terra', 'last': 2021, 'day': ['11:00', '9:15'], 'night': ['22:00', '20:20']},
                'MYD': {'satellite': 'Aqua', 'last': 2022, 'day': ['13:05', '15:05'], 'night': ['2:05', '4:00']}}
 LST_OF_MODIS = re.compile(r'(?:^|/)(MOD|MYD)(?:11|21)[A-Z]')  # the products of LST of MODIS, by their ID
+# those of its cloud frequency (CF), whose images are of the day: clouds have a daily cycle too, so their frequency at another
+# hour is another one (Devasthale et al. 2012, for the drift of the AVHRR; Norris & Evan 2015)
+CLOUDS_OF_MODIS = re.compile(r'(?:^|/)(MOD|MYD)09GA$')
 # the tools whose result is a change between years, where the drift of the hour passes for a change of the surface
 CHANGES = ('trend_table', 'trend_map', 'download_trend', 'compare_series', 'compare_map', 'download_comparison',
            'anomalies', 'recovery_metrics', 'recovery_map', 'breaks_map')
@@ -742,19 +745,43 @@ def drift_of(collection, name):
 	return ORBIT_DRIFT[m.group(1)], 'NIGHT' in str(name).upper() or bool(re.search(r'21A1N\b', str(collection)))
 
 
+def clouds_drift_of(collection, name):
+	"""The drift (ORBIT_DRIFT) of the hour of the data of COLLECTION (its ID), if NAME (the index of the variable) is the cloud
+	frequency of MODIS; else None. Apart from drift_of, which also says that the data are a temperature (services.diverging)."""
+	m = CLOUDS_OF_MODIS.search(str(collection or ''))
+	return ORBIT_DRIFT[m.group(1)] if m and name == 'CF' else None
+
+
+def _clouds_drift(drift, year):
+	"""The warning of drift_warning for the cloud frequency, whose satellite has the DRIFT, of a change that reaches YEAR. It does not
+	say the direction of the false change, which depends on the daily cycle of the clouds of the place."""
+	terra = drift['satellite'] == 'Terra'
+	other, product = ('Aqua', 'MYD09GA') if terra else ('Terra', 'MOD09GA')
+	before, now = drift['day']
+	return (f"The orbit of {drift['satellite']} drifts since {drift['last'] + 1}, so MODIS sees the clouds "
+	        f"{'earlier' if terra else 'later'} each year: about {now} local solar time in the summer of 2026, instead of {before} until "
+	        f"{drift['last']}. Clouds have a daily cycle, so part of a change that reaches {year} can come from the hour, not from the "
+	        'climate; whether it adds or takes away clouds depends on the place and the season. End the period in '
+	        f"{drift['last']}, and compare it with {other} ({product}, until {ORBIT_DRIFT[product[:3]]['last']}), which passes at another "
+	        'hour: a change that is only in the years after those, or only in one of the two, is not proof of a change of the climate.')
+
+
 def drift_warning(collection, name, periods, season=None, quality=None):
 	"""The warning that a change between years (a trend, a comparison of periods, anomalies) of the land surface
-	temperature of MODIS (COLLECTION and NAME: see drift_of) over PERIODS ([[start, end], ...], with SEASON) reaches the
-	years in which its satellite passes at another hour (ORBIT_DRIFT), so that part of it comes from the hour; None if
-	not."""
+	temperature of MODIS (COLLECTION and NAME: see drift_of) or of its cloud frequency (clouds_drift_of) over PERIODS
+	([[start, end], ...], with SEASON) reaches the years in which its satellite passes at another hour (ORBIT_DRIFT), so that
+	part of it comes, or can come, from the hour; None if not."""
 	from . import composite
-	found = drift_of(collection, name)
+	clouds = clouds_drift_of(collection, name)
+	found = (clouds, False) if clouds else drift_of(collection, name)
 	if not found:
 		return hour_warning(collection, name, periods, season, quality)
 	drift, night = found
 	last = max(composite.windows(p, season)[-1][2] - dt.timedelta(days=1) for p in periods)
 	if last.year <= drift['last']:
 		return None
+	if clouds:
+		return _clouds_drift(drift, last.year)
 	before, now = drift['night' if night else 'day']
 	why = {('Terra', True): ', when the surface has cooled less, which adds a false warming',
 	       ('Terra', False): ', when the surface has warmed less, which adds a false cooling',

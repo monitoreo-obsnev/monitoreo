@@ -201,6 +201,15 @@ def _drift(m):
 	        'cercanas cambia menos con la hora.')
 
 
+def _clouds_drift(m):
+	return (f"La órbita de {m['sat']} deriva desde {m['since']}, así que MODIS ve las nubes "
+	        f"{'antes' if m['how'] == 'earlier' else 'más tarde'} cada año: alrededor de las {m['now']} (hora solar local) en "
+	        f"el verano de 2026, en vez de las {m['before']} hasta {m['last']}. Las nubes tienen un ciclo diario, así que parte de un "
+	        f"cambio que llega a {m['year']} puede venir de la hora, no del clima; que añada o quite nubes depende del sitio y de la "
+	        f"estación. Termina el periodo en {m['last']} y compáralo con {m['other']} ({m['product']}, hasta {m['until']}), que pasa a "
+	        'otra hora: un cambio que solo está en los años posteriores, o solo en uno de los dos, no prueba un cambio del clima.')
+
+
 def _reference(m):
 	inside = f" ({m['top']} con {m['ty']} años)" if m['top'] else ''
 	end = ''
@@ -859,6 +868,10 @@ RULES = [  # (the English text whole, a regular expression; the Spanish one, a t
 	 r'(?P<now>\S+) local solar time in the summer of 2026, instead of (?P<before>\S+) until (?P<last>\d+)(?P<why>.*?)\. Part of '
 	 r'a change that reaches (?P<year>\d+) comes from the hour, .+ The hour is in the band (?P<band>\S+) of (?P<col>\S+) '
 	 r'\(band_scale 0\.1\)\. .+', _drift),
+	(r'The orbit of (?P<sat>\w+) drifts since (?P<since>\d+), so MODIS sees the clouds (?P<how>earlier|later) each year: about '
+	 r'(?P<now>\S+) local solar time in the summer of 2026, instead of (?P<before>\S+) until (?P<last>\d+)\. Clouds have .+ a change '
+	 r'that reaches (?P<year>\d+) can come from the hour, .+ compare it with (?P<other>\w+) \((?P<product>\w+), until '
+	 r'(?P<until>\d+)\), which .+', _clouds_drift),
 	(r'(?P<v>.+?) of (?P<s>.+?) may cover a sea only in part: .+ For the whole of a sea, use (?P<m>.+)\.',
 	 lambda m: f"{m['v']} de {m['s']} puede cubrir solo una parte de un mar: sus imágenes son de la tierra y de las aguas costeras (las de "
 	           'Sentinel-2, hasta 20 km de la costa, pero todo el Mediterráneo y los mares cerrados). Mira la cobertura del resultado. '

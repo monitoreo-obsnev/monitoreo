@@ -867,6 +867,7 @@ mo.map_layer({'wdpa_id': 389011}, 'SMOD', 'Sentinel-2', '2017-01-01', '2025-12-3
   `time_series(region, collection='MODIS/061/MOD11A1', band='Night_view_time', band_scale=0.1, unit='h', ...)`. No se
   aplica ninguna corrección: haría falta el ciclo diario de cada cubierta
   ([Julien y Sobrino, 2021](https://doi.org/10.3390/rs13050925); [Wilson et al., 2023](https://doi.org/10.1117/12.2680308)).
+  La frecuencia de nubes de MODIS da su propio aviso: ver [CF](#hora-de-las-nubes).
 - **La hora de las imágenes de Landsat**: Landsat 8 y 9 mantienen su hora (hacia las 10:11, hora solar local, en el
   ecuador), pero Landsat 5 fue a la deriva toda su vida ([Zhang y Roy, 2016](https://doi.org/10.1016/j.rse.2016.08.022)) y
   Landsat 7 lo está desde su última maniobra, en 2017 ([Qiu et al., 2021](https://doi.org/10.1016/j.srs.2021.100026)). A su
@@ -1258,6 +1259,25 @@ mo.map_layer({'wdpa_id': 555700945}, 'NDVI', 'Sentinel-2', '2023-06-01', '2023-0
   tiene filtros por píxel: las nubes son lo que mide.
 - **Cómo leerla**: MODIS, que pasa cada día (Terra por la mañana, Aqua por la tarde), da el clima de nubes; Sentinel-2 y
   Landsat, cada 5 a 16 días, solo la nubosidad a la hora en que pasan.
+- <a id="hora-de-las-nubes"></a>**La hora de Terra y Aqua**: las nubes tienen un ciclo diario, así que su frecuencia a las 9 h no es la de
+  las 11 h. Terra pasa antes cada año desde 2022, y Aqua más tarde desde 2023 (ver [La hora de las imágenes de
+  MODIS](#lst-temperatura-de-la-superficie)). La deriva de otros satélites ha dado tendencias falsas de las nubes
+  ([Devasthale et al., 2012](https://doi.org/10.5194/amt-5-267-2012); [Norris y Evan, 2015](https://doi.org/10.1175/JTECH-D-14-00058.1)),
+  y la de Aqua ya lo hace con otra propiedad de las nubes, el número de sus gotas, probablemente porque el sol y la vista
+  tienen otros ángulos a su nueva hora ([Liu et al., 2026](https://doi.org/10.1029/2025GL120318)). Por eso una tendencia, una comparación de periodos o las anomalías de la CF de MODIS que pasan de 2021
+  (Terra) o 2022 (Aqua) dan un aviso en todas las herramientas.
+  - **El sentido del cambio falso depende del sitio.** De junio a septiembre de 2003–2021, cuando ambos mantenían su hora,
+    Aqua (hacia las 13 h) vio 15 puntos menos de nubes que Terra (hacia las 11 h) en la costa de Lima, 7 más en Sierra
+    Nevada, 9 más en torno a Manaos y lo mismo (menos de 1 punto) en La Gomera y Doñana. Que la CF sea igual a esas dos horas no dice que
+    también lo sea a las 9 o a las 15 h.
+  - **Qué hacer**: termina el periodo en 2021 (Terra) o 2022 (Aqua) y compara los dos satélites. Un cambio que solo está en los años
+    posteriores, o solo en uno de ellos, no prueba un cambio del clima. No se aplica ninguna corrección.
+  - **Ejemplo**: Sierra Nevada (36,90–37,25° N, 3,60–2,60° O), de junio a septiembre. En los años que mantuvieron su hora los dos
+    satélites coinciden: la CF baja 0,19 puntos al año con Terra (2001–2021, p = 0,24) y 0,17 con Aqua (2003–2022, p = 0,35), sin que
+    ninguna sea significativa. Hasta 2026 ya no coinciden: Terra baja 0,20 (p = 0,03; 0,06 si cada año depende del anterior) y Aqua
+    0,05 (p = 0,75). En 2026 Aqua vio 15,9 puntos más que Terra, la mayor diferencia de los 24 años (de 1,3 a 12,0 en 2003–2021).
+    Encaja con el cambio de hora, pero no lo prueba: cinco años más también bajan por sí solos un valor p.
+- **Colores**: más nubes no es mejor ni peor, así que los cambios de la CF van de morado (menos) a naranja (más), no de rojo a verde.
 
 ### Clima: precipitación, temperatura y balance de agua
 
@@ -2303,7 +2323,7 @@ región en lugar de una escala de colores, y su GeoTIFF, los códigos de las cla
 Un **cambio** (la pendiente de una tendencia, una diferencia entre periodos, una z) tiene una rampa simétrica en torno a 0:
 de rojo (menos) a verde (más) o, en una **temperatura** (`LST`, `LST_NIGHT`, `TMEAN`, `TMIN`, `TMAX`), de azul (más frío) a rojo
 (más cálido), los colores habituales de los mapas de calentamiento, que también distinguen quienes confunden el rojo y el
-verde. En los aerosoles (`ARSL`) y el albedo (`ALBEDO`), cuyo aumento no es bueno ni malo por sí mismo, va de morado (menos) a
+verde. En los aerosoles (`ARSL`), el albedo (`ALBEDO`) y la frecuencia de nubes (`CF`), cuyo aumento no es bueno ni malo por sí mismo, va de morado (menos) a
 naranja (más).
 En la clorofila del agua (`NDCI`, `Chl-a`), cuyo aumento suele ser un problema, va de azul (menos) a marrón (más), sin el verde
 que se lee como una mejora.

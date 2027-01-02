@@ -25256,12 +25256,31 @@ var MonitorEO = (function () {
 		return m && name.indexOf('LST') === 0 ? [m[0], m[1], name] : null;
 	}
 
+	// coverage.clouds_drift_of: 'MOD' or 'MYD' if the entry E is the cloud frequency of MODIS; or null
+	function cloudsOfModis(e) {
+		var m = e && !e.custom && e.index === 'CF' && /(?:^|\/)(MOD|MYD)09GA$/.exec(String(e.col || ''));
+		return m ? m[1] : null;
+	}
+
+	// coverage._clouds_drift: the warning of driftWarning for the cloud frequency of the satellite OF ('MOD' or 'MYD'), of a change
+	// that reaches YEAR; it does not say the direction of the false change, which depends on the place
+	function cloudsDrift(of, year) {
+		var drift = ORBIT_DRIFT[of], terra = of === 'MOD', other = ORBIT_DRIFT[terra ? 'MYD' : 'MOD'];
+		return 'The orbit of ' + drift.satellite + ' drifts since ' + (drift.last + 1) + ', so MODIS sees the clouds ' +
+			(terra ? 'earlier' : 'later') + ' each year: about ' + drift.day[1] + ' local solar time in the summer of 2026, instead of ' +
+			drift.day[0] + ' until ' + drift.last + '. Clouds have a daily cycle, so part of a change that reaches ' + year +
+			' can come from the hour, not from the climate; whether it adds or takes away clouds depends on the place and the season. ' +
+			'End the period in ' + drift.last + ', and compare it with ' + other.satellite + ' (' + (terra ? 'MYD' : 'MOD') + '09GA, until ' +
+			other.last + '), which passes at another hour: a change that is only in the years after those, or only in one of the two, is ' +
+			'not proof of a change of the climate.';
+	}
+
 	// coverage.drift_warning: the warning that a change between years (a trend, a comparison of periods, anomalies) of
-	// the land surface temperature of MODIS (that of the entry E, of the catalog or by its ID) over PERIODS ([[start,
-	// end], ...], with SEASON) reaches the years in which its satellite passes at another hour; that of Landsat, read with
-	// QUALITY, is hourWarning; or null
+	// the land surface temperature of MODIS (that of the entry E, of the catalog or by its ID) or of its cloud frequency over
+	// PERIODS ([[start, end], ...], with SEASON) reaches the years in which its satellite passes at another hour; that of
+	// Landsat, read with QUALITY, is hourWarning; or null
 	function driftWarning(e, periods, season, quality) {
-		var m = lstOfModis(e);
+		var clouds = cloudsOfModis(e), m = clouds ? [clouds, clouds, 'CF'] : lstOfModis(e);
 		if (!m) return hourWarning(e, periods, season, quality);
 		var name = String(m[2]);
 		// the products 21A1D and 21A1N, of the day and of the night, have the same band, LST_1KM
@@ -25272,6 +25291,7 @@ var MonitorEO = (function () {
 			return Number(iso(addDays(wins[wins.length - 1][2], -1)).slice(0, 4));
 		}));
 		if (last <= drift.last) return null;
+		if (clouds) return cloudsDrift(clouds, last);
 		var hours = drift[night ? 'night' : 'day'];
 		var why = terra ? (night ? ', when the surface has cooled less, which adds a false warming' :
 			', when the surface has warmed less, which adds a false cooling') :
@@ -27499,7 +27519,7 @@ var MonitorEO = (function () {
 	// trends.DIVERGING_NEUTRAL, NEUTRAL and sensors.is_neutral: from purple (less) to orange (more), neither better nor worse
 	var DIVERGING_NEUTRAL = ['2d004b', '542788', '8073ac', 'b2abd2', 'd8daeb', 'f7f7f7', 'fee0b6', 'fdb863', 'e08214',
 		'b35806', '7f3b08'];
-	var NEUTRAL = ['ARSL', 'ALBEDO'];
+	var NEUTRAL = ['ARSL', 'ALBEDO', 'CF'];
 	function isNeutral(e) {
 		if (!e) return false;
 		if (!e.custom) return NEUTRAL.indexOf(e.index) >= 0;
@@ -35066,7 +35086,7 @@ var MonitorEO = (function () {
 		if (text) mo.withNotes(runNotes, function () { mo.noteWarning(text); });
 	}
 
-	// The warning of the change of the hour of MODIS or Landsat in a change between years of the LST (mo.driftWarning) over PERIODS
+	// The warning of the change of the hour of MODIS or Landsat in a change between years of the LST or the clouds (mo.driftWarning) over PERIODS
 	// (default: that of the panel), with those of the computation that is starting
 	function noteDrift(e, periods) {
 		var text = mo.driftWarning(e, periods || [state.period], state.seasonOn ? state.season : null, state.quality);

@@ -1789,7 +1789,7 @@ def transition_classes(lang='en'):
 
 def _change_ramp(entry, args):
 	"""The colours of a change of the variable of the call ARGS (ENTRY: that of the catalog, or None), as services.diverging:
-	from blue to red for a temperature, from purple to orange for the aerosols and the albedo, from blue to
+	from blue to red for a temperature, from purple to orange for the aerosols, the albedo and the clouds, from blue to
 	brown for the chlorophyll of the water."""
 	if not entry and coverage.drift_of(args.get('collection'), args.get('band')):
 		return trends.DIVERGING_TEMPERATURE
@@ -2043,7 +2043,7 @@ def _results(item, files, n, lang='en'):
 			entry['threshold'] = float(res.get('threshold') or args.get('threshold') or anomaly.THRESHOLD)
 			change = _change_ramp(_entry(args.get('variable'), args.get('sensor'), args.get('collection'),
 			                             args.get('ref')), args)
-			if change is not trends.DIVERGING:  # a temperature, the aerosols, the albedo...: their own colours
+			if change is not trends.DIVERGING:  # a temperature, the aerosols, the albedo, the clouds...: their own colours
 				entry['colours'] = [f'#{c}' for c in trends.signs(change)]
 		if chart == 'trends':
 			entry['slope_unit'] = unit_text(unit, per_year=True, lang=lang)
