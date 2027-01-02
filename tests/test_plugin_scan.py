@@ -35,10 +35,13 @@ def test_the_weak_hashes_of_monitoreo_are_not_for_security():
 				assert ok, f'{name}:{node.lineno} {node.func.attr} without usedforsecurity=False'
 
 
-def test_the_canopy_height_id_keeps_its_allowlist_comment():
-	with open(os.path.join(HERE, '..', 'src', 'monitoreo', 'catalog.py'), encoding='utf-8') as f:
-		lines = [l for l in f if "'col': 'users/nlang/ETH_GlobalCanopyHeight_2020_10m_v1'" in l]
-	assert lines and all('pragma: allowlist secret' in l for l in lines)
+def test_the_long_ids_of_earth_engine_keep_their_allowlist_comment():
+	# those that detect-secrets takes for a Base64 secret, which stop the zip of the QGIS plugin
+	for name, text in (('catalog.py', "'col': 'users/nlang/ETH_GlobalCanopyHeight_2020_10m_v1'"),
+	                   ('coverage.py', "'image': 'JCU/Murray/GIC/global_tidal_wetland_change/2019'")):
+		with open(os.path.join(HERE, '..', 'src', 'monitoreo', name), encoding='utf-8') as f:
+			lines = [l for l in f if text in l]
+		assert lines and all('pragma: allowlist secret' in l for l in lines), name
 
 
 def test_the_long_hex_strings_of_ours_have_the_allowlist_comment():
