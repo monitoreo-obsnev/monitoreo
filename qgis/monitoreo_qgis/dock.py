@@ -2549,6 +2549,18 @@ class MonitorEODock(QDockWidget):
 		self.recovery_control.setPlaceholderText(tr('name of the control feature'))
 		f.addRow(tr('Affected'), info(self.recovery_affected, HELP['recovery_affected']))
 		f.addRow(tr('Control'), self.recovery_control)
+		# the control ring of Time series, which the recovery takes too: the same check box, with its distances
+		self.recovery_ring = QCheckBox()
+		self.recovery_ring.setToolTip(tr('The control ring of Time series, which the recovery takes too: its gap and its width are '
+		                                 'chosen there'))
+		self.recovery_ring.toggled.connect(self.ring_on.setChecked)
+		self.ring_on.toggled.connect(self.recovery_ring.setChecked)
+		self.ring_on.toggled.connect(self.update_recovery_ring)
+		for w in (self.ring_gap, self.ring_width):
+			w.valueChanged.connect(self.update_recovery_ring)
+		self.recovery_ring.setChecked(self.ring_on.isChecked())
+		self.update_recovery_ring()
+		f.addRow(tr('Control ring'), info(self.recovery_ring, HELP['ring']))
 		f.addRow(tr('Metric'), self.recovery_metric)
 		b = QPushButton(tr('Compute the recovery'))
 		b.setToolTip(tr('The metrics of Marcos et al. (2023) of the series of the region (the metric and statistic of '
@@ -5421,6 +5433,11 @@ class MonitorEODock(QDockWidget):
 				raise ValueError(f'{v} is not a feature of the region (its field of names gives: {", ".join(have)}; '
 				                 'with features selected in the layer, select both or none)')
 		return names
+
+	def update_recovery_ring(self, *_):
+		"""The control ring of Time series as the group of the recovery says it: «on, 150 m + 1500 m» (gap + width) or «off»."""
+		self.recovery_ring.setText(f"{tr('on')}, {self.ring_gap.value():.0f} m + {self.ring_width.value():.0f} m"
+		                           if self.ring_on.isChecked() else tr('off'))
 
 	def ring_args(self):
 		"""{'ring': {gap, width}} (in metres; with exclude, if there is something to leave out) when Control ring is checked, else {}."""

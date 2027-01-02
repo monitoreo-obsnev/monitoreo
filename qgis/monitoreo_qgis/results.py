@@ -551,11 +551,11 @@ class Lines(QScrollArea):
 		self.setFixedHeight(min(self.most(), max(self.label.heightForWidth(width), self.label.fontMetrics().lineSpacing())))
 
 
-def chart_of(path, width):
+def chart_of(path, width, whole=False):
 	"""The widget of the chart PATH of a result, up to WIDTH pixels wide: a Picture, or a TallPicture if it has several
-	panels."""
+	panels (not with WHOLE: that of the recovery, whose two panels are read together, over the same years)."""
 	picture = QPixmap(path)
-	return (TallPicture if picture.height() > TALL * picture.width() else Picture)(path, width)
+	return (TallPicture if picture.height() > TALL * picture.width() and not whole else Picture)(path, width)
 
 
 def rows_height(table, rows=ROWS_SHOWN):
@@ -778,7 +778,7 @@ class ResultDialog(QDialog):
 				c for c in TEST_COLUMNS if any(r.get(c[0]) is not None for r in res['rows'])] \
 				if trends else COMPARISON_COLUMNS
 		self.setWindowTitle(f"MonitorEO: {res['label']}")
-		chart, self.chart = chart_of(res['chart'], 940) if res.get('chart') else None, None
+		chart, self.chart = chart_of(res['chart'], 940, kind == 'recovery') if res.get('chart') else None, None
 		# with a chart of several panels, as much higher as it is than that of one (as far as the screen lets it)
 		open_size(self, 980, 860 + (max(0, chart.sizeHint().height() - 460) if isinstance(chart, TallPicture) else 0))
 		lay = QVBoxLayout(self)
@@ -902,6 +902,8 @@ class ResultDialog(QDialog):
 			lay.addLayout(maps)
 		refs = references_box(res)
 		if refs:
+			if kind == 'recovery' and chart is not None:  # the room, for the two panels of its chart
+				refs.setMaximumHeight(refs.minimumHeight())
 			lay.addWidget(refs)
 		row = QHBoxLayout()
 		row.addStretch()

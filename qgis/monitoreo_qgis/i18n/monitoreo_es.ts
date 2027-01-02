@@ -864,6 +864,10 @@
             <translation>Control</translation>
         </message>
         <message>
+            <source>The control ring of Time series, which the recovery takes too: its gap and its width are chosen there</source>
+            <translation>El anillo de control de Serie temporal, que la recuperación también usa: su separación y su anchura se eligen allí</translation>
+        </message>
+        <message>
             <source>Compute the recovery</source>
             <translation>Calcular la recuperación</translation>
         </message>
@@ -1496,6 +1500,10 @@
             <translation>Cuenta compartida de MonitorEO (proyecto vacío)</translation>
         </message>
         <message>
+            <source>off</source>
+            <translation>desactivado</translation>
+        </message>
+        <message>
             <source>No step has a z: the reference needs at least 3 years with a value of each part of the year</source>
             <translation>Ningún paso tiene z: la referencia necesita al menos 3 años con valor de cada parte del año</translation>
         </message>
@@ -1570,6 +1578,10 @@
         <message>
             <source>The period, from the first to the last image of the variable: {start} to {end}</source>
             <translation>El periodo, desde la primera hasta la última imagen de la variable: del {start} al {end}</translation>
+        </message>
+        <message>
+            <source>on</source>
+            <translation>activado</translation>
         </message>
         <message>
             <source>Sum</source>

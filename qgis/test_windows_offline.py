@@ -157,6 +157,25 @@ assert [k['annual'] for _, k in drawn] == [True, True], drawn
 assert [m['direction'] for m, _ in drawn] == ['decrease', 'increase'], [m['direction'] for m, _ in drawn]
 assert all(isinstance(d, dt.date) for d in drawn[0][0]['_series']['dates'])
 
+# the window of the recovery: its two panels and the labels of the years in sight, without scrolling, at 1000 x 800
+two = os.path.join(folder, 'two.png')
+picture = QImage(1500, 1060, QImage.Format.Format_RGB32)  # as that of charts.recovery_png with a control
+picture.fill(QColor('#4f81bd'))
+picture.save(two)
+rows = [dict({k: 0.5 for k, _ in results.RECOVERY_COLUMNS}, series=s, region=s, direction='decrease', n_reference=8)
+        for s in ('affected', 'control', 'difference')]
+res = dict(common, kind='recovery', rows=rows, title='Recovery of NBR Landsat after 2012-08-04 | ' + 'annual median, ' * 5, chart=two)
+check(results.ResultDialog(res), 'recovery')
+dialog = results.ResultDialog(res)
+dialog.resize(1000, 800)
+shown(dialog)
+chart = dialog.findChild(QLabel, 'chart')
+drawn = chart.pixmap().size() / chart.pixmap().devicePixelRatio()
+assert dialog.height() == 800 and dialog.findChild(QScrollArea, 'tall_chart') is None
+assert drawn.height() <= chart.height() and abs(drawn.width() / drawn.height() - 1500 / 1060) < 0.02, (drawn, chart.size())
+assert chart.visibleRegion().boundingRect().height() == chart.height() and drawn.width() > 600, (drawn, chart.size())
+print(f'recovery at 1000 x 800: chart of {drawn.width()} x {drawn.height()} px, whole')
+
 # the window of a change map (LandTrendr): the hectares of each year, a gap as 2011-2013, and what its summary says
 from monitoreo import breaks  # noqa: E402
 import numpy as np  # noqa: E402
