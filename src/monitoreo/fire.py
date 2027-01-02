@@ -364,13 +364,15 @@ def no_data_share(none, total):
 def no_data_of(result):
 	"""{region: (hectares without data, their percentage of the region, the hectares of the region)} of the answer RESULT of
 	burn_severity, from the rows of its table; {} in an answer without them (of a version before them)."""
-	out = {}
-	for r in result.get('classes') or result.get('stats') or []:
-		ha, percent = r.get('no_data_ha'), r.get('no_data_percent')
+	rows = result.get('classes') or result.get('stats') or []
+	have, out = {}, {}
+	for r in rows:
+		key = str(r.get('region'))
+		have[key] = have.get(key, 0.0) + (r.get('ha') or 0.0)
+	for r in rows:
+		key, ha, percent = str(r.get('region')), r.get('no_data_ha'), r.get('no_data_percent')
 		if ha is not None and percent is not None:
-			key = str(r.get('region'))
-			have = sum(q.get('ha') or 0.0 for q in (result.get('classes') or result.get('stats')) if str(q.get('region')) == key)
-			out[key] = (ha, percent, have + ha)
+			out[key] = (ha, percent, have[key] + ha)
 	return out
 
 
