@@ -707,6 +707,10 @@ model tells you (**Warnings** in **How it is computed**); a period that ends bef
 Landsat 5 and Landsat 8 or begins after today is an error with the dates of the data (see
 [Concepts](Concepts#the-dates-of-the-data)).
 
+If a result has several warnings, those that may change its conclusion stay in sight and the others are folded in one line
+(*Result 2: 6 more warnings about the data*): press it to read them. If none may change it, the first one stays in sight. The
+report has them all. See [The order of the warnings](Concepts#the-order-of-the-warnings).
+
 If the model writes a computation wrongly (for example, an argument that does not exist) and corrects it in the same
 answer, you only see the right one. If it does not correct it, the error comes at the end of the answer; the errors of
 Earth Engine always come, as soon as they happen.

@@ -27,7 +27,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from qgis.core import QgsApplication  # noqa: E402
 from qgis.PyQt.QtGui import QColor, QImage  # noqa: E402
-from qgis.PyQt.QtWidgets import QLabel, QPushButton, QScrollArea, QSplitter, QTableWidget, QToolButton  # noqa: E402
+from qgis.PyQt.QtWidgets import QLabel, QPushButton, QScrollArea, QSplitter, QTableWidget, QTabWidget, QToolButton  # noqa: E402
 
 from qgis_prefix import set_prefix  # noqa: E402
 
@@ -120,6 +120,30 @@ one_panel = results.ResultDialog(dict(areas, chart=PNG))
 classes.summary_text = summary_text
 assert one_panel.findChild(QScrollArea, 'tall_chart') is None and one_panel.height() <= dialog.height()
 print(f'area by class of three classes: chart of {drawn:.0f} px wide in a window {dialog.height()} px high')
+
+# the trends of six zones: the test of their differences in a tab beside them, so that the chart can be read (it was 307 px wide in a
+# window of 980)
+trend = {'feature': 'park', 'zone_ha': 100.0, 'part': 0, 'label': 'year', 'n': 26, 'tau': 0.4, 'z': 3.0, 'p_value': 0.01, 'significant': True,
+         'slope': 0.002, 'intercept': 0.5, 'first_year': 2000, 'last_year': 2025}
+zoned = {'kind': 'trends', 'rows': [dict(trend, region=f'park: {z}', zone=z, zone_label=f'zone {z}') for z in range(6)], 'title': 'NDVI Landsat',
+         'label': 'Trends', 'unit': '[unitless]', 'scale': 30, 'chart': PNG, 'references': REFERENCES, 'warnings': WARNINGS,
+         'data_source': 'the data of the values, in a line', 'zones_note': 'The trend differs in 1 of 15 pairs of zones ' * 8, 'zone_differences': [
+	         dict(trend, region='park', zone_label='zone 0', other_zone_label=f'zone {z}', p_adjusted=0.5) for z in range(1, 16)]}
+check(results.ResultDialog(zoned), 'trends of six zones')
+dialog = results.ResultDialog(zoned)
+shown(dialog)
+drawn = dialog.findChild(QLabel, 'chart').pixmap()
+drawn = drawn.width() / drawn.devicePixelRatio()
+assert drawn > 450, drawn
+tabs = dialog.findChild(QTabWidget, 'tables')
+assert [tabs.tabText(i) for i in range(tabs.count())] == ['Trends', 'Differences between the zones'] and tabs.currentIndex() == 0
+assert tabs.widget(1).objectName() == 'zone_differences' and tabs.widget(1).rowCount() == 15
+assert dialog.findChild(QLabel, 'zones_note').isVisible()  # whether they differ, in sight with both
+if os.environ.get('TEST_OUT'):
+	dialog.grab().save(os.path.join(os.environ['TEST_OUT'], 'zones_window.png'))
+alone = results.ResultDialog(dict(zoned, zone_differences=[]))  # no pair to compare: no tabs
+assert alone.findChild(QTabWidget, 'tables') is None and alone.findChild(QTableWidget, 'rows')
+print(f'trends of six zones: chart of {drawn:.0f} px wide in a window {dialog.height()} px high')
 
 # the chart gives up its height to the table when the user moves the handle, and is never deformed
 dialog = results.SeriesDialog(series(30))

@@ -2252,10 +2252,77 @@ var MonitorEO = (function () {
 		return 'its ' + which + ' ' + (one ? length.slice(2) : length) + ' ' + (one ? 'has' : 'have') + ' no data';
 	}
 
-	function noteWarning(text) {
+	// KIND: the class of the warning in coverage.py without «Warning», if its order needs it (inOrder)
+	function noteWarning(text, kind) {
 		text = LABEL + text;
 		if (NOTES.warnings.indexOf(text) < 0) NOTES.warnings.push(text);
+		if (kind) KINDS[text] = kind;
 		return text;
+	}
+
+	// TEXT (null without a warning), of the KIND: for a warning that is not noted (noteWarning), so that inOrder knows it
+	function ofKind(text, kind) {
+		if (text) KINDS[text] = kind;
+		return text;
+	}
+
+	// coverage.FIRST and LAST (the names of their classes), and in_order: the warnings TEXTS of a result in the order in which the
+	// tools give them: those that may change its conclusion, the others, and the notes about the sensors
+	var FIRST = ['Autocorrelation', 'Metric', 'TrendChange', 'CombinedKendall', 'NothingSignificant', 'Breaks', 'ControlFit', 'ControlChange',
+		'Placebo', 'ControlBalance', 'ControlPixels', 'ControlFires', 'RecoveryReference', 'AnomalyReference', 'SampleSize', 'LowCoverage',
+		'BurnNoData', 'LandsatSensors', 'OrbitDrift', 'LandsatHour', 'Tide', 'ValidArea', 'OpenWaterMean', 'LandInRegion', 'PixelFilter'];
+	var LAST = ['Landsat7', 'FaultyScenes'];
+	var KINDS = {};  // {a warning: its kind}
+	function inOrder(texts) {
+		function place(text) {
+			var i = FIRST.indexOf(KINDS[text]);
+			return i >= 0 ? i : FIRST.length + (LAST.indexOf(KINDS[text]) >= 0 ? 1 : 0);
+		}
+		return texts.map(function (text, i) { return [place(text), i, text]; }).sort(function (a, b) {
+			return a[0] - b[0] || a[1] - b[1];
+		}).map(function (x) { return x[2]; });
+	}
+
+	// coverage.by_zones: from now on, what the checks of each zone of a result find waits in NOTED (the notes of its computation) until
+	// zonesDone, which gives one warning of each kind for all of them. NAMES: {the name of a zone in the rows: that in the warnings}
+	function byZones(noted, names) {
+		noted.zones = Object.keys(names).length < 2 ? null : {names: names, found: []};
+	}
+	function zonesDone(noted) {
+		var zones = noted.zones;
+		noted.zones = null;
+		if (zones) withNotes(noted, function () { zones.found.forEach(function (f) { f[0](f[1], zones.names); }); });
+	}
+	// coverage._tell: the warning that WRITE([what was FOUND], the names of the zones or null) writes, now or in zonesDone
+	function tell(write, found) {
+		if (!NOTES.zones) return write([found], null);
+		var mine = NOTES.zones.found.filter(function (f) { return f[0] === write; })[0];
+		if (mine) mine[1].push(found); else NOTES.zones.found.push([write, [found]]);
+		return null;
+	}
+	// coverage._some
+	function someOf(several, zones) { return several ? (zones ? 'some of the zones' : 'some of the regions') : 'the region'; }
+	// coverage._by_zone: {days: {first day: true} of the steps that all the zones of OF ({zone: {first day: true}}) share, or of all of them
+	// if they share none, shared: whether they do, text: the sentence with the others of each zone}, the steps written by LABEL
+	function byZone(of, label) {
+		var zones = Object.keys(of), all = {}, groups = {}, rest = 0;
+		zones.forEach(function (z) { Object.keys(of[z]).forEach(function (d) { all[d] = true; }); });
+		var shared = Object.keys(all).filter(function (d) { return zones.every(function (z) { return of[z][d]; }); });
+		zones.forEach(function (z) {
+			var own = Object.keys(of[z]).filter(function (d) { return shared.indexOf(d) < 0; }).sort().join();
+			if (own) (groups[own] = groups[own] || []).push(z);
+		});
+		function first(items) {
+			return items.slice(0, PART_NAMED).join(', ') + (items.length > PART_NAMED ? ' and ' + (items.length - PART_NAMED) + ' more' : '');
+		}
+		var order = Object.keys(groups).sort(function (a, b) { return b.split(',').length - a.split(',').length || (a < b ? -1 : 1); });
+		order.slice(PART_NAMED).forEach(function (g) { rest += groups[g].length; });
+		var text = order.length ? (shared.length ? 'Also in some zones' : 'By zones') + ': ' + order.slice(0, PART_NAMED).map(function (g) {
+			return first(g.split(',').map(label)) + ' in ' + first(groups[g]);
+		}).join('; ') + (rest ? '; and others in ' + rest + ' more' : '') + '. ' : '';
+		var days = {};
+		(shared.length ? shared : Object.keys(all)).forEach(function (d) { days[d] = true; });
+		return {days: days, shared: shared.length > 0, text: text};
 	}
 
 	// coverage.check: the period of the spec S of a variable of the catalog against the dates of its images, without
@@ -2311,7 +2378,7 @@ var MonitorEO = (function () {
 			' have about ' + Math.round(100 * LANDSAT7.no_data) + ' % of their pixels without data, in stripes that widen ' +
 			'towards the edges of the scene, so a step with few images may have no value in those stripes, or show them. ' +
 			'Its reflectance is that of ETM+, not that of OLI (Landsat 8 and 9; Roy et al. 2016, ' +
-			'https://doi.org/10.1016/j.rse.2015.12.024).' + hour);
+			'https://doi.org/10.1016/j.rse.2015.12.024).' + hour, 'Landsat7');
 	}
 
 	// coverage.faulty_warning: the warning that the period of the spec S of a variable of Landsat has days whose scenes of
@@ -2331,7 +2398,7 @@ var MonitorEO = (function () {
 			'May 2002) and those of 2002-04-05: take the values of those days with care.' :
 			'All the images of Landsat 5 of ' + named + ' are left out, also the good ones (not in the variables of the snow nor in ' +
 			'the albedo): many of them have ' + stripes + '. Those days only have the images of Landsat 7, so a step with them has ' +
-			'fewer images and may have less data: look at its number of images and its coverage.');
+			'fewer images and may have less data: look at its number of images and its coverage.', 'FaultyScenes');
 	}
 
 	// coverage.landsat_sensors: the sensors of Landsat whose images are read for the period of the spec S (with its
@@ -2383,7 +2450,7 @@ var MonitorEO = (function () {
 		var notes = NOTES.landsat || (NOTES.landsat = {});
 		var mine = notes[LABEL + text] || (notes[LABEL + text] = []);
 		seen.forEach(function (x) { if (mine.indexOf(x) < 0) mine.push(x); });
-		return mine.length > 1 ? noteWarning(text) : null;
+		return mine.length > 1 ? noteWarning(text, 'LandsatSensors') : null;
 	}
 
 	// catalog.SUMMED and is_summed: the variables whose sum is a total, for which the panel offers the metric Sum
@@ -2591,6 +2658,14 @@ var MonitorEO = (function () {
 	// or in a map of the mean of the steps ('map') or of all the images of two periods ('period')
 	function thinWarning(s, found, leftOut) {
 		if (!found.length) return null;
+		return found.length ? tell(gapWarning, {s: s, found: found, leftOut: leftOut}) : null;
+	}
+	// coverage._gap_warning: EACH and ZONES as in tell
+	function gapWarning(each, zones) {
+		var s = each[0].s, leftOut = each[0].leftOut, found = [], had = {};
+		each.forEach(function (x) {
+			x.found.forEach(function (st) { if (!had[st[0]]) { had[st[0]] = true; found.push(st); } });
+		});
 		var sorted = found.slice().sort(function (a, b) { return a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0; });
 		function named(of) {
 			return of.slice(0, 4).map(function (st) { return stepNames([st]) + ' (' + st[2] + ')'; }).join(', ') +
@@ -2604,7 +2679,10 @@ var MonitorEO = (function () {
 		var steps = sorted.filter(function (st) { return local.indexOf(st) < 0 && none.indexOf(st) < 0; });
 		if (local.length) {
 			var many = local.length > 1;
-			text = noteWarning(name + ' has no images over the region in ' + local.length + ' step' + (many ? 's' : '') +
+			var whole = !zones || (each.length === Object.keys(zones).length && each.every(function (x) {
+				return local.every(function (st) { return x.found.some(function (y) { return y[0] === st[0] && y[2] === NO_IMAGES; }); });
+			}));
+			text = noteWarning(name + ' has no images over ' + (!zones ? 'the region' : whole ? 'every zone' : 'some of the zones') + ' in ' + local.length + ' step' + (many ? 's' : '') +
 				', which ' + (many ? 'have' : 'has') + ' no value: ' + local.slice(0, MANY_STEPS).map(function (st) {
 					return stepNames([st]);
 				}).join(', ') + (local.length > MANY_STEPS ? ' and ' + (local.length - MANY_STEPS) + ' more' : '') + '.' +
@@ -2729,6 +2807,23 @@ var MonitorEO = (function () {
 		next(0);
 	}
 
+	// coverage._sum_in_part: the warning of the sums of a part of the images (markPartial): EACH and ZONES as in tell
+	function sumInPart(each, zones) {
+		var s = each[0].s, e = entryOf(s), by = {};
+		each.forEach(function (x) { x.steps.forEach(function (st) { by[st[0]] = st; }); });
+		var steps = Object.keys(by).sort().map(function (d) { return by[d]; });
+		var some = each[0].some, low = {};
+		if (zones) {
+			each.forEach(function (x) { x.low.forEach(function (r) { if (zones[r[0]]) low[r.join('|')] = true; }); });
+			some = Object.keys(low).length < Object.keys(zones).length * steps.length;
+		}
+		noteWarning('The sum of ' + e.index + ' (' + e.sensor + ') over ' + stepNames(steps) + ' adds only a part of its images' +
+			(some ? (zones ? ' in some zones' : ' in some regions') : '') + ' (' +
+			Math.round(100 * Math.min.apply(null, each.map(function (x) { return x.least; }))) + '% of those of each pixel ' +
+			'in the lowest): ' + filtersText(s) + ' removed the others, so it is lower than the total' +
+			(each[0].leftOut ? ': it is left out.' : ': do not read it as a decrease.') + FILTERED_ADVICE);
+	}
+
 	// coverage.mark_partial: the ROWS of a series of the spec S over STEPS with partial (1) in those that are incomplete:
 	// the steps LEFT ([[first day, day after the last]], of partialSums), those with a gap of the collection (thin, from
 	// their n_images) and those whose pixel filters leave less than WHOLE_SUM of the images of the sum (observed, see
@@ -2753,15 +2848,12 @@ var MonitorEO = (function () {
 			return !none(r.observed) && r.observed < WHOLE_SUM && !starts[day(r)] && !none(r.value);
 		});
 		if (low.length) {
-			var dates = {}, e = entryOf(s), all = {}, mine = {};
+			var dates = {}, all = {}, mine = {};
 			low.forEach(function (r) { dates[day(r)] = true; mine[r.region + '|' + day(r)] = true; });
 			rows.forEach(function (r) { if (dates[day(r)]) all[r.region + '|' + day(r)] = true; });
-			noteWarning('The sum of ' + e.index + ' (' + e.sensor + ') over ' +
-				stepNames(steps.filter(function (st) { return dates[st[0]]; })) + ' adds only a part of its images' +
-				(Object.keys(mine).length < Object.keys(all).length ? ' in some regions' : '') + ' (' +
-				Math.round(100 * Math.min.apply(null, low.map(function (r) { return r.observed; }))) + '% of those of each pixel ' +
-				'in the lowest): ' + filtersText(s) + ' removed the others, so it is lower than the total' +
-				(leftOut ? ': it is left out.' : ': do not read it as a decrease.') + FILTERED_ADVICE);
+			tell(sumInPart, {s: s, steps: steps.filter(function (st) { return dates[st[0]]; }), some: Object.keys(mine).length < Object.keys(all).length,
+				low: low.map(function (r) { return [r.region, day(r)]; }),
+				least: Math.min.apply(null, low.map(function (r) { return r.observed; })), leftOut: leftOut});
 		}
 		return rows.map(function (r) {
 			if (!starts[day(r)] && low.indexOf(r) < 0) return r;
@@ -3971,7 +4063,7 @@ var MonitorEO = (function () {
 		filledWarning(s, found);
 		if (found.late) {  // coverage.unfilled_warning
 			noteWarning('The LST does not take the images of Landsat 7 after ' + LANDSAT7_LST + ' (quality landsat7: fill): since then ' +
-				'it passes earlier each year, when the surface has warmed less, so they would add a false cooling.');
+				'it passes earlier each year, when the surface has warmed less, so they would add a false cooling.', 'Landsat7');
 		}
 	}
 	// The steps (of STEPS, default those of S) already asked for, or an Error with what filled needs (fill), which the panel computes before trying again
@@ -4101,7 +4193,7 @@ var MonitorEO = (function () {
 					percent(x[2][1])) + ')';
 			}).join(', ') + (found.length > MANY_STEPS ? ' and ' + (found.length - MANY_STEPS) + ' more' : '') + '. About ' +
 			Math.round(100 * LANDSAT7.no_data) + ' % of the pixels of each of its images have no data, in stripes, and its ' +
-			'reflectance is that of ETM+, not that of OLI (Roy et al. 2016, https://doi.org/10.1016/j.rse.2015.12.024).');
+			'reflectance is that of ETM+, not that of OLI (Roy et al. 2016, https://doi.org/10.1016/j.rse.2015.12.024).', 'Landsat7');
 	}
 	// The step of STEPS by their days: 'annual' (one in each year), 'monthly' or null
 	function guessStep(steps) {
@@ -4156,24 +4248,28 @@ var MonitorEO = (function () {
 		});
 	}
 
-	// coverage._no_data_text: the warning of the rows FOUND without any pixel with data over their region
-	function emptyRegionsText(s, found, bounds, step, name, every) {
-		var of = {}, one = every.length === 1;
-		found.forEach(function (r) {
-			var d = String(r.date).slice(0, 10), n = name(r);
-			of[d] = of[d] || [];
-			if (of[d].indexOf(n) < 0) of[d].push(n);
+	// coverage._no_data_warning: the warning of the rows found without any pixel with data over their region: EACH and ZONES as in tell
+	function emptyRegions(each, zones) {
+		var s = each[0].s, step = each[0].step, of = {}, bounds = {}, several = (zones ? Object.keys(zones) : each[0].every).length > 1;
+		each.forEach(function (x) {
+			x.found.forEach(function (r) {
+				var d = String(r.date).slice(0, 10), n = x.name(r);
+				if (zones) n = zones[n];
+				of[d] = of[d] || [];
+				bounds[d] = x.bounds[d];
+				if (of[d].indexOf(n) < 0) of[d].push(n);
+			});
 		});
 		var days = Object.keys(of).sort(), many = days.length > 1;
-		return dataName(entryOf(s)) + ' has no data over ' + (one ? 'the region' : 'some of the regions') + ' in ' + days.length +
+		noteWarning(dataName(entryOf(s)) + ' has no data over ' + someOf(several, zones) + ' in ' + days.length +
 			' step' + (many ? 's' : '') + ', which ' + (many ? 'have' : 'has') + ' no value: ' + days.slice(0, MANY_STEPS).map(
 			function (d) {
 				var names = of[d].sort();
-				return stepLabel(bounds[d][0], bounds[d][1], step, s.season) + (one ? '' : ' (' + names.slice(0, 3).join(', ') +
-					(names.length > 3 ? ' and ' + (names.length - 3) + ' more' : '') + ')');
+				return stepLabel(bounds[d][0], bounds[d][1], step, s.season) + (several ? ' (' + names.slice(0, 3).join(', ') +
+					(names.length > 3 ? ' and ' + (names.length - 3) + ' more' : '') + ')' : '');
 			}).join(', ') + (days.length > MANY_STEPS ? ' and ' + (days.length - MANY_STEPS) + ' more' : '') +
 			'. There are no images of it, or the pixel filters removed all their pixels.' +
-			fillAdvice(s, days.map(function (d) { return bounds[d]; }));
+			fillAdvice(s, days.map(function (d) { return bounds[d]; })));
 	}
 
 	// coverage._why_no_data, _low_names, never_whole_warning and low_coverage_warning
@@ -4224,15 +4320,15 @@ var MonitorEO = (function () {
 	}
 	// coverage._lowest_text: what the warning of the steps FOUND (rows) seen in part adds of the lowest one alone: the filter that
 	// removes most of its region (s.lostSteps, from series). '' without its losses, or when the filters are not what its coverage
-	// depends on
-	function lowestText(s, found, bounds, step, name) {
+	// depends on. ZONES: the names of the zones in the text; ONE: whether the warning names only one step (by default, those of FOUND)
+	function lowestText(s, found, bounds, step, name, zones, one) {
 		var x = lowestStep(found, name);
 		var lost = x && (s.lostSteps || []).filter(function (l) {
 			return l.name === x[0] && l.day === x[2] && Math.abs(l.lost.seen - x[1]) < 1e-9;
 		})[0];
 		if (!lost || Math.abs(lost.lost.now - x[1]) >= FILTER_LOSS || !removable(s).length) return '';
-		var one = found.every(function (r) { return String(r.date).slice(0, 10) === x[2]; });
-		var text = lostText(s, x[0], lost.lost);
+		if (one === undefined) one = found.every(function (r) { return String(r.date).slice(0, 10) === x[2]; });
+		var text = lostText(s, zones ? zones[x[0]] : x[0], lost.lost);
 		return ' In ' + stepLabel(bounds[x[2]][0], bounds[x[2]][1], step, s.season) + (one ? '' : ', the lowest one') + ': ' +
 			text.charAt(0).toLowerCase() + text.slice(1);
 	}
@@ -4244,10 +4340,10 @@ var MonitorEO = (function () {
 			return a[1] - b[1] || (a[2] < b[2] ? -1 : a[2] > b[2] ? 1 : a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0);
 		})[0];
 	}
-	function whyLow(s, low) {  // (seen: the coverage of the region in the step of its losses)
+	function whyLow(s, low, zones) {  // (seen: the coverage of the region in the step of its losses)
 		var x = low.slice().sort(byCoverage)[0], lost = (s.lost || {})[x[0]];
 		return lost && lost.now !== undefined && lost.none !== undefined && Math.abs(lost.seen - x[1]) < 1e-9 && removable(s).length ?
-			lostText(s, x[0], lost) : whyNoData(s);
+			lostText(s, zones ? zones[x[0]] : x[0], lost) : whyNoData(s);
 	}
 	// timeseries.filter_losses: a feature per region with the fraction of its pixels with data in the images of STEPS, as one:
 	// 'now', without any of the filters that can be turned off ('none') and without each one
@@ -4355,21 +4451,27 @@ var MonitorEO = (function () {
 		withLosses(s, rows.map(function (r, i) { return [names[i], r.coverage, days]; }), days.length ? LOW_COVERAGE : 0, regions, scale, crs, area, done);
 	}
 	function byCoverage(a, b) { return a[1] - b[1] || (a[0] < b[0] ? -1 : 1); }
-	function lowNames(low) {
+	function lowNames(low, zones) {
 		var more = low.length - PART_NAMED;
 		low.sort(byCoverage);
-		return low.slice(0, PART_NAMED).map(function (x) { return pyRound(100 * x[1], 0) + '% of ' + x[0]; }).join(', ') +
-			(more > 0 ? ' and ' + more + ' more region' + (more > 1 ? 's' : '') : '');
+		return low.slice(0, PART_NAMED).map(function (x) { return pyRound(100 * x[1], 0) + '% of ' + (zones ? zones[x[0]] : x[0]); }).join(', ') +
+			(more > 0 ? ' and ' + more + ' more ' + (zones ? 'zone' : 'region') + (more > 1 ? 's' : '') : '');
 	}
 	function neverWhole(s, best, least, byDefault) {
 		var low = Object.keys(best).map(function (n) { return [n, best[n]]; }).filter(function (x) {
 			return x[1] > 0 && x[1] < (byDefault ? least : LOW_COVERAGE) && (byDefault || x[1] >= (least || 0));
 		});
 		if (low.length) {
-			noteWarning('No step of ' + dataName(entryOf(s)) + ' has data on more than ' + lowNames(low) + ': the values are those ' +
-				'of that part, and may not be those of the whole region' + (byDefault ? ', and the coverage of each step is compared ' +
-				'with it' : '') + '. ' + whyLow(s, low));
+			tell(neverWholeText, {s: s, low: low.sort(byCoverage), byDefault: byDefault});
 		}
+	}
+	// coverage._never_whole: EACH and ZONES as in tell
+	function neverWholeText(each, zones) {
+		var x = each.slice().sort(function (a, b) { return byCoverage(a.low[0], b.low[0]); })[0];  // that of the lowest one
+		var low = each.reduce(function (a, y) { return a.concat(y.low); }, []);
+		noteWarning('No step of ' + dataName(entryOf(x.s)) + ' has data on more than ' + lowNames(low, zones) + ': the values are those ' +
+			'of that part, and may not be those of the whole ' + (zones ? 'zone' : 'region') + (x.byDefault ? ', and the coverage of each step is compared ' +
+			'with it' : '') + '. ' + whyLow(x.s, x.low, zones));
 	}
 	function lowCoverageOf(s, rows) {
 		var names = namesOf(rows);
@@ -4503,6 +4605,42 @@ var MonitorEO = (function () {
 		return keys.length && best < MIN_DAYS ? [[], true] : [keys.filter(function (k) { return spans[k] < MIN_DAYS * best - 1e-9; }), false];
 	}
 
+	// coverage._days_warning: EACH and ZONES as in tell
+	function daysWarning(each, zones) {
+		var q = each[0], s = q.s, ends = q.ends, what = s.season && s.season.length ? 'season' : 'year', of = {}, seen = {}, mine = {}, steps = {};
+		for (var z in zones || {}) mine[zones[z]] = {};
+		each.forEach(function (y) {
+			for (var d in y.steps) steps[d] = true;
+			y.found.forEach(function (f) {  // of each step, the region that sees the fewest of its days
+				if (!of[f.day] || f.x[2] < of[f.day].x[2]) of[f.day] = f;
+				(seen[f.day] = seen[f.day] || {})[f.seen.join()] = true;
+				if (zones) mine[zones[f.name]][f.day] = true;
+			});
+		});
+		function label(d) { return stepLabel(d, ends[d], q.step, s.season); }
+		var by = zones ? byZone(mine, label) : {days: of, shared: false, text: ''}, days = Object.keys(by.days).sort(), every = Object.keys(of).sort();
+		var has = days.length === 1, one = every.length === 1, it = one ? 'it' : 'them', several = q.regions.length > 1;
+		var first = days.slice().sort(function (a, b) { return of[a].x[2] - of[b].x[2] || (a < b ? -1 : 1); }).slice(0, PART_NAMED).sort();
+		noteWarning(days.length + ' of the ' + Object.keys(steps).length + ' steps of ' + dataName(entryOf(s)) + ' ' + (has ? 'has' : 'have') + ' data on only a part of ' +
+			(has ? 'its ' : 'their ') + what + (has ? '' : 's') + (by.shared ? ' in all the zones' : several || zones ? ' in ' + someOf(true, zones) : '') + ': ' + first.map(function (d) {
+				var f = of[d], x = f.x;  // (the same dates in every zone: those of all of them)
+				return label(d) + ' (' + (several || (zones && Object.keys(seen[d]).length > 1) ? (zones ? zones[f.name] : f.name) + ': ' : '') + f.seen[0] + ' to ' + f.seen[1] +
+					', ' + x[0] + ' of its ' + x[1] + ' days)';
+			}).join(', ') + (days.length > PART_NAMED ? ', and ' + (days.length - PART_NAMED) + ' more with more days' : '') + '. ' + by.text +
+			(one ? 'Its value is that' : 'Their values are those') + ' of those days, maybe of another time of the year, and may look like a change: ' +
+			(q.leftOut === 'map' ? 'the map takes ' + it + ' with the others.' : q.leftOut === 'period' ? 'a part of the difference between the periods ' +
+			'may be of the season.' : q.leftOut ? (one ? 'it is' : 'they are') + ' in the analysis with the others.' : 'do not compare ' + it +
+			' with the others.') + fillAdvice(s, every.map(function (d) { return [d, ends[d]]; })));
+	}
+	// coverage._never_half: EACH and ZONES as in tell
+	function neverHalf(each, zones) {
+		var s = each[0].s, what = s.season && s.season.length ? 'season' : 'year';
+		var never = each.reduce(function (a, x) { return a.concat(x.never); }, []).sort(function (a, b) { return a[1][2] - b[1][2] || (a[0] < b[0] ? -1 : 1); });
+		noteWarning('No step of ' + dataName(entryOf(s)) + ' has data on half of its ' + what + ' in ' + (zones ? zones[never[0][0]] : never[0][0]) +
+			(never.length > 1 ? ' and ' + (never.length - 1) + ' more' : '') + ' (at most on ' + never[0][1][0] + ' of ' + never[0][1][1] +
+			' days, from the first to the last one): the values are those of a part of the ' + what + ', maybe not the same one in every step.');
+	}
+
 	// coverage.days_in_part: {rows, partial}: the ROWS of a series of S (with seen: [first day, last day] with data), without it and
 	// with low_coverage (1) in the years or seasons with data on a part of their days, and the warning that names them
 	function daysInPart(s, rows, steps, step, leftOut) {
@@ -4524,31 +4662,12 @@ var MonitorEO = (function () {
 				never.push([n, Object.keys(by[n]).map(function (i) { return by[n][i]; }).reduce(function (a, b) { return b[2] > a[2] ? b : a; })]);
 			}
 		});
-		var what = s.season && s.season.length ? 'season' : 'year', v = dataName(entryOf(s)), of = {};
-		Object.keys(found).map(Number).sort(function (a, b) { return a - b; }).forEach(function (i) {  // of each step, the region that sees the fewest of its days
-			var d = day(rows[i]);
-			if (!of[d] || found[i][2] < of[d].x[2]) of[d] = {i: i, x: found[i]};
-		});
-		var days = Object.keys(of).sort(), one = days.length === 1, it = one ? 'it' : 'them';
-		if (days.length) {
-			var first = days.slice().sort(function (a, b) { return of[a].x[2] - of[b].x[2] || (a < b ? -1 : 1); }).slice(0, PART_NAMED).sort();
-			noteWarning(days.length + ' of the ' + Object.keys(all).length + ' steps of ' + v + ' ' + (one ? 'has' : 'have') + ' data on only a part of ' +
-				(one ? 'its ' : 'their ') + what + (one ? '' : 's') + (regions.length === 1 ? '' : ' in some of the regions') + ': ' + first.map(function (d) {
-					var r = rows[of[d].i], x = of[d].x;
-					return stepLabel(d, ends[d], step, s.season) + ' (' + (regions.length === 1 ? '' : names[of[d].i] + ': ') + r.seen[0] + ' to ' + r.seen[1] +
-						', ' + x[0] + ' of its ' + x[1] + ' days)';
-				}).join(', ') + (days.length > PART_NAMED ? ', and ' + (days.length - PART_NAMED) + ' more with more days' : '') + '. ' +
-				(one ? 'Its value is that' : 'Their values are those') + ' of those days, maybe of another time of the year, and may look like a change: ' +
-				(leftOut === 'map' ? 'the map takes ' + it + ' with the others.' : leftOut === 'period' ? 'a part of the difference between the periods ' +
-				'may be of the season.' : leftOut ? (one ? 'it is' : 'they are') + ' in the analysis with the others.' : 'do not compare ' + it +
-				' with the others.') + fillAdvice(s, days.map(function (d) { return [d, ends[d]]; })));
+		if (Object.keys(found).length) {
+			tell(daysWarning, {s: s, step: step, ends: ends, leftOut: leftOut, regions: regions, steps: all, found: Object.keys(found).map(Number).map(function (i) {
+				return {day: day(rows[i]), name: names[i], seen: rows[i].seen, x: found[i]};
+			})});
 		}
-		if (never.length) {
-			never.sort(function (a, b) { return a[1][2] - b[1][2] || (a[0] < b[0] ? -1 : 1); });
-			noteWarning('No step of ' + v + ' has data on half of its ' + what + ' in ' + never[0][0] + (never.length > 1 ? ' and ' + (never.length - 1) +
-				' more' : '') + ' (at most on ' + never[0][1][0] + ' of ' + never[0][1][1] + ' days, from the first to the last one): the values are those of ' +
-				'a part of the ' + what + ', maybe not the same one in every step.');
-		}
+		if (never.length) tell(neverHalf, {s: s, never: never});
 		function none(x) { return x === null || x === undefined; }
 		return {
 			rows: rows.map(function (r, i) {
@@ -4594,13 +4713,13 @@ var MonitorEO = (function () {
 		});
 		var some = found.filter(function (r) { return !none(r.value); });
 		if (some.length) {
-			noteWarning(partText(s, some, covered, bounds, step, least, byDefault, keep, leftOut, name, stat, common) +
-				lowestText(s, some, bounds, step, name));
+			tell(partWarning, {s: s, found: some, covered: covered, bounds: bounds, step: step, least: least, byDefault: byDefault, keep: keep,
+				leftOut: leftOut, name: name, stat: stat, common: common});
 		}
 		var nothing = masksAreData(s, s.metric, stat) ? [] : found.filter(function (r) {
 			return !r.coverage && none(r.value) && !empty[day(r)];
 		});
-		if (nothing.length) noteWarning(emptyRegionsText(s, nothing, bounds, step, name, every));
+		if (nothing.length) tell(emptyRegions, {s: s, found: nothing, bounds: bounds, step: step, name: name, every: every});
 		return {
 			rows: rows.map(function (r) {
 				if ((keep ? some : found).indexOf(r) < 0) return r;
@@ -4641,14 +4760,18 @@ var MonitorEO = (function () {
 		function mean(v) { return v.reduce(function (t, x) { return t + x; }, 0) / v.length; }
 		Object.keys(by).forEach(function (n) {
 			var g = by[n];
-			if (g.old.length && g.now.length && mean(g.old) - mean(g.now) > AEROSOLS_LOST) lost.push([mean(g.now) - mean(g.old), n]);
+			if (g.old.length && g.now.length && mean(g.old) - mean(g.now) > AEROSOLS_LOST) lost.push([mean(g.now) - mean(g.old), n, mean(g.old), mean(g.now)]);
 		});
-		if (!lost.length) return null;
+		return lost.length ? tell(aerosolsLost, {s: s, lost: lost}) : null;
+	}
+	// coverage._aerosols_lost: EACH and ZONES as in tell
+	function aerosolsLost(each, zones) {
+		var lost = each.reduce(function (a, x) { return a.concat(x.lost); }, []);
 		lost.sort(function (a, b) { return a[0] - b[0] || (a[1] < b[1] ? -1 : 1); });
-		var worst = by[lost[0][1]];
-		return noteWarning('The steps of Landsat 8 and 9 of ' + dataName(e) + ' have data on ' + pyRound(100 * mean(worst.now), 0) +
-			'% of ' + lost[0][1] + ' on average, and those of Landsat 5 and 7 on ' + pyRound(100 * mean(worst.old), 0) + '%' +
-			(lost.length > 1 ? ' (and less also in ' + (lost.length - 1) + ' more region' + (lost.length > 2 ? 's' : '') + ')' : '') +
+		var n = lost[0][1];
+		return noteWarning('The steps of Landsat 8 and 9 of ' + dataName(entryOf(each[0].s)) + ' have data on ' + pyRound(100 * lost[0][3], 0) +
+			'% of ' + (zones ? zones[n] : n) + ' on average, and those of Landsat 5 and 7 on ' + pyRound(100 * lost[0][2], 0) + '%' +
+			(lost.length > 1 ? ' (and less also in ' + (lost.length - 1) + ' more ' + (zones ? 'zone' : 'region') + (lost.length > 2 ? 's' : '') + ')' : '') +
 			'. The aerosols filter, on, may be the cause: only Landsat 8 and 9 have it, and it also removes some land covers ' +
 			'(greenhouses, salt pans, water, shaded slopes), so a part of a change between both may come from the pixels lost. See ' +
 			'if the result holds without it: ' + howOff('aerosols') + '.');
@@ -4712,47 +4835,90 @@ var MonitorEO = (function () {
 			' would keep more of them' : '') + '.';
 	}
 
-	// coverage._part_text: the text of the warning of the steps FOUND (rows) seen in part (seenInPart)
-	function partText(s, found, covered, bounds, step, least, byDefault, keep, leftOut, name, stat, common) {
-		var by = {}, regions = {}, all = {};
+	// coverage._part_warning: the warning of the steps found (rows) seen in part (seenInPart): EACH and ZONES as in tell
+	function partWarning(each, zones) {
+		var q = each[0], s = q.s, step = q.step, by = {}, bounds = {}, of = {}, regions = {}, all = {};
 		function day(r) { return String(r.date).slice(0, 10); }
-		found.forEach(function (r) { by[day(r)] = Math.min(by[day(r)] === undefined ? 1 : by[day(r)], r.coverage); });
-		covered.forEach(function (r) { regions[name(r)] = all[day(r)] = true; });
-		var days = Object.keys(by), one = days.length === 1;
-		var first = days.sort(function (a, b) { return by[a] - by[b] || (a < b ? -1 : 1); }).slice(0, PART_NAMED).sort();
+		for (var z in zones || {}) of[zones[z]] = {};
+		each.forEach(function (y) {
+			y.found.forEach(function (r) {
+				var d = day(r);
+				by[d] = Math.min(by[d] === undefined ? 1 : by[d], r.coverage);
+				bounds[d] = y.bounds[d];
+				if (zones) of[zones[y.name(r)]][d] = true;
+			});
+			y.covered.forEach(function (r) { regions[y.name(r)] = all[day(r)] = true; });
+		});
+		function label(d) { return stepLabel(bounds[d][0], bounds[d][1], step, s.season); }
+		var shown = zones ? byZone(of, label) : {days: by, shared: false, text: ''}, days = Object.keys(shown.days), every = Object.keys(by).sort();
+		var first = days.sort(function (a, b) { return by[a] - by[b] || (a < b ? -1 : 1); }).slice(0, PART_NAMED).sort(), one = every.length === 1;
 		var its = one ? 'Its value is that' : 'Their values are those';
 		var unlike = ofWater(entryOf(s)) ? 'which may not be like the others' : 'which may be the driest or the greenest ones';
 		var text = days.length + ' of the ' + Object.keys(all).length + ' steps of ' + dataName(entryOf(s)) + ' ' +
-			(one ? 'has' : 'have') + ' data on less than ' + pyRound(100 * least, 1) + '% of ' +
-			(Object.keys(regions).length === 1 ? 'the region' : 'some of the regions') +
-			(byDefault ? ' (of what its best step sees)' : '') + ': ' + first.map(function (d) {
-				return stepLabel(bounds[d][0], bounds[d][1], step, s.season) + ' (' + shareText(by[d], least) + ')';
+			(days.length === 1 ? 'has' : 'have') + ' data on less than ' + pyRound(100 * q.least, 1) + '% of ' +
+			(shown.shared ? 'every zone' : someOf(zones || Object.keys(regions).length > 1, zones)) +
+			(q.byDefault ? ' (of what its best step sees)' : '') + ': ' + first.map(function (d) {
+				return label(d) + ' (' + shareText(by[d], q.least) + ')';
 			}).join(', ') + (days.length > PART_NAMED ? ', and ' + (days.length - PART_NAMED) + ' more with a greater coverage' : '') +
-			'. ';
-		if (!keep) {
+			'. ' + shown.text;
+		if (!q.keep) {
 			text += its + ' of the pixels seen, ' + unlike + ', so ' + (one ? 'it is' : 'they are') +
-				' left out (min_coverage: another fraction, of all the pixels, or 0 to keep them all).';
-			text += mostLeftOut(found, covered, bounds, step, least, byDefault, name,
-				String(stat || 'mean').trim().toLowerCase() === 'mean' && step !== 'daily' && common !== 'none',
-				Boolean(common) && common !== 'none', s.season);
+				' left out (min_coverage: another fraction, of all the pixels, or 0 to keep them all).' + halfText(each, zones);
 			if (step === 'monthly') {  // e.g. the winter of a mountain with snow
-				var months = {};
-				covered.forEach(function (r) {
-					if (r.value === null || r.value === undefined) return;
-					var m = day(r).slice(5, 7);
-					months[m] = months[m] || found.indexOf(r) < 0;
-				});
-				var gone = Object.keys(months).filter(function (m) { return !months[m]; }).sort();
-				if (gone.length) text += ' No year is left of month' + (gone.length > 1 ? 's ' : ' ') + gone.join(', ') + '.';
+				var parts = zones ? apartZones(each) : each, gone = parts.map(monthsGone), months = {};
+				gone.forEach(function (g) { g.forEach(function (m) { months[m] = true; }); });
+				months = Object.keys(months).sort();
+				var whole = !zones || (parts.length === Object.keys(zones).length && gone.every(function (g) { return g.length === months.length; }));
+				if (months.length) {
+					text += ' No year is left of month' + (months.length > 1 ? 's ' : ' ') + months.join(', ') + (whole ? '' : ' in some of the zones') + '.';
+				}
 			}
-		} else if (leftOut) {  // an analysis that compares steps, of data whose mask may be a result
+		} else if (q.leftOut) {  // an analysis that compares steps, of data whose mask may be a result
 			text += (one ? 'It is' : 'They are') + ' not left out, because here a pixel without data may be a result, not a gap: ' +
 				'give min_coverage to leave them out.';
 		} else {
 			text += its + ' of the pixels seen, ' + unlike + ': do not compare ' +
 				(one ? 'it' : 'them') + ' with the others.';
 		}
-		return text + fillAdvice(s, days.map(function (d) { return bounds[d]; }));
+		function least(y) { return Math.min.apply(null, y.found.map(function (r) { return r.coverage > 0 ? r.coverage : 2; })); }
+		var low = each.slice().sort(function (a, b) { return least(a) - least(b); })[0];  // that of the lowest step
+		noteWarning(text + fillAdvice(s, every.map(function (d) { return bounds[d]; })) +
+			lowestText(low.s, low.found, low.bounds, step, low.name, zones, one));
+	}
+	// coverage._apart: what partWarning found in EACH call, one for each zone
+	function apartZones(each) {
+		var out = [];
+		each.forEach(function (x) {
+			var names = [];
+			x.found.forEach(function (r) { if (names.indexOf(x.name(r)) < 0) names.push(x.name(r)); });
+			names.forEach(function (n) {
+				function mine(r) { return x.name(r) === n; }
+				out.push(copied(x, {found: x.found.filter(mine), covered: x.covered.filter(mine)}));
+			});
+		});
+		return out;
+	}
+	// coverage._months_gone: the months ('01') in which what partWarning FOUND leaves no year
+	function monthsGone(found) {
+		var months = {};
+		found.covered.forEach(function (r) {
+			if (r.value === null || r.value === undefined) return;
+			var m = String(r.date).slice(5, 7);
+			months[m] = months[m] || found.found.indexOf(r) < 0;
+		});
+		return Object.keys(months).filter(function (m) { return !months[m]; }).sort();
+	}
+	// coverage._half_text: mostLeftOut of what partWarning found; of several zones, that of the one that loses most of its steps
+	function halfText(each, zones) {
+		var said = (zones ? apartZones(each) : each).map(function (x) {
+			return [-x.found.length / x.covered.length, x.name(x.found[0]), mostLeftOut(x.found, x.covered, x.bounds, x.step, x.least, x.byDefault, x.name,
+				String(x.stat || 'mean').trim().toLowerCase() === 'mean' && x.step !== 'daily' && x.common !== 'none',
+				Boolean(x.common) && x.common !== 'none', x.s.season)];
+		}).filter(function (x) { return x[2]; });
+		if (!said.length || !zones) return said.length ? said[0][2] : '';
+		said.sort(function (a, b) { return a[0] - b[0] || (a[1] < b[1] ? -1 : 1); });
+		var text = said[0][2].trim();
+		return ' In ' + zones[said[0][1]] + (said.length > 1 ? ' and ' + (said.length - 1) + ' more' : '') + ': ' + text.charAt(0).toLowerCase() + text.slice(1);
 	}
 
 	// The spec REF of a reference period with the steps of Landsat 7 (quality landsat7 'fill') of the other period OTH too, for
@@ -5608,7 +5774,7 @@ var MonitorEO = (function () {
 		});
 		rows = daysInPart(s, rows, steps, 'annual', leftOut).rows;
 		var text = tideNotTaken(got.tide, rows);
-		if (text) noteWarning(text);
+		if (text) noteWarning(text, 'Tide');
 		return {rows: rows, tide: got.tide};
 	}
 
@@ -6277,7 +6443,7 @@ var MonitorEO = (function () {
 		return noteWarning('Only a part of the area has data in: ' + names + (low.length > 5 ? ' and others' : '') +
 			'. The hectares are those of that part, not of the whole region: do not compare them with those of another ' +
 			'period or region without looking at their coverage. A longer period or fewer pixel filters may give more ' +
-			'data (image_count, count in the command line, tells how many images there are).');
+			'data (image_count, count in the command line, tells how many images there are).', 'LowCoverage');
 	}
 
 	// The classes of the breaks through time (services.area_by_class with breaks and a step): AREA_STEPS, its steps
@@ -7114,6 +7280,21 @@ var MonitorEO = (function () {
 		return args;
 	}
 
+	// timeseries._named_rows, _few_pixels_warning and _dust_warning: fewPixels and dustWarning of EACH of the ZONES, as in tell
+	function namedRows(each, zones) {
+		return !zones ? each[0].rows : each.reduce(function (a, x) {
+			return a.concat(x.rows.filter(function (r) { return zones[r.region]; }).map(function (r) { return copied(r, {region: zones[r.region]}); }));
+		}, []);
+	}
+	function fewPixelsOf(each, zones) {
+		var text = fewPixels(namedRows(each, zones), entryOf(each[0].s), each[0].scale);
+		if (text) noteWarning(text);
+	}
+	function dustOf(each, zones) {
+		var text = dustWarning(namedRows(each, zones), entryOf(each[0].s));
+		if (text) noteWarning(text);
+	}
+
 	// timeseries.table: ee.FeatureCollection with a row (region, date, value, n_pixels, n_images) per step of STEPS
 	// and region of REGIONS, computed on pixels of SCALE metres in CRS; with MIN_COVERAGE, also coverage, and no value
 	// below it; with COVERAGE, coverage without a minimum (image_count). The rows of a sum whose pixel filters take images
@@ -7281,9 +7462,9 @@ var MonitorEO = (function () {
 				rows.sort(function (a, b) {
 					return a.region < b.region ? -1 : a.region > b.region ? 1 : a.date < b.date ? -1 : a.date > b.date ? 1 : 0;
 				});
-				[withArea && metric !== 'count' ? fewPixels(rows, entryOf(s), scale) : null,
-					withArea ? dustWarning(rows, entryOf(s)) : null].forEach(function (text) {
-					if (text) withNotes(noted, function () { noteWarning(text); });
+				if (withArea) withNotes(noted, function () {
+					if (metric !== 'count') tell(fewPixelsOf, {rows: rows, s: s, scale: scale});
+					tell(dustOf, {rows: rows, s: s});
 				});
 				if (!coverage || metric === 'count') return done(null, rows);
 				var best = {}, names = namesOf(rows);  // which filter removes most of the region of the smallest coverage (neverWhole)
@@ -11643,7 +11824,7 @@ var MonitorEO = (function () {
 			('class' in rows[0] ? 'The hectares of each class and the burned area' : 'The statistics') +
 			' are those of the rest, not of the whole region: more may have burnt there. ' +
 			(low.some(function (r) { return r.percent >= 99.95; }) ? 'Where it has no data at all, 0 ha does not mean that nothing burnt. ' : '') +
-			'Longer periods, another sensor or fewer pixel filters may give more data.');
+			'Longer periods, another sensor or fewer pixel filters may give more data.', 'BurnNoData');
 	}
 
 	// fire.PERIMETER_MIN_HA: the burned patches of less than these hectares are left out of the perimeter of the burned
@@ -12191,7 +12372,7 @@ var MonitorEO = (function () {
 		masksAreData: masksAreData, MIN_COVERAGE: MIN_COVERAGE, LANDSAT7_FILL: LANDSAT7_FILL, commonOf: commonOf, bothPeriods: bothPeriods, anomalyPart: anomalyPart, referenceStart: referenceStart,
 		commonParts: commonParts, checkCommon: checkCommon, commonReference: commonReference,
 		checkMinCoverage: checkMinCoverage, MIN_COVERAGE_DEFAULT: MIN_COVERAGE_DEFAULT,
-		resetNotes: resetNotes, notes: notes, noteWarning: noteWarning, withNotes: withNotes, used: used,
+		resetNotes: resetNotes, notes: notes, noteWarning: noteWarning, inOrder: inOrder, ofKind: ofKind, FIRST: FIRST, LAST: LAST, byZones: byZones, zonesDone: zonesDone, withNotes: withNotes, used: used,
 		sourceText: sourceText,
 		collection: collection, image: image, pinWhere: pinWhere, whereSpecs: whereSpecs, whereMask: whereMask,
 		acrossZero: acrossZero,

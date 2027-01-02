@@ -182,6 +182,7 @@ that is not in the catalog...) stop the command before it connects to Earth Engi
 """
 
 import argparse
+import contextlib
 import difflib
 import functools
 import inspect
@@ -668,7 +669,7 @@ FILE_HELP = ('print the files written as JSON on the standard output, {"files": 
 # what the table files says of each result that wrote a file (those it has): its file, what it is, its README and
 # parameters, its other files, its range, its warnings and its references (their texts)
 FILE_KEYS = ('file', 'name', 'title', 'readme', 'parameters', 'csv', 'chart', 'png', 'thumbnail', 'bands', 'unit', 'min',
-             'max', 'resolution', 'crs', 'data_source', 'warnings', 'references', 'credits')
+             'max', 'resolution', 'crs', 'data_source', 'warnings', 'main_warnings', 'references', 'credits')
 
 
 def _file_row(res):
@@ -723,7 +724,6 @@ def _before_earth_engine(command):
 	Earth Engine (a region, a date, a metric, a statistic, a variable or a sensor...) then stops the command at once with
 	its message, without connecting (nor asking the broker of the shared account for a token). Then the command runs
 	again, connected, from the start."""
-	import contextlib
 	import io
 	import ee
 	from ee import ee_exception
@@ -1764,7 +1764,8 @@ def _main(argv):
 		_before_earth_engine(lambda: _run(args, checked, services))  # the errors of its values, before connecting
 		services.init(args.project, warn=False)
 		try:
-			return _run(args, checked, services)
+			with _data_warnings():
+				return _run(args, checked, services)
 		finally:
 			_quota_notice(services)
 	if args.cmd == 'serve':
@@ -1844,16 +1845,17 @@ def _main(argv):
 		return
 	if args.cmd == 'projects':  # asks Earth Engine the configuration of each project, without connecting
 		return _projects(args, services)
-	_data_warnings()
 	if args.cmd == 'download':
 		try:
-			return _download(args, services)
+			with _data_warnings():
+				return _download(args, services)
 		finally:
 			_quota_notice(services)
 	_before_earth_engine(lambda: _compute(args, services))  # the errors of the arguments, before connecting
 	services.init(args.project, warn=False)
 	try:
-		_compute(args, services)
+		with _data_warnings():
+			_compute(args, services)
 	finally:
 		_quota_notice(services)
 
@@ -1940,22 +1942,28 @@ def _projects(args, services):
 	      f"To register one: {found['register']}")
 
 
+@contextlib.contextmanager
 def _data_warnings():
-	"""Show the warnings of the periods (the days without images of their data, and the values of Landsat 5 or 7 and of
-	Landsat 8 or 9 not harmonized, see monitoreo.coverage) as the other
-	warnings of the command line, «WARNING: ...» on the standard error, when they come (before Earth Engine computes),
-	instead of as Python warnings."""
-	import warnings
-	from .coverage import DataDatesWarning
-	shown = warnings.showwarning
+	"""While it lasts (a command that computes), hold the warnings of its results (coverage.DataDatesWarning: the days without images
+	of their data, a trend that its years do not hold...) instead of showing them as Python warnings, and at the end, also after an
+	error or Ctrl+C (but those of a table by zones that did not end), write each one once as the other warnings of the command line, «WARNING: ...» on the standard error, in order
+	of importance (coverage.in_order)."""
+	from .coverage import DataDatesWarning, in_order
+	shown, kinds = warnings.showwarning, {}
 
 	def show(message, category, filename, lineno, file=None, line=None):
 		if issubclass(category, DataDatesWarning):
-			print(f'WARNING: {message}', file=sys.stderr)
+			kinds.setdefault(str(message), category)
 		else:
 			shown(message, category, filename, lineno, file, line)
 
 	warnings.showwarning = show
+	try:
+		yield
+	finally:
+		warnings.showwarning = shown
+		for text in in_order(list(kinds), kinds)[0]:
+			print(f'WARNING: {text}', file=sys.stderr)
 
 
 def _quota_notice(services):

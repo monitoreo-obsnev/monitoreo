@@ -62,7 +62,8 @@ def test_it_is_in_the_answer_once():
 		return {'rows': [], 'warnings': ['another']}
 	with pytest.warns(coverage.OpenWaterMeanWarning, match='does not say how much water'):
 		out = anomalies(BOX, 'NDWI', 'Sentinel-2', '2018-01-01', '2024-12-31')
-	assert out['warnings'][0] == 'another' and len(out['warnings']) == 2
+	assert out['warnings'][1] == 'another' and len(out['warnings']) == 2  # after it: it may change what is concluded
+	assert out['main_warnings'] == 1
 	with warnings.catch_warnings():
 		warnings.simplefilter('error', coverage.OpenWaterMeanWarning)
 		assert anomalies(BOX, 'NDVI', 'Sentinel-2', '2018-01-01', '2024-12-31')['warnings'] == ['another']

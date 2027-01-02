@@ -129,6 +129,9 @@ main { overflow-y: auto; padding-top: 8px; padding-bottom: 8px; }
 .notice { margin: 10px 0; padding: 8px 12px; border-radius: 8px; background: var(--soft); font-size: .92em; }
 .notice.error { background: var(--err-bg); color: var(--err); }
 .notice a { color: var(--accent); }
+.notice.more summary { cursor: pointer; }
+.notice.more ul { margin: 8px 0 2px; padding-left: 20px; }
+.notice.more li { margin: 6px 0; }
 .figures table { min-width: 100%; font-size: .95em; }
 .figures th, .figures td { vertical-align: top; white-space: normal; padding: 3px 6px; }
 .figures .scroll + .muted { margin-top: 6px; }
@@ -923,6 +926,7 @@ function learnTitles(o) {  // those of O, an event or an answer of the assistant
   }
   if (o.differences) learn(o.differences.caption, o.differences.caption_es);
   learnTitles(o.main);
+  if (o.type === 'more_warnings') o.items.forEach(learnTitles);
   for (const m of (o.type === 'class_maps' && o.maps) || o.class_maps || []) learnTitles(m);
   if (o.type === 'map') Object.values(o.cache || {}).forEach(learnTitles);  // the maps that come with a trend
 }
@@ -1546,6 +1550,13 @@ function notice(text, error = false, logs = false) {  // LOGS: with the button "
     div.append(b);
   }
   $('chat').append(div);
+  scroll();
+}
+
+// the warnings E.items of a result that do not change what is concluded from it, folded under the others
+function moreWarnings(e) {
+  $('chat').append(el('details', {class: 'notice more'}, el('summary', {text: '⚠ ' + e.text}),
+    el('ul', {}, ...e.items.map(w => el('li', {text: w.text})))));
   scroll();
 }
 
@@ -2463,6 +2474,7 @@ function show(e) {
     if (e.table) $('chat').lastChild.append(figuresTable(e.table), el('div', {class: 'muted', text: e.table.note}));  // those of an area by class, a row per class
   }
   else if (e.type === 'data_warning') notice('⚠ ' + e.text, true);  // days of the period without images of its data
+  else if (e.type === 'more_warnings') moreWarnings(e);
   else if (e.type === 'other_tool') $('chat').append(el('div', {class: 'notice'}, 'For ', e.what, ', MonitorEO has ',
     el('b', {text: e.name}), ': ', el('a', {href: e.url, target: '_blank', rel: 'noopener', text: 'its manual'}), '.'));
   else if (e.type === 'sources') $('chat').append(el('div', {class: 'notice'}, 'From the manual: ',

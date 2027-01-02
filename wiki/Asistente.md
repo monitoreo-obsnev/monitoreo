@@ -713,6 +713,10 @@ datos, y el modelo te lo cuenta (**Warnings** en **How it is computed**); un per
 imagen, cae entre Landsat 5 y Landsat 8 o empieza después de hoy es un error con las fechas de los datos (ver
 [Conceptos](Conceptos#las-fechas-de-los-datos)).
 
+Si un resultado tiene varios avisos, los que pueden cambiar su conclusión quedan a la vista y los demás se pliegan en una línea
+(*Resultado 2: 6 avisos más sobre los datos*): púlsala para leerlos. Si ninguno puede cambiarla, queda a la vista el primero. El
+informe los tiene todos. Ver [El orden de los avisos](Conceptos#el-orden-de-los-avisos).
+
 Si el modelo escribe mal un cálculo (por ejemplo, un argumento que no existe) y lo corrige en la misma respuesta, solo ves
 el cálculo bueno. Si no lo corrige, el error sale al final de la respuesta; los errores de Earth Engine salen siempre, en
 cuanto ocurren.

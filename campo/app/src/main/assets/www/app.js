@@ -1225,14 +1225,14 @@
   function placeWarnings(e, pts) {
     var w = mo.openSeaOnly(e) ? mo.validAreaWarning(e, false) :
       e.valid_area && mo.validAreaWarning(e, pts.every(function (p) { return mo.pointInValidArea(e, p.lon, p.lat); }));
-    return w ? [w] : [];
+    return w ? [mo.ofKind(w, 'ValidArea')] : [];
   }
 
   // The warning that the mean of the open-water NDWI in a circle around the point (not in a single pixel, without radius) is
   // not the surface of its water, in the series and the trend
   function meanWarnings(e, r, metric) {
     var w = r > 0 && mo.openWaterWarning(e, 'mean', metric);
-    return w ? [w] : [];
+    return w ? [mo.ofKind(w, 'OpenWaterMean')] : [];
   }
 
   // The warning that the circle of R metres around the point P has land, which the NDCI counts (mo.landWarning): a promise of
@@ -1243,7 +1243,7 @@
       return v.water[0];
     }, function () { return undefined; }).then(function (water) {
       var w = water === null ? null : mo.landWarning(c.e, water);  // null: no pixel with data
-      return w ? [w] : [];
+      return w ? [mo.ofKind(w, 'LandInRegion')] : [];
     });
   }
 
@@ -1253,7 +1253,7 @@
     if (!(r > 0) || !mo.tideCounts(c.e, metric)) return Promise.resolve([]);
     return evaluate(ee.Dictionary({tidal: ee.List([mo.tidalShare(c.spec, circleOf(p, r).geometry())])})).then(function (v) {
       var w = mo.tideWarning(v.tidal[0]);
-      return w ? [w] : [];
+      return w ? [mo.ofKind(w, 'Tide')] : [];
     }, function () { return []; });
   }
 
@@ -1302,7 +1302,7 @@
       }).then(function (got) {
         var v = got.v;
         return {id: resultId('value', p.id, params), kind: 'value', params: params, scale: scale, crs: crs,
-          project: project, source: c.source, warnings: c.whole.concat(c.warnings).concat(got.part, placeWarnings(e, [p])), stats: v.stats, images: v.images};
+          project: project, source: c.source, warnings: mo.inOrder(c.whole.concat(c.warnings).concat(got.part, placeWarnings(e, [p]))), stats: v.stats, images: v.images};
       });
     });
   }
@@ -1335,7 +1335,7 @@
           return mo.seenInPart(mo.withMetric(c.spec, c.params.metric), out, steps, c.params.step, null, 'mean', false).rows;
         });
         resolve({id: resultId('series', p.id, params), kind: 'series', params: params, scale: scale, crs: crs,
-          project: project, source: c.source, warnings: c.warnings.concat(partial.warnings, marked.warnings, dust ? [dust] : [], placeWarnings(e, [p]), meanWarnings(e, r, c.params.metric)),
+          project: project, source: c.source, warnings: mo.inOrder(c.warnings.concat(partial.warnings, marked.warnings, dust ? [dust] : [], placeWarnings(e, [p]), meanWarnings(e, r, c.params.metric))),
           rows: marked.value.map(function (x) {
             return Object.assign({date: x.date, value: x.value, n_pixels: x.n_pixels, n_images: x.n_images, coverage: x.coverage},
               x.partial ? {partial: 1} : {},  // an incomplete total
@@ -1363,7 +1363,7 @@
     var sbins = mo.seasonalBins(c.spec, 'annual');
     var partial = noted(function () { return mo.partialStarts(c.spec, sbins, c.params.metric, 'annual'); });  // left out
     var drift = mo.driftWarning(e, [c.spec.period], c.spec.season, c.spec.quality);  // the LST of MODIS or Landsat, or the clouds, seen at another hour
-    if (drift) partial.warnings.push(drift);
+    if (drift) partial.warnings.push(mo.ofKind(drift, 'OrbitDrift'));
     var scale = scaleOf(e, r), crs = mo.utmOf(p.lon, p.lat);
     var params = Object.assign({}, c.params, {step: 'annual', test: mo.checkTest(c.params.test || 'mk')});
     var years = sbins.map(function (b) { return [b[2], b[3]]; });
@@ -1388,11 +1388,12 @@
           } catch (err) { reject(err); }
           function finish(found, failed) {
             if (t && found) mo.otherMetricRows([t], found, yearly, other, 'annual', first, params.test);
-            var depend = [mo.testWarning(params.test, i18n.lang), failed ? mo.otherMetricFailed(other, failed, i18n.lang) : null,
-              t && found ? mo.metricWarning([t], c.params.metric, null, unitText(e, c.params.metric), i18n.lang) : null, t ? mo.ar1Warning([t], null, params.test, i18n.lang) : null,
-              t ? mo.changeWarning([t], null, unitText(e, c.params.metric), c.spec.season, i18n.lang) : null].filter(Boolean);
+            var depend = [[mo.testWarning(params.test, i18n.lang), 'Autocorrelation'], [t ? mo.ar1Warning([t], null, params.test, i18n.lang) : null, 'Autocorrelation'],
+              [failed ? mo.otherMetricFailed(other, failed, i18n.lang) : null, 'Metric'],
+              [t && found ? mo.metricWarning([t], c.params.metric, null, unitText(e, c.params.metric), i18n.lang) : null, 'Metric'],
+              [t ? mo.changeWarning([t], null, unitText(e, c.params.metric), c.spec.season, i18n.lang) : null, 'TrendChange']].map(function (w) { return mo.ofKind(w[0], w[1]); }).filter(Boolean);
             resolve({id: resultId('trend', p.id, params), kind: 'trend', params: params, scale: scale, crs: crs,
-              project: project, source: c.source, warnings: c.warnings.concat(partial.warnings, marked.warnings, dust ? [dust] : [], depend, placeWarnings(e, [p]), meanWarnings(e, r, c.params.metric)), first: first, trend: t,
+              project: project, source: c.source, warnings: mo.inOrder(depend.concat(c.warnings, partial.warnings, marked.warnings, dust ? [dust] : [], placeWarnings(e, [p]), meanWarnings(e, r, c.params.metric))), first: first, trend: t,
               years: yearly.map(function (x) { return Object.assign({year: x.year, value: x.value, n_images: x.n_images, coverage: x.coverage}, x.low_coverage ? {low_coverage: 1} : {}); })});
           }
         }, progress, null, true, undefined, null, {left: Object.keys(partial.value)});  // with the coverage of each year, and the filter of the lowest one
@@ -1409,7 +1410,7 @@
       })).then(function (w) { return w[0].concat(w[1]); });
       return result.then(function (r) {
         return land.then(function (w) {
-          r.warnings = r.warnings.concat(w);
+          r.warnings = mo.inOrder(r.warnings.concat(w));
           return r;
         });
       });
@@ -1497,7 +1498,7 @@
         var params = Object.assign({}, c.params, {radius: LAYER_R});
         delete params.step; delete params.test;
         return {id: resultId('layer', p.id, params), kind: 'layer', params: params, scale: Number(e.m), project: project,
-          source: c.source, warnings: c.whole.concat(c.warnings).concat(placeWarnings(e, [p])),
+          source: c.source, warnings: mo.inOrder(c.whole.concat(c.warnings).concat(placeWarnings(e, [p]))),
           bounds: box, vis: {min: vis.min, max: vis.max, palette: vis.palette,
             log: mo.isLog(ramped, vis.min, vis.max)}, noData: mo.noData(c.spec, stats), image: blob};
       });

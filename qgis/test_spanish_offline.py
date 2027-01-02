@@ -127,6 +127,10 @@ def dates_whole(dock):
 
 assert dates_whole(dock) == [True, True], (dock.anomaly_start.width(), dock.anomaly_end.width())
 assert 'tasa de falsos descubrimientos' in dock.trend_fdr.toolTip()  # the whole text of a short label
+dock.tabs.setCurrentIndex(0)  # the empty Project field says that the shared account computes, in a panel of WIDTH pixels too
+dock.resize(WIDTH, 900)
+app.processEvents()
+assert dock.project.placeholderText() == 'cuenta compartida' and whole(dock.project, dock.project.placeholderText()), dock.project.width()
 print('least widths of the tabs:', widths(dock))
 # the lists in Spanish, with the same values: the arguments of the services do not change
 steps = [(dock.step.itemText(i), dock.step.itemData(i)) for i in range(dock.step.count())]

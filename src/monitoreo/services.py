@@ -209,7 +209,8 @@ def _cited(fn):
 	call as JSON (monitoreo.parameters), whose path is in the answer too ('parameters'). Its answer also has, when
 	there are any, the warnings of its periods ('warnings': the days without images of its data, or its values of
 	Landsat 5 or 7 and of Landsat 8 or 9 not harmonized, see
-	monitoreo.coverage) and the data its values come from ('data_source')."""
+	monitoreo.coverage), in order of importance (coverage.in_order: the first 'main_warnings' may change what is concluded), and the data
+	its values come from ('data_source')."""
 	sig = inspect.signature(fn)
 
 	@functools.wraps(fn)
@@ -221,6 +222,18 @@ def _cited(fn):
 		if isinstance(out, dict):
 			if notes.warnings and not out.get('warnings'):
 				out['warnings'] = list(notes.warnings)
+			kinds, outer = dict(notes.kinds), coverage.running()
+
+			def add(text, category):
+				"""Into the answer, and as the warnings of the periods, so that the command line and the console show it."""
+				if not text or text in (out.get('warnings') or []):
+					return False
+				out['warnings'] = list(out.get('warnings') or []) + [text]
+				kinds[text] = category
+				if outer is not None:  # a call inside another one, which may give this answer as its own
+					outer.kinds.setdefault(text, category)
+				warnings.warn(text, category, stacklevel=3)
+				return True
 			source = notes.source()
 			if source and not out.get('data_source'):
 				out['data_source'] = source
@@ -230,40 +243,28 @@ def _cited(fn):
 			call.apply_defaults()
 			a = dict(call.arguments)
 			a.update(a.pop('source', None) or {})
-			sea = sea_warning(a)
-			if sea and sea not in (out.get('warnings') or []):
-				out['warnings'] = list(out.get('warnings') or []) + [sea]
-				# as the warnings of the periods, so that the command line and the console show it
-				warnings.warn(sea, coverage.DataDatesWarning, stacklevel=2)
+			add(sea_warning(a), coverage.DataDatesWarning)
 			# (the true colour has no values of the variable)
 			for text in () if fn.__name__ in ('rgb_map', 'download_rgb') else valid_area_warnings(a):
-				if text not in (out.get('warnings') or []):
-					out['warnings'] = list(out.get('warnings') or []) + [text]
-					warnings.warn(text, coverage.ValidAreaWarning, stacklevel=2)
+				add(text, coverage.ValidAreaWarning)
 			for d in (given, a):  # a reference given as two years, by its days
 				if fn.__name__ == 'anomalies' and d.get('reference') and out.get('reference'):
 					d['reference'] = list(out['reference'])
 			a['_methods'] = out.pop('_methods', None)  # the methods that only the result knows (e.g. the regional test)
 			drift = drift_warning(fn.__name__, a)
-			if drift and drift not in (out.get('warnings') or []):
-				out['warnings'] = list(out.get('warnings') or []) + [drift]
-				landsat = 'Landsat' in drift
-				warnings.warn(drift, coverage.LandsatHourWarning if landsat else coverage.OrbitDriftWarning, stacklevel=2)
+			landsat = 'Landsat' in (drift or '')
+			if add(drift, coverage.LandsatHourWarning if landsat else coverage.OrbitDriftWarning):
 				a['_methods'] = (a['_methods'] or []) + ['landsat_hour' if landsat else 'orbit_drift_clouds' if 'sees the clouds' in drift
 				                                        else 'orbit_drift']
-			water = open_water_warning(fn.__name__, a)
-			if water and water not in (out.get('warnings') or []):
-				out['warnings'] = list(out.get('warnings') or []) + [water]
-				warnings.warn(water, coverage.OpenWaterMeanWarning, stacklevel=2)
-			land = land_warning(fn.__name__, a)
-			if land and land not in (out.get('warnings') or []):
-				out['warnings'] = list(out.get('warnings') or []) + [land]
-				warnings.warn(land, coverage.LandInRegionWarning, stacklevel=2)
-			tide = tide_warning(fn.__name__, a)
-			if tide and tide not in (out.get('warnings') or []):
-				out['warnings'] = list(out.get('warnings') or []) + [tide]
-				warnings.warn(tide, coverage.TideWarning, stacklevel=2)
+			add(open_water_warning(fn.__name__, a), coverage.OpenWaterMeanWarning)
+			add(land_warning(fn.__name__, a), coverage.LandInRegionWarning)
+			if add(tide_warning(fn.__name__, a), coverage.TideWarning):
 				a['_methods'] = (a['_methods'] or []) + ['tidal_land']
+			if isinstance(out.get('warnings'), list):
+				out['warnings'], main = coverage.in_order(out['warnings'], {**(outer.kinds if outer is not None else {}), **kinds})
+				out.pop('main_warnings', None)
+				if main:
+					out['main_warnings'] = main
 			out.update(references.cite(fn.__name__, a))
 			# the sections of the manual (the wiki) that explain its variables, to give next to the results
 			from . import wiki
@@ -423,10 +424,17 @@ def _tide_rows(spec, regions, stat, scale, progress, left_out=False):
 	long = {a for a, _ in coverage.long_steps(steps)} if coverage.sees_days(spec, steps) else set()
 	rows = [r if r['date'] in long else {k: v for k, v in r.items() if k != 'seen'} for r in rows]
 	rows, part = coverage.days_in_part(spec, rows, steps, 'annual', left_out)
+	coverage._tell(_tide_not_taken, found=found, rows=rows)
+	return rows, part, used, found
+
+
+def _tide_not_taken(each, zones):
+	"""The warning of tides.warning, of a series or of those of EACH of the ZONES (coverage.by_zones)."""
+	found, rows = ([dict(r, region=zones[r['region']]) for x in each for r in x[k] if r['region'] in zones] if zones else each[0][k]
+	               for k in ('found', 'rows'))
 	text = tides.warning(found, rows)
 	if text:
 		coverage._warn(text, coverage.TideWarning)
-	return rows, part, used, found
 
 
 def sea_warning(args):
@@ -5073,18 +5081,21 @@ def trend_table(region, variable=None, sensor=None, start=None, end=None, step='
 			sizes = trends.zone_sizes(found, _zone_pixel(zones, zone_cuts, spec), zones.get('all_pairs') in (True, 'true'))
 			fill()  # the same steps in every zone, those of the whole region
 			where = spec.get('where') or []
-			for i, (z, label, lo, hi, condition) in enumerate(legend):
-				names = {f'{feature}: {label}': feature for feature in found if z in found[feature]}
-				of_zone.update({k: {'feature': v, 'zone': z, 'zone_label': label, 'zone_from': lo, 'zone_to': hi,
-				                    'zone_ha': sizes[v][z]['zone_ha'], 'zone_percent': sizes[v][z]['zone_percent']}
-				                for k, v in names.items()})
-				small += [dict({'region': v, 'zone': z, 'zone_label': label}, **{k: sizes[v][z][k] for k in (
-					'zone_ha', 'zone_percent', 'compared')}) for v in names.values() if sizes[v][z]['small']]
-				mine = regions.map(lambda f, label=label: f.set('name', ee.Algorithms.String(f.get('name')).cat(f': {label}')))
-				rows, partial, _ = values(dict(spec, where=([where] if isinstance(where, dict) else list(where)) + [condition]),
-				                          mine, used, progress and (lambda d, t, i=i: progress(i * t + d, len(legend) * t)), names)
-				yearly += rows
-				partial_steps += partial
+			every = {f'{feature}: {label}': label if len(found) == 1 else f'{feature}: {label}'
+			         for z, label, *_ in legend for feature in found if z in found[feature]}
+			with coverage.by_zones(every):  # a warning of each kind for all of them
+				for i, (z, label, lo, hi, condition) in enumerate(legend):
+					names = {f'{feature}: {label}': feature for feature in found if z in found[feature]}
+					of_zone.update({k: {'feature': v, 'zone': z, 'zone_label': label, 'zone_from': lo, 'zone_to': hi,
+					                    'zone_ha': sizes[v][z]['zone_ha'], 'zone_percent': sizes[v][z]['zone_percent']}
+					                for k, v in names.items()})
+					small += [dict({'region': v, 'zone': z, 'zone_label': label}, **{k: sizes[v][z][k] for k in (
+						'zone_ha', 'zone_percent', 'compared')}) for v in names.values() if sizes[v][z]['small']]
+					mine = regions.map(lambda f, label=label: f.set('name', ee.Algorithms.String(f.get('name')).cat(f': {label}')))
+					rows, partial, _ = values(dict(spec, where=([where] if isinstance(where, dict) else list(where)) + [condition]),
+					                          mine, used, progress and (lambda d, t, i=i: progress(i * t + d, len(legend) * t)), names)
+					yearly += rows
+					partial_steps += partial
 			yearly = [dict(r, **of_zone[r['region']]) for r in yearly]
 			units = yearly  # (deseasonalize: the months)
 			if deseasonalize:

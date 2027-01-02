@@ -486,18 +486,21 @@ class Notes:
 
 	def __init__(self):
 		self.warnings = []
+		self.kinds = {}  # {a warning: its class}, for their order (in_order)
 		self.data = {}
 		self.landsat = {}
+		self.zones = None  # the Zones of the computation that is running (by_zones)
 
-	def warn(self, message):
+	def warn(self, message, category=None):
 		if message not in self.warnings:
 			self.warnings.append(message)
+			self.kinds[message] = category or DataDatesWarning
 			return True
 		return False
 
 	def merge(self, other):
 		for w in other.warnings:
-			self.warn(w)
+			self.warn(w, other.kinds.get(w))
 		for key, (entry, asset, periods) in other.data.items():
 			mine = self.data.setdefault(key, [entry, asset, []])
 			if entry and entry.get('landsat7_steps'):  # those of 'fill' (used), of both calls
@@ -507,7 +510,7 @@ class Notes:
 		for message, seen in other.landsat.items():  # two calls inside this one, one before 2013 and one after
 			mine = self.landsat.setdefault(message, set())
 			mine |= seen
-			if len(mine) > 1 and self.warn(message):
+			if len(mine) > 1 and self.warn(message, LandsatSensorsWarning):
 				warnings.warn(message, LandsatSensorsWarning, stacklevel=2)
 
 	def source(self):
@@ -523,7 +526,7 @@ class Notes:
 class Quiet(Notes):
 	"""Notes of a computation made only to check another one, whose warnings are already given: it gives none."""
 
-	def warn(self, message):
+	def warn(self, message, category=None):
 		return False
 
 
@@ -562,6 +565,11 @@ def collect():
 		outer = _notes.get()
 		if outer is not None:
 			outer.merge(notes)
+
+
+def running():
+	"""The Notes of the call of the services that is running, or None."""
+	return _notes.get()
 
 
 def noted(fn, *args, **kwargs):
@@ -617,9 +625,92 @@ def source():
 def _warn(message, category=DataDatesWarning):
 	message = _label.get() + message
 	notes = _notes.get()
-	if notes is None or notes.warn(message):  # once in a call
+	if notes is None or notes.warn(message, category):  # once in a call
 		warnings.warn(message, category, stacklevel=2)
 	return message
+
+
+# The warnings of a result, in order and once for all its zones ------------------------------------------------------
+
+def order_of(category):
+	"""The place of a warning of the class CATEGORY among those of a result: 0, it may change its conclusion (FIRST); 1, how much
+	of the region and of the period has data, and any other one; 2, a note about the sensors and their images (LAST)."""
+	for place, kinds in ((0, FIRST), (2, LAST)):
+		if any(issubclass(category, k) for k in kinds):
+			return place
+	return 1
+
+
+def in_order(texts, kinds):
+	"""(The warnings TEXTS of a result in the order of their KINDS ({text: its class}; see order_of; those of FIRST in its order,
+	the others as they came), how many of them may change its conclusion)."""
+	def key(text):
+		category = kinds.get(text) or DataDatesWarning
+		place = order_of(category)
+		return place, next(i for i, k in enumerate(FIRST) if issubclass(category, k)) if place == 0 else 0
+	return sorted(texts, key=key), sum(key(t)[0] == 0 for t in texts)
+
+
+class Zones:
+	"""What the checks of the zones of a result found, one zone after another, to say it once for all of them (by_zones).
+	NAMES: {the name of each zone in the rows, 'Somiedo: Trees': the one that the warnings give}."""
+
+	def __init__(self, names):
+		self.names = dict(names)
+		self.found = {}  # {the function that writes a warning: [the arguments of each zone]}
+
+
+@contextlib.contextmanager
+def by_zones(names):
+	"""While it lasts, the warnings of the checks of each zone of a result (those given with _tell) wait, and at the end there is
+	one of each kind for all the zones NAMES (see Zones)."""
+	notes = _notes.get()
+	if notes is None or isinstance(notes, Quiet) or len(names) < 2:  # with one zone, the warnings are those of a region
+		yield
+		return
+	notes.zones = zones = Zones(names)
+	try:
+		yield
+	finally:
+		notes.zones = None
+	for write, found in zones.found.items():
+		write(found, zones.names)
+
+
+def _tell(write, **found):
+	"""Give the warning that WRITE([what was FOUND], the names of the zones or None) writes: now or, inside by_zones, at its end with
+	what was found in every zone. The text, if it is given now."""
+	notes = _notes.get()
+	if notes is not None and notes.zones is not None:
+		notes.zones.found.setdefault(write, []).append(found)
+		return None
+	return write([found], None)
+
+
+def _some(several, zones):
+	"""Where a warning is true: in the region or, with SEVERAL, in some of the regions (or of the ZONES)."""
+	return ('some of the zones' if zones else 'some of the regions') if several else 'the region'
+
+
+def _by_zone(days, label):
+	"""(The days that all the zones share, or all of them if they share none; whether they are shared; the sentence with the others
+	of each zone, '' without them) of DAYS ({zone: {first day of a step}}, every zone), with the steps written by LABEL. The zones
+	with the same steps go together: «Also in some zones: 1988, 1995 in Trees; 1992 in Grassland, Cropland.»."""
+	shared = set.intersection(*map(set, days.values()))
+	groups = {}
+	for zone, mine in days.items():
+		if set(mine) - shared:
+			groups.setdefault(tuple(sorted(set(mine) - shared)), []).append(zone)
+	order = sorted(groups, key=lambda g: (-len(g), g))
+
+	def first(items, more=''):
+		left = len(items) - PART_NAMED
+		return ', '.join(items[:PART_NAMED]) + (f' and {left} more{more}' if left > 0 else '')
+	said = [f'{first([label(d) for d in g])} in {first(groups[g])}' for g in order[:PART_NAMED]]
+	rest = sum(len(groups[g]) for g in order[PART_NAMED:])
+	text = (f"{'Also in some zones' if shared else 'By zones'}: {'; '.join(said)}"
+	        f"{f'; and others in {rest} more' if rest else ''}. ") if said else ''
+	return shared or set().union(*days.values()), bool(shared), text
 
 
 # The mean of the open-water NDWI ------------------------------------------------------------------------------------
@@ -1282,9 +1373,19 @@ def unfilled_warning(entry, steps):
 def thin_warning(spec, found, left_out=False):
 	"""Warn of the steps FOUND (thin) of SPEC (GapWarning): LEFT_OUT of the analysis (True) or not (False), or in a map
 	of the mean of the steps ('map') or of all the images of two periods ('period'): GAP_ADVICE."""
-	from . import composite
 	if not found:
 		return None
+	return _tell(_gap_warning, spec=spec, found=found, left_out=left_out)
+
+
+def _gap_warning(each, zones):
+	"""The warnings of thin_warning: EACH and ZONES as in _tell. The gaps are those of the collection, the same for all the zones (one
+	without a value in a step does not name it)."""
+	from . import composite
+	spec, left_out, found = each[0]['spec'], each[0]['left_out'], {}
+	for x in each:
+		for s, t in x['found'].items():
+			found.setdefault(s, t)
 	metric = str(spec.get('metric')).strip().lower()
 	what = _name_of(spec) if composite.is_days(metric) or composite.is_melt(metric) else f'The {metric} of {_name_of(spec)}'
 
@@ -1299,7 +1400,9 @@ def thin_warning(spec, found, left_out=False):
 		many = len(local) > 1
 		names = ', '.join(_step_names([s]) for s in local[:MANY_STEPS]) + (
 			f' and {len(local) - MANY_STEPS} more' if len(local) > MANY_STEPS else '')
-		text = _warn(f'{_name_of(spec)} has no images over the region in {len(local)} step{"s" if many else ""}, which '
+		every = not zones or len(each) == len(zones) and all(x['found'].get(s) == NO_IMAGES for x in each for s in local)
+		where = 'the region' if not zones else 'every zone' if every else 'some of the zones'
+		text = _warn(f'{_name_of(spec)} has no images over {where} in {len(local)} step{"s" if many else ""}, which '
 		             f'{"have" if many else "has"} no value: {names}.{_fill_advice(spec, local)}', GapWarning)
 	if none:
 		text = _warn(f'{what} over {named(none)} has no value: the collection has no images on those dates.'
@@ -1319,6 +1422,16 @@ def _filters_text(spec):
 
 
 FILTERED_ADVICE = ' Use the mean, or turn the filters off if the images are good without them.'
+
+
+def _sum_in_part(each, zones):
+	"""The warning of the sums of a part of the images (mark_partial): EACH and ZONES as in _tell."""
+	spec, steps = each[0]['spec'], sorted({s for x in each for s in x['steps']})
+	some = each[0]['some'] if not zones else len({low for x in each for low in x['low'] if low[0] in zones}) < len(zones) * len(steps)
+	_warn(f"The sum of {_name_of(spec)} over {_step_names(steps)} adds only a part of its "
+	      f"images{(' in some zones' if zones else ' in some regions') if some else ''} ({min(x['least'] for x in each):.0%} of those of each pixel in the "
+	      f"lowest): {_filters_text(spec)} removed the others, so it is lower than the total"
+	      f"{': it is left out.' if each[0]['left_out'] else ': do not read it as a decrease.'}{FILTERED_ADVICE}")
 
 
 def mark_partial(spec, rows, steps, left=(), left_out=False, today=None):
@@ -1345,10 +1458,7 @@ def mark_partial(spec, rows, steps, left=(), left_out=False, today=None):
 		# without STEPS (the days with images), those of the rows
 		named = [s for s in steps if s[0] in dates] or [
 			(d, (dt.date.fromisoformat(d) + dt.timedelta(days=1)).isoformat()) for d in sorted(dates)]
-		_warn(f"The sum of {_name_of(spec)} over {_step_names(named)} adds only a part of its "
-		      f"images{' in some regions' if some else ''} ({min(r['observed'] for r in low):.0%} of those of each pixel in the "
-		      f"lowest): {_filters_text(spec)} removed the others, so it is lower than the total"
-		      f"{': it is left out.' if left_out else ': do not read it as a decrease.'}{FILTERED_ADVICE}")
+		_tell(_sum_in_part, spec=spec, steps=named, some=some, low={(r['region'], str(r['date'])[:10]) for r in low}, least=min(r['observed'] for r in low), left_out=left_out)
 	marked = {id(r) for r in low}
 	empty = {a for a, _ in gaps if not images[a]}  # no point to mark
 	return [dict(r, partial=1, **({'value': None} if left_out else {}))
@@ -1445,10 +1555,10 @@ def seen_in_part(spec, rows, steps, step, min_coverage=None, stat=None, left_out
 	nothing = [] if masks_are_data(spec, metric, stat) else [r for r in found if not r['coverage'] and r.get('value') is None
 	                                                         and str(r['date'])[:10] not in empty]
 	if some:
-		_warn(_part_text(spec, some, covered, bounds, step, least, default, keep, left_out, name, stat, common)
-		      + _lowest_text(spec, some, bounds, step, name, region, scale), PartialCoverageWarning)
+		_tell(_part_warning, spec=spec, found=some, covered=covered, bounds=bounds, step=step, least=least, default=default, keep=keep,
+		      left_out=left_out, name=name, stat=stat, common=common, region=region, scale=scale)
 	if nothing:
-		_warn(_no_data_text(spec, nothing, bounds, step, name), PartialCoverageWarning)
+		_tell(_no_data_warning, spec=spec, found=nothing, bounds=bounds, step=step, name=name)
 	out = [_partial_step(r, name[id(r)], bounds[str(r['date'])[:10]], step, not keep or r.get('value') is None, spec.get('season'))
 	       for r in found]
 	_add_satellites(spec, out, bounds, region, {name[id(r)] for r in rows if name[id(r)] != r['region']})
@@ -1531,32 +1641,63 @@ def days_in_part(spec, rows, steps, step, left_out=False):
 		found.update({i: mine[i] for i in short})
 		if none:
 			never.append((n, max(mine.values(), key=lambda x: x[3])))
-	what = 'season' if spec.get('season') else 'year'
 	if found:
-		of = {}  # of each step, the region that sees the fewest of its days
-		for r, n, days, share in found.values():
-			day = str(r['date'])[:10]
-			if day not in of or share < of[day][3]:
-				of[day] = (r, n, days, share)
-		one, total = len(of) == 1, len({str(x[0]['date'])[:10] for mine in by.values() for x in mine.values()})
-		first = sorted(of, key=lambda d: (of[d][3], d))[:PART_NAMED]
-		named = ', '.join(f"{step_label(d, end[d], step, spec.get('season'))} ({'' if len(by) == 1 else name[id(of[d][0])] + ': '}{of[d][0]['seen'][0]} to {of[d][0]['seen'][1]}, {of[d][1]} of its "
-		                  f"{of[d][2]} days)" for d in sorted(first))
-		more = f', and {len(of) - PART_NAMED} more with more days' if len(of) > PART_NAMED else ''
-		where = '' if len(by) == 1 else ' in some of the regions'
-		advice = DAYS_ADVICE[left_out].format(it='it' if one else 'them', it_is='it is' if one else 'they are')
-		_warn(f'{len(of)} of the {total} steps of {_name_of(spec)} {"has" if one else "have"} data on only a part of {"its" if one else "their"} '
-		      f'{what}{"" if one else "s"}{where}: {named}{more}. {"Its value is that" if one else "Their values are those"} of those days, maybe of '
-		      f'another time of the year, and may look like a change: {advice}{_fill_advice(spec, [(d, end[d]) for d in of])}', DaysInPartWarning)
+		_tell(_days_warning, spec=spec, step=step, end=end, left_out=left_out, regions=list(by), name=name, found=list(found.values()),
+		      steps={str(x[0]['date'])[:10] for mine in by.values() for x in mine.values()})
 	if never:
-		never.sort(key=lambda x: (x[1][3], x[0]))
-		n, (_, days, of, _) = never[0]
-		_warn(f'No step of {_name_of(spec)} has data on half of its {what} in {n}{f" and {len(never) - 1} more" if len(never) > 1 else ""} (at most on {days} of '
-		      f'{of} days, from the first to the last one): the values are those of a part of the {what}, maybe not the same one in every step.',
-		      DaysInPartWarning)
+		_tell(_never_half, spec=spec, never=never)
 	out = [dict({k: v for k, v in r.items() if k != 'seen'}, **({'low_coverage': 1} if id(r) in found else {})) for r in rows]
 	return out, [dict(_partial_step(r, name[id(r)], (str(r['date'])[:10], end[str(r['date'])[:10]]), step, False, spec.get('season')),
 	                  data_from=r['seen'][0], data_to=r['seen'][1]) for r in rows if id(r) in found]
+
+
+def _days_warning(each, zones):
+	"""The warning of the steps found with data on a part of their days (days_in_part): EACH and ZONES as in _tell. Those of several
+	zones are one: the steps that all the zones share, with the dates of the zone that sees the fewest days, and the others of each
+	zone (_by_zone)."""
+	x = each[0]
+	spec, step, end = x['spec'], x['step'], x['end']
+	what = 'season' if spec.get('season') else 'year'
+	of, seen, mine = {}, {}, {n: set() for n in (zones or {}).values()}
+	for y in each:
+		for r, n, days, share in y['found']:
+			day, name = str(r['date'])[:10], y['name'][id(r)]
+			if day not in of or share < of[day][3]:  # of each step, the region that sees the fewest of its days
+				of[day] = (r, n, days, share, zones[name] if zones else name)
+			seen.setdefault(day, set()).add(tuple(r['seen']))
+			if zones:
+				mine[zones[name]].add(day)
+
+	def label(day):
+		return step_label(day, end[day], step, spec.get('season'))
+	shown, shared, others = _by_zone(mine, label) if zones else (of, False, '')
+	several = len(x['regions']) > 1
+	total = len(set().union(*(y['steps'] for y in each)))
+	first = sorted(shown, key=lambda d: (of[d][3], d))[:PART_NAMED]
+
+	def named(day):
+		r, n, days, _, name = of[day]
+		prefix = f'{name}: ' if several or zones and len(seen[day]) > 1 else ''  # (the same dates in every zone: those of all of them)
+		return f"{label(day)} ({prefix}{r['seen'][0]} to {r['seen'][1]}, {n} of its {days} days)"
+	more = f', and {len(shown) - PART_NAMED} more with more days' if len(shown) > PART_NAMED else ''
+	where = ' in all the zones' if shared else f' in {_some(True, zones)}' if several or zones else ''
+	has, one = len(shown) == 1, len(of) == 1
+	advice = DAYS_ADVICE[x['left_out']].format(it='it' if one else 'them', it_is='it is' if one else 'they are')
+	_warn(f'{len(shown)} of the {total} steps of {_name_of(spec)} {"has" if has else "have"} data on only a part of {"its" if has else "their"} '
+	      f'{what}{"" if has else "s"}{where}: {", ".join(named(d) for d in sorted(first))}{more}. {others}{"Its value is that" if one else "Their values are those"} '
+	      f'of those days, maybe of another time of the year, and may look like a change: {advice}{_fill_advice(spec, [(d, end[d]) for d in of])}',
+	      DaysInPartWarning)
+
+
+def _never_half(each, zones):
+	"""The warning of the regions none of whose steps has data on half of its days (days_in_part): EACH and ZONES as in _tell."""
+	spec = each[0]['spec']
+	what = 'season' if spec.get('season') else 'year'
+	never = sorted((y for x in each for y in x['never']), key=lambda y: (y[1][3], y[0]))
+	n, (_, days, of, _) = never[0]
+	_warn(f'No step of {_name_of(spec)} has data on half of its {what} in {zones[n] if zones else n}{f" and {len(never) - 1} more" if len(never) > 1 else ""} (at most on {days} of '
+	      f'{of} days, from the first to the last one): the values are those of a part of the {what}, maybe not the same one in every step.',
+	      DaysInPartWarning)
 
 
 # With the filter of aerosols, a warning when the steps of Landsat 8 and 9 see on average this fraction of a region less than
@@ -1567,6 +1708,15 @@ AEROSOLS_LOST = 0.03
 class AerosolsFilterWarning(DataDatesWarning):
 	"""The filter of aerosols, that only Landsat 8 and 9 have, may leave their steps with less of the region than those of
 	Landsat 5 and 7 (see aerosols_warning): a DataDatesWarning, so that the tools show it with the warnings of the periods."""
+
+
+# The warnings that may change what is concluded from a result, in the order in which the tools give them: first those of its test and
+# of how its values are summarized, then those of what it is compared with, and those of a change that is not of the surface
+FIRST = (AutocorrelationWarning, MetricWarning, TrendChangeWarning, CombinedKendallWarning, NothingSignificantWarning, BreaksWarning,
+         ControlFitWarning, ControlChangeWarning, PlaceboWarning, ControlBalanceWarning, ControlPixelsWarning, ControlFiresWarning,
+         RecoveryReferenceWarning, AnomalyReferenceWarning, SampleSizeWarning, LowCoverageWarning, BurnNoDataWarning, LandsatSensorsWarning, OrbitDriftWarning,
+         LandsatHourWarning, TideWarning, ValidAreaWarning, OpenWaterMeanWarning, LandInRegionWarning, PixelFilterWarning)
+LAST = (Landsat7Warning, FaultyScenesWarning)  # the notes about the sensors
 
 
 def aerosols_warning(spec, rows, steps):
@@ -1599,14 +1749,18 @@ def aerosols_warning(spec, rows, steps):
 			old, now = (sum(g[k]) / len(g[k]) for k in (False, True))
 			if old - now > AEROSOLS_LOST:
 				lost.append((now - old, n, old, now))
-	if not lost:
-		return None
+	return _tell(_aerosols_lost, spec=spec, lost=lost) if lost else None
+
+
+def _aerosols_lost(each, zones):
+	"""The warning of aerosols_warning: EACH and ZONES as in _tell."""
+	lost = [y for x in each for y in x['lost']]
 	_, n, old, now = min(lost)
-	more = f" (and less also in {len(lost) - 1} more region{'s' if len(lost) > 2 else ''})" if len(lost) > 1 else ''
-	return _warn(f'The steps of Landsat 8 and 9 of {_name_of(spec)} have data on {now:.0%} of {n} on average, and those of Landsat 5 '
-	             f'and 7 on {old:.0%}{more}. The aerosols filter, on, may be the cause: only Landsat 8 and 9 have it, and it also '
-	             'removes some land covers (greenhouses, salt pans, water, shaded slopes), so a part of a change between both may come '
-	             f"from the pixels lost. See if the result holds without it: {how_off('aerosols')}.", AerosolsFilterWarning)
+	more = f" (and less also in {len(lost) - 1} more {'zone' if zones else 'region'}{'s' if len(lost) > 2 else ''})" if len(lost) > 1 else ''
+	return _warn(f"The steps of Landsat 8 and 9 of {_name_of(each[0]['spec'])} have data on {now:.0%} of {zones[n] if zones else n} on average, and those of Landsat 5 "
+	      f'and 7 on {old:.0%}{more}. The aerosols filter, on, may be the cause: only Landsat 8 and 9 have it, and it also '
+	      'removes some land covers (greenhouses, salt pans, water, shaded slopes), so a part of a change between both may come '
+	      f"from the pixels lost. See if the result holds without it: {how_off('aerosols')}.", AerosolsFilterWarning)
 
 
 def _of_water(spec):
@@ -1747,20 +1901,21 @@ def _losses(spec, name, region, steps, scale=None):
 	return None
 
 
-def _lost_text(spec, low, region, steps, scale=None):
+def _lost_text(spec, low, region, steps, scale=None, zones=None):
 	"""lost_text of the first region of LOW ([(name, fraction with data)], the lowest one first) over STEPS ({name: [(first
 	day, day after the last)]}), in Earth Engine with REGION (the ee.FeatureCollection); or _why_no_data if it cannot be
-	computed (_losses)."""
+	computed (_losses). ZONES: the names of the zones in the text."""
 	name = low[0][0]
 	lost = _losses(spec, name, region, steps.get(name), scale)
-	return lost_text(spec, name, lost) if lost else _why_no_data(spec)
+	return lost_text(spec, zones[name] if zones else name, lost) if lost else _why_no_data(spec)
 
 
-def _lowest_text(spec, found, bounds, step, name, region, scale=None):
+def _lowest_text(spec, found, bounds, step, name, region, scale=None, zones=None, one=None):
 	"""What the warning of the steps FOUND (rows) seen in part adds of the lowest one alone, a request to Earth Engine: the pixel
 	filter that removes most of its region and how to turn it off (lost_text). '' without an answer (_losses), or when the
 	filters are not what its coverage depends on (another cause: the pixels without a mean of common_pixels, a sum without
-	enough images, or a mask that is a result: masks_are_data)."""
+	enough images, or a mask that is a result: masks_are_data). ZONES: the names of the zones in the text; ONE: whether the warning
+	names only one step (by default, those of FOUND)."""
 	if masks_are_data(spec):
 		return ''
 	seen = [r for r in found if r['coverage'] > 0]
@@ -1771,15 +1926,17 @@ def _lowest_text(spec, found, bounds, step, name, region, scale=None):
 	lost = _losses(spec, name[id(r)], region, [window], scale)
 	if not lost or abs(lost['now'] - r['coverage']) >= FILTER_LOSS:
 		return ''
-	text = lost_text(spec, name[id(r)], lost)
-	one = len({str(x['date'])[:10] for x in found}) == 1
+	text = lost_text(spec, zones[name[id(r)]] if zones else name[id(r)], lost)
+	one = len({str(x['date'])[:10] for x in found}) == 1 if one is None else one
 	return f" In {step_label(*window, step, spec.get('season'))}{'' if one else ', the lowest one'}: {text[0].lower()}{text[1:]}"
 
 
-def _low_names(low):
-	"""The regions of LOW ([(name, fraction with data)]) in a warning: '11% of Tabernas, 40% of Baza and 2 more regions'."""
+def _low_names(low, zones=None):
+	"""The regions of LOW ([(name, fraction with data)]) in a warning: '11% of Tabernas, 40% of Baza and 2 more regions'; or its
+	ZONES, with their names."""
 	more = len(low) - PART_NAMED
-	return ', '.join(f'{c:.0%} of {n}' for n, c in low[:PART_NAMED]) + (f" and {more} more region{'s' if more > 1 else ''}" if more > 0 else '')
+	return ', '.join(f'{c:.0%} of {zones[n] if zones else n}' for n, c in low[:PART_NAMED]) + (
+		f" and {more} more {'zone' if zones else 'region'}{'s' if more > 1 else ''}" if more > 0 else '')
 
 
 def never_whole_warning(spec, best, least, default, region=None, steps=None, scale=None):
@@ -1791,9 +1948,16 @@ def never_whole_warning(spec, best, least, default, region=None, steps=None, sca
 	top = least if default else timeseries.LOW_COVERAGE
 	low = sorted(((n, c) for n, c in best.items() if 0 < c < top and (default or c >= (least or 0))), key=lambda x: (x[1], x[0]))
 	if low:
-		_warn(f'No step of {_name_of(spec)} has data on more than {_low_names(low)}: the values are those of that part, and may '
-		      f"not be those of the whole region{', and the coverage of each step is compared with it' if default else ''}. "
-		      + _lost_text(spec, low, region, {n: [s] for n, s in (steps or {}).items()}, scale), PartialCoverageWarning)
+		_tell(_never_whole, spec=spec, low=low, default=default, region=region, steps={n: [s] for n, s in (steps or {}).items()}, scale=scale)
+
+
+def _never_whole(each, zones):
+	"""The warning of never_whole_warning: EACH and ZONES as in _tell."""
+	x = min(each, key=lambda x: (x['low'][0][1], x['low'][0][0]))  # that of the lowest one
+	low = sorted((y for x in each for y in x['low']), key=lambda y: (y[1], y[0]))
+	_warn(f"No step of {_name_of(x['spec'])} has data on more than {_low_names(low, zones)}: the values are those of that part, and may "
+	      f"not be those of the whole {'zone' if zones else 'region'}{', and the coverage of each step is compared with it' if x['default'] else ''}. "
+	      + _lost_text(x['spec'], x['low'], x['region'], x['steps'], x['scale'], zones), PartialCoverageWarning)
 
 
 def low_coverage_warning(spec, cover, region=None, scale=None):
@@ -1829,25 +1993,28 @@ def _partial_step(row, name, bounds, step, left, season=None):
 	        **({'period': row['period']} if row.get('period') else {})}
 
 
-def _no_data_text(spec, found, bounds, step, name):
-	"""The text of the warning of the rows FOUND without any pixel with data over their region, in steps with images of others or
-	with images whose pixels the filters removed (seen_in_part)."""
-	of = {}
-	for r in found:
-		of.setdefault(str(r['date'])[:10], []).append(name[id(r)])
-	every = sorted(set(name.values()))
+def _no_data_warning(each, zones):
+	"""The warning of the rows found without any pixel with data over their region, in steps with images of others or with images
+	whose pixels the filters removed (seen_in_part): EACH and ZONES as in _tell."""
+	spec, step, bounds, of = each[0]['spec'], each[0]['step'], {}, {}
+	for x in each:
+		bounds.update(x['bounds'])
+		for r in x['found']:
+			n = x['name'][id(r)]
+			of.setdefault(str(r['date'])[:10], []).append(zones[n] if zones else n)
+	every = sorted(zones.values() if zones else set(each[0]['name'].values()))
 
 	def where(names):
 		names = sorted(set(names))
 		return '' if len(every) == 1 else f" ({', '.join(names[:3])}{f' and {len(names) - 3} more' if len(names) > 3 else ''})"
 	days = sorted(of)
 	many = len(days) > 1
-	return (f"{_name_of(spec)} has no data over {'the region' if len(every) == 1 else 'some of the regions'} in {len(days)} "
+	_warn(f"{_name_of(spec)} has no data over {_some(len(every) > 1, zones)} in {len(days)} "
 	        f"step{'s' if many else ''}, which {'have' if many else 'has'} no value: "
 	        + ', '.join(step_label(*bounds[d], step, spec.get('season')) + where(of[d]) for d in days[:MANY_STEPS])
 	        + (f' and {len(days) - MANY_STEPS} more' if len(days) > MANY_STEPS else '')
 	        + '. There are no images of it, or the pixel filters removed all their pixels.'
-	        + _fill_advice(spec, [bounds[d] for d in days]))
+	        + _fill_advice(spec, [bounds[d] for d in days]), PartialCoverageWarning)
 
 
 def jump(found, covered, name):
@@ -1903,40 +2070,87 @@ def _most_left_out(found, covered, bounds, step, least, default, name, can_commo
 	return text + (f": {' or '.join([', '.join(ways[:-1]), ways[-1]] if len(ways) > 1 else ways)} would keep more of them" if ways else '') + '.'
 
 
-def _part_text(spec, found, covered, bounds, step, least, default, keep, left_out, name, stat=None, common=False):
-	"""The text of the warning of the steps FOUND (rows) seen in part (seen_in_part)."""
-	by = {}
-	for r in found:
-		day = str(r['date'])[:10]
-		by[day] = min(by.get(day, 1), r['coverage'])
-	first = sorted(by, key=lambda d: (by[d], d))[:PART_NAMED]
-	named = ', '.join(f"{step_label(*bounds[d], step, spec.get('season'))} ({share_text(by[d], least)})" for d in sorted(first))
-	more = f', and {len(by) - PART_NAMED} more with a greater coverage' if len(by) > PART_NAMED else ''
-	regions = {name[id(r)] for r in covered}
-	where = 'the region' if len(regions) == 1 else 'some of the regions'
+def _part_warning(each, zones):
+	"""The warning of the steps found (rows) seen in part (seen_in_part): EACH and ZONES as in _tell. Those of several zones are one:
+	the steps that all the zones share, the others of each zone (_by_zone), and the advice once, for the lowest step of all."""
+	x = each[0]
+	spec, step, least, default, keep = (x[k] for k in ('spec', 'step', 'least', 'default', 'keep'))
+	bounds, by, of = {}, {}, {n: set() for n in (zones or {}).values()}
+	for y in each:
+		bounds.update(y['bounds'])
+		for r in y['found']:
+			day = str(r['date'])[:10]
+			by[day] = min(by.get(day, 1), r['coverage'])
+			if zones:
+				of[zones[y['name'][id(r)]]].add(day)
+
+	def label(day):
+		return step_label(*bounds[day], step, spec.get('season'))
+	days, shared, others = _by_zone(of, label) if zones else (by, False, '')
+	first = sorted(days, key=lambda d: (by[d], d))[:PART_NAMED]
+	named = ', '.join(f'{label(d)} ({share_text(by[d], least)})' for d in sorted(first))
+	more = f', and {len(days) - PART_NAMED} more with a greater coverage' if len(days) > PART_NAMED else ''
+	regions = {y['name'][id(r)] for y in each for r in y['covered']}
+	where = 'every zone' if shared else _some(zones or len(regions) > 1, zones)
+	total = len({str(r['date'])[:10] for y in each for r in y['covered']})
+	text = (f'{len(days)} of the {total} steps of {_name_of(spec)} {"has" if len(days) == 1 else "have"} data on less than {round(100 * least, 1):g}% of '
+	        f'{where}{" (of what its best step sees)" if default else ""}: {named}{more}. {others}')
 	one = len(by) == 1
-	total = len({str(r['date'])[:10] for r in covered})
-	text = (f'{len(by)} of the {total} steps of {_name_of(spec)} {"has" if one else "have"} data on less than {round(100 * least, 1):g}% of '
-	        f'{where}{" (of what its best step sees)" if default else ""}: {named}{more}. ')
 	its = 'Its value is that' if one else 'Their values are those'
 	unlike = 'which may not be like the others' if _of_water(spec) else 'which may be the driest or the greenest ones'
 	if not keep:
 		text += (f'{its} of the pixels seen, {unlike}, so {"it is" if one else "they are"} left '
 		         'out (min_coverage: another fraction, of all the pixels, or 0 to keep them all).')
-		text += _most_left_out(found, covered, bounds, step, least, default, name,
-		                       str(stat or 'mean').strip().lower() == 'mean' and step != 'daily', common, spec.get('season'))
+		text += _half_text(each, zones)
 		if step == 'monthly':  # e.g. the winter of a mountain with snow
-			left = {id(r) for r in found}
-			valued = [r for r in covered if r.get('value') is not None]
-			gone = sorted({str(r['date'])[5:7] for r in valued} - {str(r['date'])[5:7] for r in valued if id(r) not in left})
-			if gone:
-				text += f" No year is left of month{'s' if len(gone) > 1 else ''} {', '.join(gone)}."
-	elif left_out:  # an analysis that compares steps, of data whose mask may be a result
+			apart = _apart(each) if zones else each
+			gone = [_months_gone(y) for y in apart]
+			months = sorted(set().union(*gone))
+			if months:
+				every = not zones or len(apart) == len(zones) and all(g == set(months) for g in gone)
+				text += f" No year is left of month{'s' if len(months) > 1 else ''} {', '.join(months)}{'' if every else ' in some of the zones'}."
+	elif x['left_out']:  # an analysis that compares steps, of data whose mask may be a result
 		text += (f'{"It is" if one else "They are"} not left out, because here a pixel without data may be a result, not a gap: '
 		         'give min_coverage to leave them out.')
 	else:
 		text += f'{its} of the pixels seen, {unlike}: do not compare {"it" if one else "them"} with the others.'
-	return text + _fill_advice(spec, [bounds[d] for d in by])
+	seen = [y for y in each if any(r['coverage'] > 0 for r in y['found'])]
+	low = min(seen, key=lambda y: min(r['coverage'] for r in y['found'] if r['coverage'] > 0)) if seen else x  # that of the lowest step
+	_warn(text + _fill_advice(spec, [bounds[d] for d in by])
+	      + _lowest_text(low['spec'], low['found'], low['bounds'], step, low['name'], low['region'], low['scale'], zones, one), PartialCoverageWarning)
+
+
+def _apart(each):
+	"""What _part_warning found in EACH call, one for each zone: a call has that of several regions."""
+	out = []
+	for x in each:
+		for n in dict.fromkeys(x['name'][id(r)] for r in x['found']):
+			out.append(dict(x, **{k: [r for r in x[k] if x['name'][id(r)] == n] for k in ('found', 'covered')}))
+	return out
+
+
+def _months_gone(found):
+	"""The months ('01') of the rows covered of what _part_warning FOUND in which no year is left."""
+	left = {id(r) for r in found['found']}
+	valued = [r for r in found['covered'] if r.get('value') is not None]
+	return {str(r['date'])[5:7] for r in valued} - {str(r['date'])[5:7] for r in valued if id(r) not in left}
+
+
+def _half_text(each, zones):
+	"""_most_left_out of what _part_warning found: EACH and ZONES as in _tell. Of several zones, that of the one that loses most of
+	its steps, with its name and how many more have such a text."""
+	said = []
+	for x in _apart(each) if zones else each:
+		text = _most_left_out(x['found'], x['covered'], x['bounds'], x['step'], x['least'], x['default'], x['name'],
+		                      str(x['stat'] or 'mean').strip().lower() == 'mean' and x['step'] != 'daily', x['common'], x['spec'].get('season'))
+		if text:
+			said.append((-len(x['found']) / len(x['covered']), x['name'][id(x['found'][0])], text))
+	if not said or not zones:
+		return said[0][2] if said else ''
+	_, name, text = min(said)
+	more = len(said) - 1
+	text = text.strip()
+	return f" In {zones[name]}{f' and {more} more' if more else ''}: {text[0].lower()}{text[1:]}"
 
 
 def _add_satellites(spec, items, bounds, region, numbered=()):

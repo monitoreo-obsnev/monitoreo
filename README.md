@@ -104,6 +104,15 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
+### Unreleased
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app** (fix): A table of trends by zones gives one warning of each kind for all the zones, with the years that they share and only the differences of each one. It repeated the same years for each zone: a trend of the NDVI of Landsat by 6 land covers in Somiedo gave 16 warnings and 1,956 words, and now 7 and 686; one by 4 elevation bands, 12 and 1,484, and now 6 and 622. The values, the trends and the list of every step of each zone (`partial_steps`) are the same.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app, Results viewer**: The warnings of a result come in the order of what they change: first those that may change its conclusion (a trend that is not significant with MK-AR1, one that depends on the mean or the median of each year), then how much of the region and of the days has data, and last the notes about the sensors. The one of MK-AR1 was the last of 12. In the answers of the Python package and the MCP server, `main_warnings` is how many of the first ones may change the conclusion.
+- **Command line**: The warnings come together at the end of the computation, in that order. They came while it ran.
+- **Assistant**: Under a result, the warnings that may change its conclusion stay in sight, and the others are folded in one line («Result 2: 6 more warnings about the data»).
+- **QGIS plugin** (fix): In the window of the trends by zones, the chart has more height from the start (from 307 to 510 pixels in a screen of 800), and the table of the trends and that of the differences are in two tabs. Its legend could not be read.
+- **QGIS plugin** (fix): The empty field **Project** says «shared account», and its tooltip explains it. Its text was cut («empty: shar...»).
+- **Field app**: Version 0.5.25, with the changes of this release.
+
 ### [v0.3.167](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.167) · 2027-01-02 · package 0.3.177
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin** (fix): The search of burnt areas by place also finds those of 2000 to 2015, which EFFIS only serves by country: they are asked by country, and those whose perimeter touches the region are kept. It gave an empty list without a warning: for Garajonay in 2012 it now finds the fire of 2,306 ha (ID 8639). A warning says which years could not be searched, those before 2000 or those for which EFFIS did not answer. The control ring looks for the other fires from 2000 too.
 - **QGIS plugin**: The list **Burnt area (EFFIS)** takes the ID of a fire, or several (`203085, 50364`), without a search, and the map goes to it. The message of a search without results says the years searched.

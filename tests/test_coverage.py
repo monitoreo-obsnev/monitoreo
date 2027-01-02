@@ -437,24 +437,21 @@ def test_the_help_says_what_is_refused():
 def test_the_command_line_shows_them_as_warnings(capsys):
 	from monitoreo import cli
 	shown = warnings.showwarning
-	try:
-		cli._data_warnings()
-		with warnings.catch_warnings():
-			warnings.simplefilter('always')
-			warnings.showwarning = warnings.showwarning  # catch_warnings keeps the one of cli
+	with warnings.catch_warnings():
+		warnings.simplefilter('always')
+		with cli._data_warnings():
 			services.make_spec('NDVI', 'Sentinel-2', '2016-06-01', '2026-12-31')
-	finally:
-		warnings.showwarning = shown
+			assert not capsys.readouterr().err  # they wait, to come in order
+	assert warnings.showwarning is shown
 	assert 'WARNING: The images of COPERNICUS/S2_SR_HARMONIZED' in capsys.readouterr().err
-	try:  # and that of Landsat not harmonized
-		cli._data_warnings()
-		with warnings.catch_warnings():
-			warnings.simplefilter('always')
-			warnings.showwarning = warnings.showwarning
+	with warnings.catch_warnings(), pytest.raises(KeyboardInterrupt):  # and that of Landsat not harmonized, first; also if it stops
+		warnings.simplefilter('always')
+		with cli._data_warnings():
+			services.make_spec('NDVI', 'Sentinel-2', '2016-06-01', '2026-12-31')
 			services.make_spec('NDSI', 'Landsat', '1990-01-01', '2020-12-31')
-	finally:
-		warnings.showwarning = shown
-	assert f'WARNING: NDSI (Landsat) {ACROSS}' in capsys.readouterr().err
+			raise KeyboardInterrupt
+	err = capsys.readouterr().err
+	assert f'WARNING: NDSI (Landsat) {ACROSS}' in err and err.index(ACROSS) < err.index('S2_SR_HARMONIZED')
 
 
 # The Earth Engine app (gee/core.js), in Node: the same checks and texts as the package --------------------------------
