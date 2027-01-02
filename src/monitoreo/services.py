@@ -3346,7 +3346,7 @@ def map_layer(region, variable=None, sensor=None, start=None, end=None, metric='
 	if variables.is_categorical(spec):  # class codes: the colour of each class, and the legend of those in the region
 		vis, legend = _class_map(spec, regions)
 		out = {'url': maps.tile_url(img, vis), 'min': None, 'max': None, 'palette': None, 'classes': legend,
-		       'name': _named(spec, metric), 'unit': _unit(spec), 'bounds': _bounds(regions), 'thumbnail': None,
+		       'name': _named(spec, metric), 'unit': _unit(spec), **_extent(regions), 'thumbnail': None,
 		       **({} if quick else _no_data(spec, img, regions, res))}
 		return _preview(out, whole, vis, regions, res, thumbnail, clip, grey=spec)
 	entry, counted = ramp_entry(spec), {}
@@ -3356,7 +3356,7 @@ def map_layer(region, variable=None, sensor=None, start=None, end=None, metric='
 	                               compute=not quick or entry is None or spread(spec), percentiles=percentiles,
 	                               describe=True, counted=counted, kept=_kept_mask(spec, regions, res))
 	out = dict(vis, url=maps.tile_url(img, vis), stretch=stretch, name=_named(spec, metric), unit=_unit(spec),
-	           bounds=_bounds(regions), thumbnail=None, **({} if quick else _no_data(spec, img, regions, res, counted)))
+	           thumbnail=None, **_extent(regions), **({} if quick else _no_data(spec, img, regions, res, counted)))
 	return _preview(out, whole, vis, regions, res, thumbnail, clip, grey=spec)
 
 
@@ -3496,7 +3496,7 @@ def rgb_map(region, variable=None, sensor=None, start=None, end=None, metric='me
 	vis, stretch = maps.rgb_vis(img, regions.geometry(), res, vmin, vmax, compute=not quick, percentiles=percentiles,
 	                            describe=True)
 	out = dict(vis, url=maps.tile_url(img, vis), stretch=stretch, name=_rgb_name(spec, metric), unit=catalog.RGB_UNIT,
-	           bounds=_bounds(regions), thumbnail=None)
+	           thumbnail=None, **_extent(regions))
 	return _preview(out, whole, vis, regions, res, thumbnail, clip)
 
 
@@ -3524,6 +3524,33 @@ def _bounds(regions):
 	"""[west, south, east, north] (degrees) of REGIONS."""
 	ring = regions.geometry().bounds(1).getInfo()['coordinates'][0]
 	return [min(p[0] for p in ring), min(p[1] for p in ring), max(p[0] for p in ring), max(p[1] for p in ring)]
+
+
+MAX_EXTENTS = 200  # regions whose bounds a map gives, for the list of the map of the assistant
+
+
+def _extent(regions):
+	"""The bounds of REGIONS in the answer of a map, {'bounds': [w, s, e, n]}; for the assistant, whose map goes to each region,
+	with two or more (and MAX_EXTENTS at most) also 'extents': [{'name', 'bounds'}], in the same request. Two features with the
+	same name are one region."""
+	if app() != 'assistant':
+		return {'bounds': _bounds(regions)}
+	each = regions.toList(MAX_EXTENTS + 1).map(
+		lambda f: ee.List([ee.Feature(f).get('name'), ee.Feature(f).geometry(1).bounds(1).coordinates()]))
+	try:
+		found = ee.Dictionary({'all': regions.geometry().bounds(1).coordinates(), 'each': each}).getInfo()
+	except ee.EEException:  # the list is an extra: the map has its bounds anyway
+		return {'bounds': _bounds(regions)}
+	box = lambda ring: [f(p[i] for p in ring) for f, i in ((min, 0), (min, 1), (max, 0), (max, 1))]  # noqa: E731
+	out, boxes = {'bounds': box(found['all'][0])}, {}
+	if len(found['each']) <= MAX_EXTENTS:
+		for name, rings in found['each']:
+			if name not in (None, '') and rings:
+				boxes.setdefault(str(name), []).append(box(rings[0]))
+		if len(boxes) > 1:
+			out['extents'] = [{'name': k, 'bounds': [f(b[i] for b in v) for i, f in enumerate((min, min, max, max))]}
+			                  for k, v in boxes.items()]
+	return out
 
 
 def variable_entry(spec):
@@ -4423,7 +4450,7 @@ def class_map(region, variable=None, sensor=None, start=None, end=None, metric=N
 	shown = img.clipToCollection(regions) if clip else img
 	out = {'url': maps.tile_url(shown, vis), 'classes': [
 		{'value': code, 'label': label, 'color': f'#{colour}'} for (code, label, _), colour in zip(c['legend'], palette)],
-		'bounds': _bounds(regions), 'mode': c['mode'], 'name': c['title'], 'unit': c['unit'], 'scale': c['scale'],
+		**_extent(regions), 'mode': c['mode'], 'name': c['title'], 'unit': c['unit'], 'scale': c['scale'],
 		'thumbnail': None, **({'fdr': c['fdr']} if c.get('fdr') else {})}
 	return _preview(out, img, vis, regions, c['scale'], thumbnail, clip)
 
@@ -5174,7 +5201,7 @@ def trend_map(region, variable=None, sensor=None, start=None, end=None, step='an
 	if palette:
 		vis['palette'] = maps.ramp(None, palette)
 	unit = _unit(spec)
-	out = dict(vis, url=maps.tile_url(band, vis), stretch=stretch, name=f'{name}: {output}', bounds=_bounds(regions),
+	out = dict(vis, url=maps.tile_url(band, vis), stretch=stretch, name=f'{name}: {output}', **_extent(regions),
 	           thumbnail=None, **({'fdr': fdr_info} if fdr_info else {}), **few,
 	           unit=(f'{unit} / year' if unit else '') if output == 'slope' else unit if output == 'intercept' else '')
 	out.update(_no_colours(nothing))
@@ -5607,7 +5634,7 @@ def compare_map(region, variable=None, sensor=None, start=None, end=None, other_
 	if palette:
 		vis['palette'] = maps.ramp(None, palette)
 	out = dict(vis, url=maps.tile_url(diff, vis), stretch=stretch, name=name if z else f'{name}: difference',
-	           unit='[unitless]' if z else _unit(spec), bounds=_bounds(regions), thumbnail=None,
+	           unit='[unitless]' if z else _unit(spec), thumbnail=None, **_extent(regions),
 	           **({'fdr': fdr_info} if fdr_info else {}))
 	out.update(_no_colours(nothing, 'difference'))
 	if not fdr:  # with it, the pixels that are not significant have no colour either

@@ -367,7 +367,7 @@ def test_the_chart_of_the_changes_of_a_land_cover_map_has_its_spanish(monkeypatc
 
 def test_the_page_and_the_report_show_the_chart_in_their_language():
 	page = open(UI, encoding='utf-8').read()
-	assert "querySelectorAll('img[data-es]')" in page
+	assert "querySelectorAll('[data-es]')" in page and "if (x.tagName === 'IMG') x.src = x.dataset[uiLang];" in page
 	item = {'id': 1, 'tool': 'area_by_class', 'args': WATER, 'result': RESULT, 'title': 'Area', 'title_es': 'Superficie',
 	        'image': 'data:image/png;base64,EN', 'image_es': 'data:image/png;base64,ES'}
 	for lang, there, other in (('es', 'ES', 'EN'), ('en', 'EN', 'ES')):

@@ -6,7 +6,7 @@ El asistente es una forma más sencilla de usar el [servidor MCP](MCP): un chat 
 ordenador, con el modelo de lenguaje de MonitorEO, **Claude Sonnet 5.5** de Anthropic, que funciona en la nube a
 través de MonitorEO, sin instalar nada ni tener cuenta ni clave; o, si lo prefieres, con un modelo abierto que funciona
 en tu propio ordenador (con [Ollama](https://ollama.com)), que responde peor (ver [Qué modelo](#qué-modelo)). Le pides en lenguaje natural lo que quieres calcular, por ejemplo *"Serie mensual del NDVI en el
-Parque Nacional de Doñana en 2024"*. Los textos de la ventana pueden estar en español o en inglés: elígelo en la lista de idioma de arriba a la derecha (**English** / **Español**), que se recuerda para la próxima vez (por defecto, el idioma de tu navegador). Puedes escribir en español o en inglés: el asistente responde en el idioma de cada pregunta. Con la ventana en español, los títulos de los resultados y sus tablas también están en español, y el asistente nombra los botones como los ves (**Consultar píxel**, **Comparar con**, **Crear informe**); este manual los nombra en inglés (**Query pixel**, **Compare with**, **Create report**). El informe tiene su propio idioma: ver [Informe](#informe). El asistente busca el área, elige la variable y el sensor, lanza el cálculo,
+Parque Nacional de Doñana en 2024"*. Los textos de la ventana pueden estar en español o en inglés: elígelo en la lista de idioma de arriba a la derecha (**English** / **Español**), que se recuerda para la próxima vez (por defecto, el idioma de tu navegador). Puedes escribir en español o en inglés: el asistente responde en el idioma de cada pregunta. Con la ventana en español, los títulos de los resultados, sus tablas, **Cómo se calcula** y las gráficas de las tendencias y de las superficies por clase también están en español, y el asistente nombra los botones como los ves (**Consultar píxel**, **Comparar con**, **Crear informe**); este manual los nombra en inglés (**Query pixel**, **Compare with**, **Create report**). El informe tiene su propio idioma: ver [Informe](#informe). El asistente busca el área, elige la variable y el sensor, lanza el cálculo,
 muestra los mapas de Earth Engine (pinchando en un píxel, su valor y su serie temporal) y reúne los resultados en un
 informe para imprimir o guardar en PDF.
 
@@ -730,6 +730,11 @@ tarjeta. Encima del mapa está su título completo: el nombre entero de la varia
 y el área (por ejemplo, *Map of Normalized Difference Vegetation Index (NDVI, Sentinel-2), 1 Jun 2024 - 31 Aug 2024 ·
 Doñana (Parque Nacional)*).
 
+Un mapa de **dos o más regiones** (un lugar y su control, varios espacios protegidos, tus parcelas) tiene al lado la lista
+**Ir a** (**Go to**): cada región, o **Todas las regiones**. Si están muy separadas (el conjunto es al menos 3 veces más ancho que la primera), el mapa se
+abre en la primera, porque en la vista de todas no se distinguiría ningún píxel; si están juntas, se abre con todas. Los
+colores son los mismos en todas las regiones, así que se pueden comparar al pasar de una a otra. Con más de 200 regiones no hay lista.
+
 El mapa que acompaña a una **serie** tiene su métrica, y su título y su leyenda la dicen: con una serie de totales
 anuales (`sum`), el mapa es el total de su último año completo; con una de totales mensuales, la media de los totales
 de sus 12 últimos meses completos.
@@ -952,7 +957,7 @@ largas, en un anexo al final; los valores están también en el CSV), el enlace 
 Python que lo reproduce. Al final van las referencias, los créditos de los datos, la cita de MonitorEO, la financiación
 y los logos. El informe no tiene ningún texto del modelo ni interpretación de los resultados. Un informe
 en español tiene en español sus textos, sus métodos y sus tablas, y los números con coma decimal; las clases de
-CORINE llevan su nombre en español. Los nombres de los lugares y de las clases de los otros mapas de cubierta del suelo, las
+CORINE llevan su nombre en español, y las gráficas de las tendencias y de las superficies por clase están en español. Los nombres de los lugares y de las clases de los otros mapas de cubierta del suelo, las
 referencias y el código de Python quedan como están en los datos.
 
 Para dejar algo fuera, pídelo en el chat antes de pulsar **Create report**: *"el informe solo con los resultados 2 y

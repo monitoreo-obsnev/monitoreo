@@ -2457,7 +2457,7 @@ def told(n, title):
 # what the model does not get of a result of TOLD: its references, manual and files (in its card), and its warnings and
 # partial steps, which it gets in words (warnings_text, partial_text)
 NOT_TOLD = ('title', 'references', 'credits', 'manual', 'readme', 'parameters', 'csv', 'episodes_csv', 'chart', 'file',
-            'yearly', 'url', 'thumbnail', 'episode_maps', 'colours', 'warnings', 'partial_steps', 'partial_steps_total')
+            'yearly', 'url', 'extents', 'thumbnail', 'episode_maps', 'colours', 'warnings', 'partial_steps', 'partial_steps_total')
 TOLD_COLUMNS = ('date', 'value', 'z', 'p_value', 'coverage')  # of each step of the anomalies
 
 
@@ -3858,7 +3858,7 @@ class Assistant:
 		if name in RESULTS + TOLD:
 			yield {'type': 'running', 'text': f'Computing in Google Earth Engine: {title}…',
 			       'text_es': f'Calculando en Google Earth Engine: {self.titled_es(tool, args) or title}…',
-			       'facts': _facts(tool, args, None, self.all_names())}
+			       **_both_facts(tool, args, None, self.all_names())}
 		elif name in TASKS:
 			yield {'type': 'status', 'text': ('Checking the export' if name == 'task_status' else
 			                                  'Starting the export to Google Drive') + '…'}
@@ -3955,8 +3955,8 @@ class Assistant:
 		more = [t for t in (text, unfinished(result, args) if tool == 'anomalies' else None, early_end(args, self.said(), tool)) if t]
 		if more and isinstance(result.get('warnings') or [], list):  # in its card, the report and what the model gets
 			result['warnings'] = [*(result.get('warnings') or []), *more]
-		if tool == 'area_by_class' and item['image'] and item['title_es']:  # its chart in Spanish, for the page and the report
-			item['image_es'] = await asyncio.to_thread(areas_chart_es, item)
+		if tool in CHARTS_ES and item['image'] and item['title_es']:  # its chart in Spanish, for the page and the report
+			item['image_es'] = await asyncio.to_thread(chart_es, item)
 		self.results.append(item)
 		if tool in ('compare_series', 'time_series'):
 			self.figures.append(item['id'])
@@ -4548,7 +4548,7 @@ class Assistant:
 		said = dict(result, warnings=[in_words(w) for w in warned]) if warned else result  # (the report keeps the code)
 		card = {'id': item['id'], 'title': item['title'], 'title_es': item.get('title_es'), 'image': item['image'],
 		        **({'image_es': item['image_es']} if item.get('image_es') else {}),
-		        'facts': _facts(tool, args, said, self.all_names()) + report.view_facts(item), 'table': None,
+		        **_both_facts(tool, args, said, self.all_names(), report.view_facts(item)), 'table': None,
 		        'files': [], 'legend': None, 'references': [], 'credits': [], 'manual': self.manual_links(item)}
 		if warned:  # as in its facts, and in Spanish: those without a translation stay in English
 			card['warnings'] = report.warnings_line(said['warnings'])
@@ -4686,6 +4686,7 @@ class Assistant:
 		               # with the value of the pixel (of the classes between breaks, that of the variable)
 		               'pixel': m['tool'] in ('map_layer', 'trend_map') or bool(m['tool'] == 'class_map' and m['args'].get('breaks')),
 		               **({'query': False} if m['tool'] == 'class_map' and m['args'].get('landcover') else {}),  # without a variable
+		               **_map_regions(m),
 		               'trend': m['tool'] == 'trend_map',  # with «Significant pixels only»: p < ALPHA, or this p or FDR
 		               **{k: float(v) for k, v in kept.items() if v}},
 		       'rgb': true_colour(m),
@@ -5580,13 +5581,16 @@ CLASS_ARGS = ('region', 'variable', 'sensor', 'start', 'end', 'season', 'quality
 ONLY_CLASSES = ('breaks', 'trend', 'step', 'part', 'alpha', 'test', 'fdr', 'min_years', 'scale', 'preview')
 
 
-def areas_chart_es(item):
-	"""The chart of the area by class ITEM in Spanish, as the URL of its data, or None: the page and the report have the
-	English one then."""
+CHARTS_ES = {'area_by_class': report_es.areas_chart, 'trend_table': report_es.trends_chart}  # the charts drawn in Spanish too
+
+
+def chart_es(item):
+	"""The chart of ITEM (an area by class or a trend: CHARTS_ES) in Spanish, as the URL of its data, or None: the page and the
+	report have the English one then."""
 	try:
-		png = report_es.areas_chart(item['result'], item['args'], item['title_es'])
+		png = CHARTS_ES[item['tool']](item['result'], item['args'], item['title_es'])
 	except Exception:  # a chart never takes the result away
-		_log({'tool': 'area_by_class', 'answer': f'(chart in Spanish of the result {item["id"]}) {traceback.format_exc(limit=3)}'})
+		_log({'tool': item['tool'], 'answer': f'(chart in Spanish of the result {item["id"]}) {traceback.format_exc(limit=3)}'})
 		return None
 	return png and 'data:image/png;base64,' + base64.b64encode(png).decode()
 
@@ -5649,6 +5653,13 @@ def legend_classes(classes):
 	return out
 
 
+def _map_regions(m):
+	"""{'regions': [{'name', 'bounds'}]} of the map M, for the list «Go to» of the page: each region of a map of two or more
+	(services._extent); or {}."""
+	found = m['result'].get('extents')
+	return {'regions': found} if isinstance(found, list) and len(found) > 1 else {}
+
+
 def no_data_legend(result):
 	"""The keys of a legend that say the share of the region without data in the map RESULT (its no_data), or {}."""
 	said = result.get('no_data') if isinstance(result, dict) else None
@@ -5684,6 +5695,18 @@ def _facts(name, args, result, names):
 		return report.item_facts(name, args, result, names)
 	except (KeyError, TypeError, ValueError):
 		return [(k, json.dumps(v, ensure_ascii=False)) for k, v in args.items()]
+
+
+def _both_facts(name, args, result, names, more=()):
+	"""How a result is computed (_facts, and MORE), for the page: {'facts': [(name, text)], 'facts_es': their texts in Spanish,
+	in the same order (report_es.fact, as the report writes them)}; a text without a translation stays in English."""
+	facts, spanish = [*_facts(name, args, result, names), *more], []
+	for label, text in facts:
+		try:
+			spanish.append(report_es.fact(label, text, args, result if isinstance(result, dict) else None, names)[1])
+		except Exception:  # a translation never takes the result away
+			spanish.append(text)
+	return {'facts': facts, 'facts_es': spanish}
 
 
 def _json(obj):

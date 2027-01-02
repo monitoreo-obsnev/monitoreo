@@ -1102,8 +1102,9 @@ def item_facts(tool, args, result=None, names=None):
 		z = args['zones']
 		zentry = _entry(z.get('variable') or z.get('index'), z.get('sensor'))
 		if z.get('landcover'):  # the broad land covers of a land cover map
+			from . import landcover
 			kept = [z['classes']] if isinstance(z.get('classes'), str) else z.get('classes')
-			facts.append(('Zones', zone_name(z) + (f" (only {', '.join(kept)})" if kept else
+			facts.append(('Zones', zone_name(z) + (f" (only {', '.join(landcover.label(k).lower() for k in kept)})" if kept else
 			                                       ': each broad land cover a zone, those with pixels in each feature')))
 		elif zentry and zentry.get('categorical'):  # the classes of a categorical layer
 			kept = classes_of(z.get('classes')) if not isinstance(z.get('classes'), (int, float)) else [z['classes']]
