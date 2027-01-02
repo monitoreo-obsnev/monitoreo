@@ -128,6 +128,7 @@ GDAL_MISSING = ('{what} needs GDAL (the Python package osgeo), which pip does no
                 'environment.yml){instead}')
 GDAL_INSTEAD = (', or give the region as GeoJSON ({"geojson": ...}), a bbox or a protected area '
                 'instead of a file')
+GDAL_INSTEAD_OF_PERIMETER = ', or give the region as GeoJSON ({"geojson": ...}), a bbox or a protected area'
 
 
 def is_gdal_missing(error):
@@ -140,13 +141,14 @@ def gdal_message(what='Reading or writing files (vector files, GeoTIFF)'):
 	return GDAL_MISSING.format(what=what, instead=GDAL_INSTEAD)
 
 
-def need_gdal(what='Writing a GeoTIFF'):
+def need_gdal(what='Writing a GeoTIFF', instead=''):
 	"""Raise ValueError if GDAL is not installed: called before computing by what needs it at the end, to write the
-	file of WHAT (without it, the error came after the computation)."""
+	file of WHAT (without it, the error came after the computation), or before downloading what it reads. INSTEAD: what to do
+	without it, at the end of the message."""
 	try:
 		from osgeo import gdal  # noqa: F401
 	except ImportError:
-		raise ValueError(GDAL_MISSING.format(what=what, instead='')) from None
+		raise ValueError(GDAL_MISSING.format(what=what, instead=instead)) from None
 
 
 def _osr():

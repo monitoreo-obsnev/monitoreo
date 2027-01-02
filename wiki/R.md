@@ -555,6 +555,10 @@ m <- mo_burn_severity(mo_wdpa(389013), "2023-05-15", "2023-08-14", "2024-05-15",
                       sensor = "Modis", index = "RdNBR", collection = "MODIS/061/MYD09GA")  # MODIS Aqua, 500 m
 ```
 
+Las columnas `no_data_ha` y `no_data_percent` (también en `attr(d, "stats")`) son las hectáreas de la región sin datos en alguno de los
+dos periodos y su porcentaje: no están en las clases, y desde el 5 % sale un `warning()`
+([Conceptos](Conceptos#severidad-de-incendios-dnbr)).
+
 Con `index = "RdNBR"`, el dNBR relativo de Miller y Thode (2007) con las clases de severidad del artículo (ver
 [Conceptos](Conceptos#rdnbr-dnbr-relativo-miller-y-thode-2007)): el periodo después, alrededor de un año tras el
 incendio y en la misma época que el periodo antes. Solo el RdNBR se calcula también con MODIS (`sensor = "Modis"`,
@@ -724,7 +728,7 @@ x <- mo_run_parameters(p, csv = "ndvi_landsat.csv")
 | `mo_protected_areas()` | Buscar áreas protegidas de WDPA (`designation = "ramsar"`: solo sitios Ramsar) |
 | `mo_admin_units()` | Buscar unidades administrativas de FAO GAUL 2025, y los municipios de España (nivel 3). `mo_admin("Monachil", level = 3)` acepta también el nombre de un municipio de España (un error los lista si varios lo tienen) |
 | `mo_seas()` | Buscar océanos y mares (las áreas marinas de la OHI, Marine Regions) por su nombre en inglés, con su MRGID, sin Earth Engine ([más](Conceptos#océanos-y-mares)) |
-| `mo_burnt_areas()` | Áreas quemadas de EFFIS en una región (desde 2016) o un país (desde 2000), de mayor a menor ([perímetros oficiales](Conceptos#perímetros-oficiales)) |
+| `mo_burnt_areas()` | Áreas quemadas de EFFIS en una región o un país, desde 2000, de mayor a menor, con un `warning()` de los años que no se han podido buscar ([perímetros oficiales](Conceptos#perímetros-oficiales)) |
 | `mo_ems()`, `mo_effis()`, `mo_wfs()`, `mo_url()` | Perímetros oficiales como regiones: una activación de Copernicus EMS, áreas quemadas de EFFIS, una capa de un WFS, un fichero vectorial de la web |
 | `mo_wdpa()`, `mo_ecoregion()`, `mo_biome()`, `mo_country()`, `mo_admin()`, `mo_island()`, `mo_basin()`, `mo_sea()`, `mo_bbox()`, `mo_boxes()`, `mo_point()`, `mo_geojson()`, `mo_sf()` | Regiones (un bioma, también solo dentro de otra región: `mo_biome(12, within = mo_country("ESP"))`; un océano o mar por su MRGID o su nombre, o el mar de un punto: `mo_sea(3324)`, `mo_sea(lon = -2.5, lat = 36)`) |
 | `mo_time_series()`, `mo_plot()` | Serie temporal y su gráfica (con `doy`, una línea por año, o el perfil estacional de una o dos variables en dos ejes y) |

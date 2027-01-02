@@ -207,8 +207,10 @@ def ring_of_effis(monkeypatch):
 		got['zones'].append(opts['exclude'])
 		return None, [{'properties': {'name': n}, 'geometry': square} for n in control.NAMES], {'affected': 1.0, 'control': 2.0}
 
-	def find(*args):
+	def find(*args, notes=None):
 		got['asked'].append(args)
+		if notes is not None and str(args[3]) < '2016' and got.get('down'):
+			notes.append({'since': 2016, 'text': 'x'})
 		if isinstance(got['found'], Exception):
 			raise got['found']
 		return got['found']
@@ -265,11 +267,18 @@ def test_without_the_perimeters_of_the_other_fires_the_ring_keeps_them_and_says_
 	assert 'no se han excluido' in _es(texts[0])
 
 
-def test_the_fires_before_2016_are_said_not_to_be_looked_for(ring_of_effis):
-	assert control.effis_since_text('2016-01-01') is None
-	with pytest.warns(coverage.ControlFiresWarning, match='only has the burnt areas since 2016') as got:
-		services._ring(FIRE, True, None, ('2010-01-01', '2025-12-31'))
-	assert any('desde 2016' in _es(str(w.message)) for w in got if 'since 2016' in str(w.message))
+def test_the_fires_before_the_first_year_of_effis_are_said_not_to_be_looked_for(ring_of_effis):
+	"""EFFIS has burnt areas since 2000, whatever the service that gives them; since 2016 if that of the earlier ones fails."""
+	assert control.EFFIS_SINCE == perimeters.FIRST_YEAR
+	assert control.effis_since_text('2000-01-01') is None and control.effis_since_text('2010-01-01', 2016)
+	for start, down, since in (('1995-01-01', False, 2000), ('2010-01-01', False, None), ('2010-01-01', True, 2016)):
+		ring_of_effis['down'] = down
+		with warnings.catch_warnings(record=True) as caught:
+			warnings.simplefilter('always')
+			services._ring(FIRE, True, None, (start, '2025-12-31'))
+		texts = [t for t in _caught(caught, coverage.ControlFiresWarning) if 'only has the burnt areas since' in t]
+		assert len(texts) == (1 if since else 0), (start, down)
+		assert not since or (f'since {since}' in texts[0] and f'desde {since}' in _es(texts[0]))
 
 
 def test_the_assistant_leaves_out_the_other_fires_by_itself():

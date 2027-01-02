@@ -382,7 +382,9 @@ var CASES = {
 					hectares.features.forEach(function (f) {
 						rows = rows.concat(mo.severityTable(f.properties.groups, String(f.properties.name), 'en', 'RdNBR'));
 					});
-					done(null, {classes: rows, burned_ha: mo.burnedHa(rows), stats: mo.rdnbrTable(st.features)});
+					var answer = {classes: rows, burned_ha: mo.burnedHa(rows), stats: mo.rdnbrTable(st.features)};
+					if (c.warned) answer.warnings = [mo.burnNoDataWarning(before, rows)];  // the pixels without data
+					done(null, answer);
 				});
 			});
 		});

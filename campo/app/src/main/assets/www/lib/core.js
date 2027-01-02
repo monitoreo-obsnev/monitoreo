@@ -11327,7 +11327,9 @@ var MonitorEO = (function () {
 	// the RBR)
 	var RDNBR_RANGE = [-1.2, 1.2];
 	var RDNBR_MIN_NBR = 0.001;  // catalog.RDNBR_MIN_NBR: |NBR before| at least 0.001 (Howe et al. 2022)
-	var RDNBR_COLUMNS = ['region', 'class', 'label', 'rdnbr_min', 'rdnbr_max', 'ha'];  // services.RDNBR_COLUMNS
+	// services.BURN_COLUMNS and RDNBR_COLUMNS
+	var BURN_COLUMNS = ['region', 'class', 'label', 'dnbr_min', 'dnbr_max', 'ha', 'no_data_ha', 'no_data_percent'];
+	var RDNBR_COLUMNS = ['region', 'class', 'label', 'rdnbr_min', 'rdnbr_max', 'ha', 'no_data_ha', 'no_data_percent'];
 	// fire.CLASSES: the burn indices with classes: their classes, colours, the value from which a pixel is burned (or
 	// changed) and the name of the columns of the limits of their classes (dnbr_min and dnbr_max, rdnbr_min and
 	// rdnbr_max)
@@ -11460,9 +11462,8 @@ var MonitorEO = (function () {
 		var img = comparisonImage(before, after, regions.geometry()).clipToCollection(regions);
 		var dnbr = lessOffset(img.select('reference').subtract(img.select('other')).rename('dnbr'), offset);
 		var severity = classify(dnbr);
-		var hectares = ee.Image.pixelArea().divide(1e4).addBands(severity).updateMask(dnbr.mask());
-		var stats = hectares.reduceRegions({collection: regions, reducer: ee.Reducer.sum().group(1, 'class'),
-			scale: scale, crs: crs, tileScale: 4});
+		// the class NO_DATA, the pixels without data: severityTable takes it out
+		var stats = classHectares(withNoData(severity.toInt16(), whereMask(before, regions.geometry(), scale)), regions, scale, crs);
 		var bands = ['dnbr', 'severity', 'nbr_before', 'nbr_after'];
 		return {image: ee.Image.cat([dnbr, severity.toFloat(), img.select('reference'), img.select('other')]).rename(bands),
 			hectares: stats};
@@ -11472,7 +11473,7 @@ var MonitorEO = (function () {
 	// (ee.FeatureCollection of the regions with the statistics of the RBR and the hectares with values)}. BEFORE and
 	// AFTER are specs of the entry RBR of the catalog (103 Sentinel-2, 104 Landsat)
 	var RBR_OFFSET = 1.001;  // catalog.RBR_OFFSET: RBR = dNBR / (NBR before + 1.001)
-	var RBR_COLUMNS = ['region', 'mean', 'median', 'std', 'cv', 'p10', 'p90', 'min', 'max', 'ha'];
+	var RBR_COLUMNS = ['region', 'mean', 'median', 'std', 'cv', 'p10', 'p90', 'min', 'max', 'ha', 'no_data_ha', 'no_data_percent'];
 
 	// The statistics of services._rbr and services._rdnbr over each region (fire.stats_reducer): mean, median, standard
 	// deviation (and from it the coefficient of variation), percentiles 10 and 90, minimum and maximum of the index, and
@@ -11486,12 +11487,26 @@ var MonitorEO = (function () {
 			.combine(ee.Reducer.minMax(), '', true).combine(ee.Reducer.sum(), '', true);
 	}
 
+	// services._burn_stats: the burn index VALUE with the bands ha, the hectares of its pixels, and every, those of all the pixels
+	// (that the conditions keep: KEPT, or null)
+	function withAreas(value, kept) {
+		var area = ee.Image.pixelArea().divide(1e4);
+		return value.addBands(area.updateMask(value.mask()).rename('ha')).addBands((kept ? area.updateMask(kept) : area).rename('every'));
+	}
+
+	// fire.no_data_share: ROW with the hectares NONE without data and their percentage of TOTAL (null without area)
+	function withShare(row, none, total) {
+		row.no_data_ha = none;
+		row.no_data_percent = total ? 100 * none / total : null;
+		return row;
+	}
+
 	function burnRatio(before, after, regions, scale, crs, offset) {
 		var img = comparisonImage(before, after, regions.geometry()).clipToCollection(regions);
 		var pre = img.select('reference'), post = img.select('other');
 		var dnbr = lessOffset(pre.subtract(post).rename('dnbr'), offset);
 		var rbr = dnbr.divide(pre.add(RBR_OFFSET)).rename('rbr');  // fire.rbr
-		var stats = rbr.addBands(ee.Image.pixelArea().divide(1e4).updateMask(rbr.mask()).rename('ha')).reduceRegions({
+		var stats = withAreas(rbr, whereMask(before, regions.geometry(), scale)).reduceRegions({
 			collection: regions, reducer: burnStatsReducer(), scale: scale, crs: crs, tileScale: 4});
 		return {image: ee.Image.cat([rbr, dnbr, pre, post]).rename(['rbr', 'dnbr', 'nbr_before', 'nbr_after']),
 			stats: stats};
@@ -11501,9 +11516,9 @@ var MonitorEO = (function () {
 	function rbrTable(features) {
 		return features.map(function (f) {
 			var p = f.properties;
-			return {region: String(p.name), mean: p.rbr_mean, median: p.rbr_median, std: p.rbr_stdDev,
+			return withShare({region: String(p.name), mean: p.rbr_mean, median: p.rbr_median, std: p.rbr_stdDev,
 				cv: cvNumber(p.rbr_mean, p.rbr_stdDev), p10: p.rbr_p10, p90: p.rbr_p90, min: p.rbr_min, max: p.rbr_max,
-				ha: p.ha_sum || 0};
+				ha: p.ha_sum || 0}, Math.max(0, (p.every_sum || 0) - (p.ha_sum || 0)), p.every_sum);
 		});
 	}
 
@@ -11520,10 +11535,9 @@ var MonitorEO = (function () {
 		var dnbr = lessOffset(pre.subtract(post).rename('dnbr'), offset);
 		var value = rdnbr(dnbr, pre);
 		var severity = classify(value, 'RdNBR');
-		var ha = ee.Image.pixelArea().divide(1e4).updateMask(value.mask());
-		var hectares = ha.addBands(severity).reduceRegions({collection: regions,
-			reducer: ee.Reducer.sum().group(1, 'class'), scale: scale, crs: crs, tileScale: 4});
-		var stats = value.addBands(ha.rename('ha')).reduceRegions({collection: regions, reducer: burnStatsReducer(),
+		var kept = whereMask(before, regions.geometry(), scale);
+		var hectares = classHectares(withNoData(severity.toInt16(), kept), regions, scale, crs);
+		var stats = withAreas(value, kept).reduceRegions({collection: regions, reducer: burnStatsReducer(),
 			scale: scale, crs: crs, tileScale: 4});
 		var bands = ['rdnbr', 'severity', 'dnbr', 'nbr_before', 'nbr_after'];
 		return {image: ee.Image.cat([value, severity.toFloat(), dnbr, pre, post]).rename(bands), hectares: hectares,
@@ -11534,9 +11548,9 @@ var MonitorEO = (function () {
 	function rdnbrTable(features) {
 		return features.map(function (f) {
 			var p = f.properties;
-			return {region: String(p.name), mean: p.rdnbr_mean, median: p.rdnbr_median, std: p.rdnbr_stdDev,
+			return withShare({region: String(p.name), mean: p.rdnbr_mean, median: p.rdnbr_median, std: p.rdnbr_stdDev,
 				cv: cvNumber(p.rdnbr_mean, p.rdnbr_stdDev), p10: p.rdnbr_p10, p90: p.rdnbr_p90, min: p.rdnbr_min,
-				max: p.rdnbr_max, ha: p.ha_sum || 0};
+				max: p.rdnbr_max, ha: p.ha_sum || 0}, Math.max(0, (p.every_sum || 0) - (p.ha_sum || 0)), p.every_sum);
 		});
 	}
 
@@ -11561,18 +11575,19 @@ var MonitorEO = (function () {
 	}
 
 	// fire.table: rows of every class of INDEX ('dNBR', the default, or 'RdNBR') of a region from the GROUPS of the
-	// grouped sum of hectares: {region, class, label (in LANG), <key>_min, <key>_max, ha} (key: dnbr or rdnbr)
+	// grouped sum of hectares: {region, class, label (in LANG), <key>_min, <key>_max, ha, no_data_ha, no_data_percent} (key: dnbr
+	// or rdnbr), with the hectares without data of the region (the class NO_DATA) and their percentage of it in each row
 	function severityTable(groups, region, lang, index) {
 		var c = classesOf(index);
-		var ha = {};
-		(groups || []).forEach(function (g) { ha[Math.round(g['class'])] = g.sum; });
+		var ha = {}, total = 0;
+		(groups || []).forEach(function (g) { ha[Math.round(g['class'])] = g.sum; total += g.sum; });
 		return c.classes.map(function (k, i) {
 			var lim = severityLimits(i, index);
 			var row = {region: region, 'class': k[0], label: lang === 'en' ? k[3] : k[2]};
 			row[c.key + '_min'] = lim[0];
 			row[c.key + '_max'] = lim[1];
 			row.ha = ha[k[0]] || 0;
-			return row;
+			return withShare(row, ha[NO_DATA] || 0, total);
 		});
 	}
 
@@ -11584,6 +11599,43 @@ var MonitorEO = (function () {
 			out[r.region] = (out[r.region] || 0) + (r['class'] >= 1 ? r.ha : 0);
 		});
 		return out;
+	}
+
+	// fire.no_data_of: the hectares without data of each region of ROWS (severityTable, rbrTable or rdnbrTable): [{region, ha, percent,
+	// total}]
+	function burnNoData(rows) {
+		var out = [], of = {};
+		rows.forEach(function (r) {
+			if (r.no_data_percent === null || r.no_data_percent === undefined) return;
+			if (!of[r.region]) out.push(of[r.region] = {region: r.region, ha: r.no_data_ha, percent: r.no_data_percent, total: r.no_data_ha});
+			of[r.region].total += r.ha || 0;
+		});
+		return out;
+	}
+
+	// coverage.no_data_percent: '3.3%', '12%', 'less than 0.1%'
+	function burnShare(p) {
+		return p < 0.1 ? 'less than 0.1%' : p >= 99.5 && p < 100 ? 'more than 99%' : p < 9.95 ? p.toFixed(1) + '%' : p.toFixed(0) + '%';
+	}
+
+	// fire.no_data_warning: the warning of the regions of ROWS without data in NO_DATA_WARNED of them or more, noted for the results
+	// panel, or null; BEFORE, the spec of the period before the fire
+	var NO_DATA_WARNED = 0.05;
+	function burnNoDataWarning(before, rows) {
+		function whole(x) { return x.toFixed(0).replace(/\B(?=(\d{3})+$)/g, ','); }
+		var low = burnNoData(rows).filter(function (r) { return r.percent >= 100 * NO_DATA_WARNED; });
+		if (!low.length) return null;
+		var names = low.slice(0, 5).map(function (r) {
+			return r.region + ' (' + burnShare(r.percent) + ', ' + whole(r.ha) + ' of its ' + whole(r.total) + ' ha)';
+		}).join('; ') + (low.length > 5 ? '; and ' + (low.length - 5) + ' more' : '');
+		var on = removable(before).map(function (f) { return f.replace('_', ' '); }), e = entryOf(before);
+		var why = (on.length ? ['the pixel filter' + (on.length > 1 ? 's' : '') + ' (' + on.join(', ') + ') removed every image there'] : [])
+			.concat(e.col === 'LANDSAT' && landsat7Mode(before.quality) ? ['the images of Landsat 7 have stripes without data'] : [], ['there is no image']);
+		return noteWarning('The burn severity has no data in a part of: ' + names + ', in one of the two periods or in both: ' + why.join(', or ') + '. ' +
+			('class' in rows[0] ? 'The hectares of each class and the burned area' : 'The statistics') +
+			' are those of the rest, not of the whole region: more may have burnt there. ' +
+			(low.some(function (r) { return r.percent >= 99.95; }) ? 'Where it has no data at all, 0 ha does not mean that nothing burnt. ' : '') +
+			'Longer periods, another sensor or fewer pixel filters may give more data.');
 	}
 
 	// fire.PERIMETER_MIN_HA: the burned patches of less than these hectares are left out of the perimeter of the burned
@@ -12207,6 +12259,7 @@ var MonitorEO = (function () {
 		detrendLever: detrendLever, DETREND_MIN_YEARS: DETREND_MIN_YEARS, ZMIN_YEARS: ZMIN_YEARS, noNotes: noNotes, inDates: inDates,
 		DIVERGING: DIVERGING, diverging: diverging, signs: signs, trendClasses: trendClasses, YEARS: YEARS, SEVERITY: SEVERITY, SEVERITY_COLOURS: SEVERITY_COLOURS, BURNED: BURNED,
 		classify: classify, burnSeverity: burnSeverity, severityTable: severityTable, RBR_OFFSET: RBR_OFFSET,
+		BURN_COLUMNS: BURN_COLUMNS, burnNoData: burnNoData, burnNoDataWarning: burnNoDataWarning, NO_DATA_WARNED: NO_DATA_WARNED,
 		RBR_COLUMNS: RBR_COLUMNS, burnRatio: burnRatio, rbrTable: rbrTable,
 		RDNBR_SEVERITY: RDNBR_SEVERITY, RDNBR_COLOURS: RDNBR_COLOURS, RDNBR_BURNED: RDNBR_BURNED,
 		RDNBR_RANGE: RDNBR_RANGE, RDNBR_MIN_NBR: RDNBR_MIN_NBR, RDNBR_COLUMNS: RDNBR_COLUMNS, RDNBR_MODIS: RDNBR_MODIS,

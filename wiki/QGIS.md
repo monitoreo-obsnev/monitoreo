@@ -129,7 +129,7 @@ En **Region** hay estas opciones:
 | **Island at the center of the map** | La isla (de más de 1 km²) del centro de la vista |
 | **Sea or ocean (IHO)** | Escribe parte del nombre en inglés de un océano o mar (p. ej. `Alboran`), pulsa **Search** (o Intro) y elígelo en **Sea**: hasta 30 de las 101 áreas marinas de la OHI ([océanos y mares](Conceptos#océanos-y-mares)), cada una con su área y su MRGID (*Alboran Sea · 54,482 km² (MRGID 3324)*); se encuentran al momento, sin Earth Engine |
 | **Sea at the center of the map** | El área marina de la OHI del centro de la vista |
-| **Burnt area (EFFIS)** | El perímetro oficial de un incendio del Sistema Europeo de Información sobre Incendios Forestales: el año del incendio (desde 2016) y, si quieres, el área mínima (**min. ha**), pulsa **Search** y elígelo en **Burnt area** (los que tocan la extensión del mapa, primero los mayores, encontrados sin Earth Engine: [perímetros oficiales](Conceptos#perímetros-oficiales)); en los parámetros, `{"effis_id": ...}` |
+| **Burnt area (EFFIS)** | El perímetro oficial de un incendio del Sistema Europeo de Información sobre Incendios Forestales: el año del incendio (desde 2000; los de antes de 2016 tardan unos segundos más) y, si quieres, el área mínima (**min. ha**), pulsa **Search** y elígelo en **Burnt area** (los que tocan la extensión del mapa, primero los mayores, encontrados sin Earth Engine: [perímetros oficiales](Conceptos#perímetros-oficiales)). Si ya sabes su ID de EFFIS, escríbelo en **or its ID** (`8639`, o varios, `203085, 50364`) y pulsa Intro: se elige sin buscar y el mapa va a él; en los parámetros, `{"effis_id": ...}` |
 | **Copernicus EMS activation** | El perímetro de una activación del Servicio de Gestión de Emergencias de Copernicus: su código (p. ej. `EMSR686`) y, si quieres, el número de un **AOI** (vacío: todos), el **Product** (gradación, si no la última delimitación; o uno de ellos) y un producto de **monitoring**; en los parámetros, `{"ems": {"code": ...}}` |
 
 Un bioma entero abarca continentes, así que **Biome at the center of the map** se queda con su parte en la vista del
@@ -502,10 +502,13 @@ El incendio de agosto de 2023 en el Parque Nacional del Teide, como en el [paque
 Se abre una ventana con las hectáreas de cada clase del USGS sobre cada polígono de la región, cada clase con su color,
 y la superficie quemada (dNBR ≥ 0,1), y el tamaño de los píxeles que ha usado. Usa siempre los píxeles de los datos: como los mapas, en regiones
 de más de 4 millones de píxeles no calcula nada y avisa de qué cambiar. Por eso da las mismas hectáreas que las
-demás herramientas (849,8 ha quemadas en la [línea de comandos](Línea-de-comandos#severidad-de-un-incendio), con píxeles de 20 m). Trae las referencias que citar y los botones **Save CSV…** y **Save GeoTIFF…**. Al mapa llega
+demás herramientas (803,3 ha quemadas en la [línea de comandos](Línea-de-comandos#severidad-de-un-incendio), con píxeles de 20 m). Trae las referencias que citar y los botones **Save CSV…** y **Save GeoTIFF…**. Al mapa llega
 la capa del GeoTIFF con la banda `severity` dibujada con las clases y colores del USGS, como en las demás herramientas
 de MonitorEO, y sus nombres y su dNBR en la leyenda de la capa; tiene también las bandas `dnbr`, `nbr_before` y
 `nbr_after`, que muestra **Identificar objetos**.
+
+Con los tres índices, la ventana dice también las hectáreas de cada polígono sin datos en alguno de los dos periodos, que no están
+en las demás cifras, y desde el 5 % sale un aviso ([Conceptos](Conceptos#severidad-de-incendios-dnbr)).
 
 Con **Index** > **RBR (continuous, no classes)**, la ventana da la media, mediana, desviación típica, coeficiente de
 variación (%), percentiles 10 y 90, mínimo, máximo y hectáreas con datos del RBR, y la capa, su banda `rbr` del rojo (quemado) al verde (rebrote), de −0,5 a 0,5 (ver

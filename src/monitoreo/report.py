@@ -280,7 +280,8 @@ TABLES = {
 	                                          ('rdnbr_max', 'RdNBR to'), ('mean', 'RBR mean'), ('median', 'RBR median'),
 	                                          ('std', 'RBR std. dev.'), ('cv', 'RBR CV (%)'),
 	                                          ('p10', 'RBR percentile 10'), ('p90', 'RBR percentile 90'),
-	                                          ('min', 'RBR minimum'), ('max', 'RBR maximum'), ('ha', 'Hectares')]),
+	                                          ('min', 'RBR minimum'), ('max', 'RBR maximum'), ('ha', 'Hectares'),
+	                                          ('no_data_ha', 'Hectares without data'), ('no_data_percent', '% without data')]),
 }
 
 CSS = """
@@ -1064,6 +1065,9 @@ def item_facts(tool, args, result=None, names=None):
 		label = f'Changed area (RdNBR ≥ {fire.RDNBR_BURNED:g})' if fire_variable(args) == 'RdNBR' else 'Burned area'
 		facts.append((label, '; '.join(f'{k}: {_num(v)} ha' for k, v in burned.items()) if len(burned) > 1
 		              else f'{_num(next(iter(burned.values())))} ha'))
+	if tool == 'burn_severity' and fire.no_data_of(result):  # also 0: then those hectares are of the whole region
+		none = {k: f"{_num(ha)} ha ({_num(round(percent, 1))} %)" for k, (ha, percent, _) in fire.no_data_of(result).items()}
+		facts.append(('Hectares without data', '; '.join(f'{k}: {v}' for k, v in none.items()) if len(none) > 1 else next(iter(none.values()))))
 	if tool == 'burn_severity' and result.get('offset') is not None:
 		facts.append(('Offset of the dNBR', f"{_num(result['offset'])}, the median dNBR of the offset region "
 		                                    f"({region_text(args.get('offset_region'), names or {})}), subtracted from "

@@ -372,6 +372,10 @@ server (it is already in the example configuration).
 missing, and MonitorEO says so before computing: use the
 conda environment (`conda install -c conda-forge gdal`).
 
+**"The perimeter of a burnt area of EFFIS (a region {"effis_id": ...}) needs GDAL" or "Finding the burnt areas that touch a region ... needs
+GDAL".** It is the same: the official perimeters and the search of fires in a region with an outline are read with GDAL. Install it
+with conda, give the region as a `bbox` or a country for the search, or use QGIS, which already has it.
+
 **"PROJ: proj_create_from_database: Open of .../share/proj failed" (or "Cannot find proj.db") when writing a GeoTIFF.**
 PROJ does not find its data. Up to package 0.3.170 it happened when the conda environment was not activated (its
 `monitoreo` called by its full path, as scheduled tasks do): update the package, or activate the environment. Up to

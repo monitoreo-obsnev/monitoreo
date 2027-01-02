@@ -233,6 +233,8 @@ and with the ecoregions also a table of the hectares of each biome. See [Concept
   approximate classes. **Metric of the images of each period** (the median by default; the mean, the minimum, the
   maximum or a percentile) and **Only this season of each year, in both periods (MM-DD)** go in the parameters as
   `metric` and `season`.
+  With the three indices, the result gives the hectares **Without data** of each region, which are not in the other figures, and a
+  warning from 5 % ([Concepts](Concepts#burn-severity-dnbr)).
   Under each result, **Perimeter of the burned area**: **Compute the perimeter** draws the outline of the burned
   polygons (from the value of **Burned from**, empty for that of the classes of the index; the RBR needs it; without
   the patches and islands of less than **smallest** ha), gives their hectares, links to download it as GeoJSON or KML

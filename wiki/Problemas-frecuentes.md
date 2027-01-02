@@ -377,6 +377,10 @@ MCP (ya está en la configuración de ejemplo).
 MonitorEO lo dice antes de calcular: usa el
 entorno de conda (`conda install -c conda-forge gdal`).
 
+**"The perimeter of a burnt area of EFFIS (a region {"effis_id": ...}) needs GDAL" o "Finding the burnt areas that touch a region ... needs
+GDAL".** Es lo mismo: los perímetros oficiales y la búsqueda de incendios en una región con contorno se leen con GDAL. Instálalo con
+conda, da la región como `bbox` o país para buscar, o usa QGIS, que ya lo trae.
+
 **"PROJ: proj_create_from_database: Open of .../share/proj failed" (o "Cannot find proj.db") al escribir un GeoTIFF.**
 PROJ no encuentra sus datos. Hasta el paquete 0.3.170 pasaba si el entorno de conda no estaba activado (su `monitoreo`
 llamado por la ruta completa, como en las tareas programadas): actualiza el paquete o activa el entorno. Hasta el

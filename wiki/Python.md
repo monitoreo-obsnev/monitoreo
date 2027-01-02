@@ -719,9 +719,10 @@ El incendio de agosto de 2023 en el Parque Nacional del Teide, con Sentinel-2 (v
 ```python
 s = mo.burn_severity({'wdpa_id': 389013}, 'Sentinel-2', '2023-05-15', '2023-08-14',   # antes
                      '2023-09-15', '2023-11-30', path='severidad.tif', csv='severidad.csv')   # después
-s['burned_ha']                                  # {'El Teide': 849.8}: hectáreas con dNBR >= 0,1
+s['burned_ha']                                  # {'El Teide': 803.3}: hectáreas con dNBR >= 0,1
 [(r['label'], round(r['ha'])) for r in s['classes'] if r['class'] >= 1]
-# [('Low severity', 471), ('Moderate-low severity', 304), ('Moderate-high severity', 75), ('High severity', 0)]
+# [('Low severity', 423), ('Moderate-low severity', 308), ('Moderate-high severity', 73), ('High severity', 0)]
+s['classes'][0]['no_data_percent']              # % de la región sin datos (y no_data_ha), igual en todas sus filas
 r = mo.burn_severity({'wdpa_id': 389013}, 'Sentinel-2', '2023-05-15', '2023-08-14',
                      '2023-09-15', '2023-11-30', index='RBR', path='rbr.tif')   # el RBR, continuo
 r['stats']                                      # [{'region', 'mean', 'median', 'p10', 'p90', 'min', 'max', 'ha'}]
@@ -733,6 +734,10 @@ d['stats']                                      # media, mediana, p10, p90, mín
 m = mo.burn_severity({'wdpa_id': 389013}, 'Modis', '2023-05-15', '2023-08-14',   # MODIS Aqua, 500 m
                      '2024-05-15', '2024-08-14', index='RdNBR', collection='MODIS/061/MYD09GA')
 ```
+
+Las filas de `classes` y de `stats` llevan `no_data_ha` y `no_data_percent`, las hectáreas de la región sin datos en alguno de los dos
+periodos y su porcentaje: no están en las clases ni en `burned_ha`, y desde el 5 % sale un `coverage.BurnNoDataWarning`
+([Conceptos](Conceptos#severidad-de-incendios-dnbr)).
 
 Con `index='RBR'` da el RBR en lugar del dNBR y sus clases (ver [Conceptos](Conceptos#rbr-relativized-burn-ratio)).
 Con `index='RdNBR'`, el dNBR relativo de Miller y Thode (2007) y sus clases de severidad (`class` 0 a 3: *Unchanged*,
@@ -1051,7 +1056,7 @@ res = parameters.run(p, csv='ndvi_landsat.csv')   # calcularlo (res['not_applied
 | `level_hint(rows, text, level=1, country=None, island=None)` | Tras una búsqueda de `find_admin_units` en el nivel 1 o 2 sin ese nombre (`rows`, su respuesta): la frase que dice que lo tiene un municipio de España, en el nivel 3, con su código, y que una isla entera es la región `{'island_at': [lon, lat]}` (sin Earth Engine) | texto o `None` |
 | `find_seas(text, limit=20)` | [Océanos y mares](Conceptos#océanos-y-mares) (las áreas marinas de la OHI, Marine Regions) por su nombre en inglés, con su MRGID (sin Earth Engine) | lista (`MRGID`, `NAME`, `AREA_KM2`, `BOUNDS`) |
 | `areas.basins_in(bbox, level)`, `areas.save_region(region, path)` | Las cuencas de [HydroBASINS](Conceptos#regiones) de un nivel (1 a 12) en un rectángulo, para elegirlas en un mapa (`HYBAS_ID`, `NEXT_DOWN`, `UP_AREA` en km², ...); guardar cualquier región en un GeoPackage, GeoJSON o shapefile (EPSG:4326, con `name`, `id` 1, 2, ... y `hybas_id` de las cuencas): calculan en Earth Engine | GeoJSON; ruta |
-| `find_burnt_areas(region=None, country=None, start=None, end=None, min_area_ha=None, limit=50)` | Áreas quemadas de EFFIS que tocan una región (desde 2016) o en un país (`'ES'`, `'PT'`; desde 2000), de mayor a menor ([perímetros oficiales](Conceptos#perímetros-oficiales)) | lista (`effis_id`, `firedate`, `finaldate`, `area_ha`, `country`, `province`, `commune`, `lastupdate`, `region`) |
+| `find_burnt_areas(region=None, country=None, start=None, end=None, min_area_ha=None, limit=50)` | Áreas quemadas de EFFIS que tocan una región o en un país (`'ES'`, `'PT'`), desde 2000, de mayor a menor; un `coverage.BurntAreasWarning` dice los años que no se han podido buscar ([perímetros oficiales](Conceptos#perímetros-oficiales)) | lista (`effis_id`, `firedate`, `finaldate`, `area_ha`, `country`, `province`, `commune`, `lastupdate`, `region`) |
 | `time_series(region, variable, sensor, start, end, step, metric, stat, ..., doy, interannual, other_variable, other_sensor, ylim, other_ylim)` | Serie temporal; con `doy`, por los días del año: una línea por año o, con `interannual` u `other_variable`, el perfil estacional de una o dos variables, en dos ejes y | `rows`, `csv`, `chart`, `scale`, `unit`, `title`; con el perfil, también `profile`, `variables`, `units`, `ylim`, `other_ylim` |
 | `map_layer(region, variable, sensor, start, end, metric, temporal, ..., vmin, vmax, percentiles)` | Teselas del mapa | `url`, `min`, `max`, `palette`, `stretch` (de una capa categórica, `classes`, la leyenda de sus clases en la región), `bounds`, `thumbnail` (`None`, y el motivo en `thumbnail_error`, si Earth Engine no consigue hacer la vista previa PNG en 5 minutos: las teselas son el mapa) |
 | `rgb_map(...)`, `has_rgb(variable, sensor)` | Teselas del color verdadero de las mismas imágenes y píxeles que `map_layer`; si una variable lo tiene | `url`, `bands`, `min`, `max`, `stretch`, `bounds`, `thumbnail`; `True` o `False` |

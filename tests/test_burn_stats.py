@@ -84,22 +84,22 @@ def test_the_rows_of_the_statistics(fake_ee, band):
 	ha_sum) in the rows of the answer, with the keys and order of the CSV of the RBR: also the standard deviation
 	(stdDev) and the coefficient of variation, 100 × stdDev / mean (none where the mean is 0)."""
 	answer = {f'{band}_mean': -0.047, f'{band}_median': -0.037, f'{band}_stdDev': 0.94, f'{band}_p10': -0.120,
-	          f'{band}_p90': 0.022, f'{band}_min': -15.95, f'{band}_max': 3.80, 'ha_sum': 3708.1, 'ha_mean': 0.01,
+	          f'{band}_p90': 0.022, f'{band}_min': -15.95, f'{band}_max': 3.80, 'ha_sum': 3708.1, 'every_sum': 4120.1, 'ha_mean': 0.01,
 	          'ha_p10': 0.01}
 	zero = {f'{band}_mean': 0, f'{band}_median': 0, f'{band}_stdDev': 0.1, f'{band}_p10': -0.1, f'{band}_p90': 0.1,
 	        f'{band}_min': -0.2, f'{band}_max': 0.2, 'ha_sum': 1.0}
 	image = _Image([{'properties': dict(answer, name='Unburned surroundings (1-3 km)')},
-	                {'properties': {'name': 'No data', 'ha_sum': None}},
+	                {'properties': {'name': 'No data', 'ha_sum': None, 'every_sum': 25.0}},
 	                {'properties': dict(zero, name='Mean of 0')}])
 	rows = services._burn_stats(image, band, 'regions', 10.0, 'EPSG:32630')
 	assert rows == [
 		{'region': 'Unburned surroundings (1-3 km)', 'mean': -0.047, 'median': -0.037, 'std': 0.94,
 		 'cv': pytest.approx(100 * 0.94 / -0.047), 'p10': -0.120, 'p90': 0.022, 'min': -15.95, 'max': 3.80,
-		 'ha': 3708.1},
+		 'ha': 3708.1, 'no_data_ha': pytest.approx(412.0), 'no_data_percent': pytest.approx(10.0, abs=0.01)},
 		{'region': 'No data', 'mean': None, 'median': None, 'std': None, 'cv': None, 'p10': None, 'p90': None,
-		 'min': None, 'max': None, 'ha': 0.0},
+		 'min': None, 'max': None, 'ha': 0.0, 'no_data_ha': 25.0, 'no_data_percent': 100.0},
 		{'region': 'Mean of 0', 'mean': 0, 'median': 0, 'std': 0.1, 'cv': None, 'p10': -0.1, 'p90': 0.1, 'min': -0.2,
-		 'max': 0.2, 'ha': 1.0},
+		 'max': 0.2, 'ha': 1.0, 'no_data_ha': 0.0, 'no_data_percent': None},
 	]
 	assert [list(r) for r in rows] == [services.RBR_COLUMNS] * 3
 	args = dict(image.args)

@@ -62,7 +62,7 @@ WIDTHS = (2000, 3000, 4000, 5000, 6000, 8000, 10000, 15000, 20000)  # m, those t
 UNKNOWN = 'unknown'  # the search of a wider ring did not end: nothing is said of those of WIDTHS
 EFFIS = 'effis'  # exclude: every other burnt area of EFFIS of the period in the ring
 FIRES_NAMED = 10  # the fires that the warning describes; the ids are given for all
-EFFIS_SINCE = 2016  # the search of EFFIS by place has the burnt areas since this year (those before, only by country)
+EFFIS_SINCE = 2000  # the first year of the burnt areas of EFFIS (perimeters.FIRST_YEAR)
 MATCH = {'ELEVATION': 'Copernicus', 'SLOPE': 'Copernicus'}  # the fixed layers that can match the pixels
 PERCENTILES = (5, 95)
 BALANCE = {'ELEVATION': 'Copernicus', 'SLOPE': 'Copernicus', 'NORTHNESS': 'Copernicus'}  # NORTHNESS: cos(ASPECT)
@@ -202,12 +202,13 @@ def fires_text(found, excluded, exclude=None, when='of the period'):
 	        f'biases the difference; {add}{{"effis_id": {[int(i) for i in before] + ids}}}')
 
 
-def effis_since_text(start):
-	"""The text of the warning of a period that begins at START (YYYY-MM-DD, None: any year) before the fires that the search
-	of EFFIS by place has, or None."""
-	if start and int(str(start)[:4]) >= EFFIS_SINCE:
+def effis_since_text(start, since=None):
+	"""The text of the warning of a period that begins at START (YYYY-MM-DD, None: any year) before SINCE, the first year that
+	the search of EFFIS had (by default EFFIS_SINCE, its first one), or None."""
+	since = since or EFFIS_SINCE
+	if start and int(str(start)[:4]) >= since:
 		return None
-	return (f'the search of EFFIS by place only has the burnt areas since {EFFIS_SINCE}: earlier fires inside the control ring '
+	return (f'the search of the other fires in EFFIS only has the burnt areas since {since}: earlier fires inside the control ring '
 	        'were not looked for; check them in another source')
 
 
