@@ -4612,37 +4612,41 @@ píxeles quemados no tenía vértice, y su «mayor cambio» era una recta lenta 
 los dos filtros (`--recovery-threshold` y `--pval-threshold` en la línea de comandos); mira la banda `n_segments` al
 cambiarlos.
 
-**La fecha de un cambio que empieza en el primer año no es fiable.** LandTrendr ajusta sus rectas desde el primer valor de la serie
-hasta el último ([Kennedy et al. 2018](https://doi.org/10.3390/rs10050691)), así que el primer año con datos de un píxel
-siempre es un vértice, pase lo que pase en él. Un cambio que sale de ahí lleva la fecha del año siguiente (`year`: 1986 en
-una serie desde 1985), pero puede ser más antiguo que las imágenes, o venir de un primer año bajo (en un aumento)
-o alto (en un descenso), p. ej. con una sola imagen: no hay años anteriores con los que saberlo. Por lo mismo, pudo durar
-más de lo que dice `duration_years`, también los bruscos. Las herramientas lo dicen así:
+**La fecha de un cambio que empieza en el primer año no es fiable.** LandTrendr ajusta sus rectas desde el primer valor
+de la serie hasta el último ([Kennedy et al. 2018](https://doi.org/10.3390/rs10050691)), así que el primer año con datos
+de un píxel siempre es un vértice, pase lo que pase en él. Un cambio que sale de ahí lleva la fecha del año siguiente
+(`year`: 1986 en una serie desde 1985), pero puede ser más antiguo que las imágenes, o venir de un primer año bajo (en
+un aumento) o alto (en un descenso), p. ej. con una sola imagen: no hay años anteriores con los que saberlo. Por lo
+mismo, pudo durar más de lo que dice `duration_years`, también los bruscos. Las herramientas lo dicen así:
 
 - el resumen los cuenta (`from_first`, `from_first_share`) y la tabla tiene sus hectáreas, **Inicio no visto (ha)**;
-- la leyenda y los textos escriben **≤ 1986** (ese año o antes) cuando los cambios de ese año son así (al menos el 95 %);
+- la leyenda y los textos escriben **≤ 1986** (ese año o antes) cuando los cambios de ese año son así (al menos el
+  95 %);
 - un aviso cuando son más del 20 % de la superficie con cambio, con los años que dar en `change_years` para quedarte con
-  los cambios cuyo inicio se vio (`[1987, 2026]`), salvo que esos años quitaran también más del 20 % de estos. Si hay imágenes anteriores, es mejor empezar antes la serie.
+  los cambios cuyo inicio se vio (`[1987, 2026]`), salvo que esos años quitaran también más del 20 % de estos. Si hay
+  imágenes anteriores, es mejor empezar antes la serie.
 
-Se cuenta en cada píxel: si en 1984 las imágenes solo cubren una parte de la región, los demás píxeles empiezan en 1985, y
-sus cambios sin inicio llevan la fecha de 1986.
+Se cuenta en cada píxel: si en 1984 las imágenes solo cubren una parte de la región, los demás píxeles empiezan en 1985,
+y sus cambios sin inicio llevan la fecha de 1986.
 
-Lo comprobamos con el NDVI de Landsat de los veranos (del 1 de julio al 15 de septiembre, mediana, a 60 m) en siete áreas
-de 12 × 11 km de España, Portugal y Francia, unos 700 píxeles en cada una y `min_magnitude` 0,1: la misma serie empezada en
-1990, 1995, 2000 y 2005, comparada con la que empieza en 1985. Con la serie larga, su inicio se mueve un año como mucho en:
+Lo comprobamos con el NDVI de Landsat de los veranos (del 1 de julio al 15 de septiembre, mediana, a 60 m) en siete
+áreas de 12 × 11 km de España, Portugal y Francia, unos 700 píxeles en cada una y `min_magnitude` 0,1: la misma serie
+empezada en 1990, 1995, 2000 y 2005, comparada con la que empieza en 1985. Con la serie larga, su inicio se mueve un año
+como mucho en:
 
 | Cambio de la serie corta | Aumentos | Descensos |
 |---|---|---|
 | Empieza en su primer año | 20 % (1.303 cambios) | 19 % (648) |
 | Empieza después | 44 % (2.446) | 71 % (4.111) |
 
-De los que empiezan en el primer año, el 59 % de los aumentos y el 43 % de los descensos eran más antiguos, y en
-el resto la serie larga no tiene, en esos años, un cambio en esa dirección. Los porcentajes cambian mucho entre áreas (del 2 al 64 % en los descensos del primer año), y la
-serie larga es una referencia mejor, no la verdad: también empieza en algún año. Dos consecuencias: la fecha de un
-**aumento** es insegura aunque no empiece en el primer año (menos de la mitad se mantiene), así que no la des como la de un
-suceso; y el 20 % del aviso es un acuerdo, como el de los píxeles sin vértice, no un umbral estadístico. En esas siete áreas,
-desde 1985, lo pasan 6 de los 7 mapas de aumentos y 2 de los 7 de descensos: en un mapa de aumentos, espera el aviso.
-Los mismos píxeles cuentan en las cuatro fechas de comienzo, así que los números de cambios no son muestras independientes.
+De los que empiezan en el primer año, el 59 % de los aumentos y el 43 % de los descensos eran más antiguos, y en el
+resto la serie larga no tiene, en esos años, un cambio en esa dirección. Los porcentajes cambian mucho entre áreas (del
+2 al 64 % en los descensos del primer año), y la serie larga es una referencia mejor, no la verdad: también empieza en
+algún año. Dos consecuencias: la fecha de un **aumento** es insegura aunque no empiece en el primer año (menos de la
+mitad se mantiene), así que no la des como la de un suceso; y el 20 % del aviso es un acuerdo, como el de los píxeles
+sin vértice, no un umbral estadístico. En esas siete áreas, desde 1985, lo pasan 6 de los 7 mapas de aumentos y 2 de los
+7 de descensos: en un mapa de aumentos, espera el aviso. Los mismos píxeles cuentan en las cuatro fechas de comienzo,
+así que los números de cambios no son muestras independientes.
 
 **Una recuperación rápida puede dar también un falso cambio gradual**, sin ningún aviso. En una serie de 1985 a 2026
 inventada para esta prueba, en 0,8 salvo 0,3 en 2006 y 2007, el `recovery_threshold` por defecto (0,25) da un descenso de
