@@ -2009,7 +2009,8 @@ class MonitorEODock(QDockWidget):
 		self.project_box = box
 		f = QFormLayout(box.content)
 		self.project = QLineEdit(s.value(SETTINGS + 'project', os.environ.get('EE_PROJECT', '')))
-		self.project.setPlaceholderText(tr('empty: shared account of MonitorEO · or your Google Cloud project'))
+		self.project.setPlaceholderText(tr('shared account'))  # short: the field is narrow beside its buttons
+		self.project.setToolTip(tr('empty: shared account of MonitorEO · or your Google Cloud project'))
 		row = QHBoxLayout()
 		row.addWidget(self.project)
 		b = QPushButton(tr('Connect'))

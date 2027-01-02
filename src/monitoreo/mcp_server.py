@@ -72,7 +72,8 @@ Landsat 5 and Landsat 8 or begins after today is an error that says their dates;
 image (e.g. Sentinel-2 SR from 2017-03-28), or ends (or even begins) after the last one of data that ended in the copy
 of the Earth Engine data catalog (Earth Engine may have added images since), has warnings in the result (warnings):
 always tell the user, as those days may have no data (describe_variable gives the dates of the data, data_dates); so
-do those of Landsat not harmonized (below). A
+do those of Landsat not harmonized (below). The warnings come in order of importance: say first the first main_warnings of
+them, which may change what is concluded. A
 warning that begins with «where, the condition on ...» is about the variable of that condition, not the result.
 
 MonitorEO (OBSNEV, Universidad de Granada): satellite variables of Google Earth Engine (NDVI, EVI, NDWI,
@@ -560,9 +561,10 @@ SHORT_PERIOD = 5  # years of a period of compare_series whose values are in its 
 
 def _notes(summary, res):
 	"""Put in SUMMARY, the answer of a tool that summarizes its result RES, the data its values come from (data_source)
-	and the warnings of its period (warnings: e.g. it begins before the first image of the data; partial_steps: the
+	and the warnings of its period, in order of importance (main_warnings: how many of the first ones may change what is
+	concluded; warnings: e.g. it begins before the first image of the data; partial_steps: the
 	steps that see only part of the region), when RES has them: what the services answer."""
-	for k in ('data_source', 'warnings', 'partial_steps'):
+	for k in ('data_source', 'warnings', 'main_warnings', 'partial_steps'):
 		if res.get(k):
 			summary[k] = res[k]
 	part = summary.get('partial_steps') or []
@@ -1322,7 +1324,7 @@ def recovery_map(region: dict, variable: Optional[str] = None, sensor: Optional[
 	                            crs=crs, reference_years=reference_years, equilibrium=equilibrium, path=path,
 	                            where=where, ring=ring, **source)
 	return _text({k: res.get(k) for k in ('title', 'summary', 'file', 'yearly', 'bands', 'years', 'resolution', 'readme',
-	                                       'references', 'credits', 'manual', 'ring', 'warnings')})
+	                                       'references', 'credits', 'manual', 'ring', 'warnings', 'main_warnings')})
 
 
 @tool
@@ -1359,7 +1361,7 @@ def breaks_map(region: dict, variable: Optional[str] = None, sensor: Optional[st
 	                          max_duration=max_duration, change_years=change_years, path=path,
 	                          where=where, **source)
 	return _text({k: res.get(k) for k in ('title', 'summary', 'file', 'bands', 'years', 'resolution', 'landtrendr',
-	                                       'warnings', 'readme', 'references', 'credits', 'manual')})
+	                                       'warnings', 'main_warnings', 'readme', 'references', 'credits', 'manual')})
 
 
 @tool
@@ -1378,7 +1380,7 @@ def control_ring(region: dict, gap: float = 150, width: float = 1500, exclude: O
 	path = _out(_stem('control_ring', f'{gap:g}', f'{width:g}'), 'gpkg')
 	res = services.control_ring(region, gap, width, exclude, within, match, path=path, strata=strata)
 	return _text({k: res.get(k) for k in ('title', 'ha', 'match', 'strata', 'balance', 'fires', 'excluded', 'where',
-	                                       'gap', 'width', 'file', 'warnings', 'readme', 'references', 'credits')})
+	                                       'gap', 'width', 'file', 'warnings', 'main_warnings', 'readme', 'references', 'credits')})
 
 
 @tool
@@ -1393,7 +1395,7 @@ def accuracy_sample(map_path: str, points: Optional[int] = None, band: Optional[
 	pixels of the raster (see note). No Earth Engine."""
 	path = _out(_stem('accuracy_sample', os.path.splitext(os.path.basename(map_path))[0]), 'gpkg')
 	res = services.accuracy_sample(map_path, points, band, path, seed, min_per_class)
-	return _text({k: res.get(k) for k in ('title', 'points', 'per_class', 'mapped_ha', 'note', 'warnings', 'file',
+	return _text({k: res.get(k) for k in ('title', 'points', 'per_class', 'mapped_ha', 'note', 'warnings', 'main_warnings', 'file',
 	                                       'readme', 'references')})
 
 

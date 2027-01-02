@@ -1484,7 +1484,18 @@
 	// without images of its data, Landsat not harmonized, see mo.checkPeriod) and under it the data its values come from («Data: ...», as the
 	// charts of the package), those of the computation that is running (runNotes: a click that fails before it
 	// starts, or a newer one, does not change them), and the disclaimer
-	var runNotes = mo.notes(), lateNotes = null;
+	var runNotes = mo.notes(), shownNotes = null;
+	// The warnings of the computation in the panel of its result, if it is shown, in order of importance
+	function showNotes() {
+		if (!shownNotes) return;
+		shownNotes.clear();
+		if (runNotes.warnings.length) shownNotes.add(ui.Label('⚠ ' + mo.inOrder(runNotes.warnings).join('\n⚠ '), WARNING));
+	}
+	// The warning TEXT of the KIND (mo.inOrder) that comes beside the computation, before its result or after it: in its place among them
+	function noteLate(text, kind) {
+		mo.withNotes(runNotes, function () { mo.noteWarning(text, kind); });
+		showNotes();
+	}
 	function show(widgets, bare) {
 		busy = false;
 		oneMap();
@@ -1496,9 +1507,9 @@
 			})));
 		results.add(resultsNav);  // the buttons of a narrow window (layout), empty in a wide one
 		var notes = runNotes;
-		if (!bare && notes.warnings.length) results.add(ui.Label('⚠ ' + notes.warnings.join('\n⚠ '), WARNING));
-		lateNotes = bare ? null : ui.Panel();  // the warning that comes after the result (noteLand)
-		if (lateNotes) results.add(lateNotes);
+		shownNotes = bare ? null : ui.Panel();
+		if (shownNotes) results.add(shownNotes);
+		showNotes();
 		widgets.forEach(function (w) { results.add(w); });
 		if (!bare) manualLinks().forEach(function (w) { results.add(w); });  // what each variable is, in the wiki
 		var source = bare ? null : mo.sourceText(notes);
@@ -2898,7 +2909,7 @@
 		var where = state.whereOn ? mo.byRef(whereRef()) : null;
 		[[e, ''], [where, 'where, the condition on ']].forEach(function (x) {
 			var text = mo.validAreaWarning(x[0] && !x[0].custom ? x[0] : null, x[0] && (inside || {})[mo.openSeaOnly(x[0]) ? 'open_sea' : String(x[0].ref)]);
-			if (text) mo.noteWarning((x[1] ? x[1] + x[0].index + ' (' + x[0].sensor + '): ' : '') + text);
+			if (text) mo.noteWarning((x[1] ? x[1] + x[0].index + ' (' + x[0].sensor + '): ' : '') + text, 'ValidArea');
 		});
 	}
 
@@ -2962,12 +2973,12 @@
 	// (default: that of the panel), with those of the computation that is starting
 	function noteDrift(e, periods) {
 		var text = mo.driftWarning(e, periods || [state.period], state.seasonOn ? state.season : null, state.quality);
-		if (text) mo.noteWarning(text);
+		if (text) mo.noteWarning(text, 'OrbitDrift');
 	}
 
 	// The warning that the region has land, which the NDCI counts (mo.landWarning): that of the entry of the panel, or of the
 	// right axis OTHER, with METRIC. The fraction with water is a request of its own beside the computation ID, which does not wait for
-	// it: the warning goes with the others, or under them if the result is already shown
+	// it: the warning goes with the others, also if the result is already shown (noteLate)
 	function noteLand(id, metric, other) {
 		var of = null, e = entry();
 		noteTide(id, metric, other);
@@ -2985,9 +2996,7 @@
 			var water = error || !v ? undefined : v.water[0];
 			if (water === null) return;  // no pixel with data
 			var text = mo.landWarning(of.e, water);
-			if (!text) return;
-			if (lateNotes) lateNotes.add(ui.Label('⚠ ' + text, WARNING));
-			else mo.withNotes(runNotes, function () { mo.noteWarning(text); });
+			if (text) noteLate(text, 'LandInRegion');
 		});
 	}
 
@@ -3005,9 +3014,7 @@
 		ee.Dictionary({tidal: ee.List([mo.tidalShare(specOf(null, metric), state.region.geometry())])}).evaluate(function (v, error) {
 			if (id !== run || error || !v) return;  // without the map, nothing is said
 			var text = mo.tideWarning(v.tidal[0]);
-			if (!text) return;
-			if (lateNotes) lateNotes.add(ui.Label('⚠ ' + text, WARNING));
-			else mo.withNotes(runNotes, function () { mo.noteWarning(text); });
+			if (text) noteLate(text, 'Tide');
 		});
 	}
 
@@ -3015,7 +3022,7 @@
 	// OTHER), with METRIC in each step, is not the surface of its water (mo.openWaterWarning), with those of the computation that is starting
 	function noteOpenWater(e, metric, other) {
 		var text = mo.openWaterWarning(e, state.stat, metric) || mo.openWaterWarning(other, state.stat, metric);
-		if (text) mo.noteWarning(text);
+		if (text) mo.noteWarning(text, 'OpenWaterMean');
 	}
 
 	function guarded(f) {
@@ -3831,7 +3838,7 @@
 			var byPair = between.length ? mo.splitSteps(fc.features, between) : [];
 			var rows = mo.transitionRows(fc.features, m, year, other);
 			var mixed = between.length ? mo.methodWarning(m, year, other, byPair, rows, state.lang) : null;
-			if (mixed) mo.withNotes(runNotes, function () { mo.noteWarning(mixed); });
+			if (mixed) mo.withNotes(runNotes, function () { mo.noteWarning(mixed, 'LandcoverMethod'); });
 			var broad = mo.broadTransitions(rows, state.lang);
 			var regionNames = regionsOf(rows);
 			var notes = regionNames.map(function (g) {
@@ -4797,7 +4804,7 @@
 		var before = mo.anomalyExtended(s.period[0], ref, s.season);
 		if (before) {  // a reference before the period: the series from its first day (services.anomalies)
 			s.period = [mo.anomalyStart(s.period[0], ref), s.period[1]];
-			mo.noteWarning(before);
+			mo.noteWarning(before, 'AnomalyReference');
 		}
 		mo.checkDates(s, 'anomalies');
 		noteDrift(e, [s.period]);
@@ -4842,7 +4849,7 @@
 						m.positive_steps, num(threshold), m.episodes, m.negative_episodes, m.positive_episodes), SMALL));
 				});
 				mo.withNotes(runNotes, function () {  // the warnings of its reference, with those of its period
-					mo.anomalyWarnings(summaries, step, threshold, ref).forEach(function (x) { mo.noteWarning(x); });
+					mo.anomalyWarnings(summaries, step, threshold, ref).forEach(function (x) { mo.noteWarning(x, 'AnomalyReference'); });
 				});
 				w = w.concat(hollowNote(rows));
 				if (!rows.some(function (r) { return r.z !== null; })) w.push(ui.Label(t('anomalyNone'), SMALL));
@@ -5158,9 +5165,19 @@
 					var features = found.names ? mo.renamed(state.region, found.names) : state.region;
 					if (!legend.length) return message(t('trendZonesNone'), true);
 					var sizes = mo.zoneSizes(found.areas, Number(pixel));
+					var every = {}, one = Object.keys(found.found).length === 1;
+					legend.forEach(function (l) {
+						Object.keys(found.found).forEach(function (f) {
+							if (found.found[f].indexOf(l[0]) >= 0) every[f + ': ' + l[1]] = one ? l[1] : f + ': ' + l[1];
+						});
+					});
+					mo.byZones(runNotes, every);  // a warning of each kind for all of them
 					next(0);
 					function next(i) {
-						if (i === legend.length) return done(out, scale, small);
+						if (i === legend.length) {
+							mo.zonesDone(runNotes);
+							return done(out, scale, small);
+						}
 						var l = legend[i], mine = {}, spec = {};
 						Object.keys(found.found).forEach(function (f) {
 							if (found.found[f].indexOf(l[0]) < 0) return;
@@ -5452,7 +5469,7 @@
 			message(t('checkingMetric'));
 			beside.series.done(function (found, error) {
 				guardedAsync(id, function () {
-					if (!found) mo.withNotes(runNotes, function () { mo.noteWarning(mo.otherMetricFailed(other, error, state.lang)); });
+					if (!found) mo.withNotes(runNotes, function () { mo.noteWarning(mo.otherMetricFailed(other, error, state.lang), 'Metric'); });
 					drawn(yearly, scale, small, found);
 				})(true);
 			});
@@ -5496,10 +5513,11 @@
 			}
 			var unit = unitText(e, state.trendMetric, null, state.stat);
 			mo.withNotes(runNotes, function () {
-				[mo.testWarning(test, state.lang), found ? mo.metricWarning(rows, state.trendMetric, null, unit, state.lang) : null, mo.ar1Warning(rows, null, test, state.lang),
-					mo.changeWarning(rows, null, unit, s.season, state.lang), zoned ? mo.zonesAr1Warning(differences, null, state.lang) : null,
-					zoned ? mo.smallZonesWarning(small.filter(function (r) { return !r.compared; }), state.lang) : null,
-					zoned ? mo.smallZonesWarning(small.filter(function (r) { return r.compared; }), state.lang) : null].forEach(function (w) { if (w) mo.noteWarning(w); });
+				[[mo.testWarning(test, state.lang), 'Autocorrelation'], [found ? mo.metricWarning(rows, state.trendMetric, null, unit, state.lang) : null, 'Metric'],
+					[mo.ar1Warning(rows, null, test, state.lang), 'Autocorrelation'], [mo.changeWarning(rows, null, unit, s.season, state.lang), 'TrendChange'],
+					[zoned ? mo.zonesAr1Warning(differences, null, state.lang) : null, 'Autocorrelation'],
+					[zoned ? mo.smallZonesWarning(small.filter(function (r) { return !r.compared; }), state.lang) : null],
+					[zoned ? mo.smallZonesWarning(small.filter(function (r) { return r.compared; }), state.lang) : null]].forEach(function (w) { if (w[0]) mo.noteWarning(w[0], w[1]); });
 			});
 			var changes = rows.some(function (r) { return mo.changeLine(r, r.change_year) !== null; });
 			var cols = [t('part'), 'n', 'τ', 'Z', 'p', t('significantShort'), 'p (MK-AR1)', 'φ', unit ? 'Sen (' + unit + '/' +
@@ -5592,7 +5610,7 @@
 			}
 			var short = mo.shortTrendText(tm.years, state.lang);
 			var liberal = mo.testWarning(state.trendTest, state.lang);
-			mo.withNotes(runNotes, function () { [short, liberal].forEach(function (w) { if (w) mo.noteWarning(w); }); });
+			mo.withNotes(runNotes, function () { [[short], [liberal, 'Autocorrelation']].forEach(function (w) { if (w[0]) mo.noteWarning(w[0], w[1]); }); });
 			if (all && !String(state.trendMinYears || '').trim()) tm.least = 2;
 			if (tm.least <= 2) return guardedAsync(id, function (least) { then(least, tm.years); })(tm.least);
 			var scale = Number(e.m), sample = rangeScale(e) > scale ? mo.FDR_POINTS : null;
@@ -5858,7 +5876,7 @@
 	// the gradual changes started, and the hectares of each year
 	function showChanges(img, found, o, years, e, scale) {
 		mo.withNotes(runNotes, function () {
-			mo.changeWarnings(o, years.length, found, state.lang, years[years.length - 1]).forEach(function (text) { mo.noteWarning(text); });
+			mo.changeWarnings(o, years.length, found, state.lang, years[years.length - 1]).forEach(function (text) { mo.noteWarning(text, 'Breaks'); });
 		});
 		if (!found.modelled_ha) return noData();
 		var what = [t('changeSort_' + o.sort), t('changeDir_' + o.direction).split(' (')[0]].join(', ');

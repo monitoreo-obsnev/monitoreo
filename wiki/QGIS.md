@@ -451,7 +451,8 @@ parámetros; ver [Conceptos](Conceptos#mareas)).
 
 **Table by zones** (Tabla por zonas: **by the bands of Gradients**) da la tendencia de cada franja de altitud, clase o uso del
 suelo elegido en **Bands of**, en el grupo **Gradients**, y una segunda tabla con la tendencia de la diferencia entre cada par
-(**Save differences...** la guarda). Solo esa tabla dice si las zonas son distintas, no cuáles son significativas: ver
+(**Save differences...** la guarda). En la ventana del resultado, cada tabla está en una pestaña bajo la gráfica (**Trends** y
+**Differences between the zones**). Solo la segunda tabla dice si las zonas son distintas, no cuáles son significativas: ver
 [Conceptos](Conceptos#tendencias-por-zonas-depende-la-tendencia-de-la-altitud).
 
 Cómo se calculan y cómo leerlas: [Conceptos](Conceptos#tendencias-estacionales-mann-kendall-y-sen).

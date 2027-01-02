@@ -165,9 +165,21 @@ def test_the_same_call_is_not_sent_again(ready):
 	# the lighter one: the result says first what it has different, to the user and to the model
 	events, told = run(a, **ARGS)
 	warned = of(events, 'data_warning')
-	assert warned[0]['text'].endswith('computed differently: without the topographic correction') and warned[1]['text'].endswith('x')
+	assert len(warned) == 1 and warned[0]['text'].endswith('computed differently: without the topographic correction')
+	assert [w['text'] for w in of(events, 'more_warnings')[0]['items']] == ['x']  # that of the data, folded
 	assert warned[0]['text_es'].endswith('sin la corrección topográfica') and 'computed differently' in told
 	assert a.results[0]['result']['warnings'][0].startswith('the first attempt')
+
+
+def test_what_the_user_did_not_ask_for_stays_in_sight(ready):
+	"""The warnings of the options changed after a call too large and of a limit of elevation of the model are never folded."""
+	a = ready('NDVI de los pastos con corrección topográfica, en verano')
+	high = {'where': [{'variable': 'ELEVATION', 'sensor': 'Copernicus', 'min': 1500}]}
+	run(a, **{**TOPO, **high})
+	events, _ = run(a, **{**ARGS, **high})
+	seen = [e['text'] for e in of(events, 'data_warning')]
+	assert len(seen) == 2 and 'computed differently' in seen[0] and 'only the land above 1500 m' in seen[1]
+	assert [w['text'] for w in of(events, 'more_warnings')[0]['items']] == ['x'] and a.results[0]['result']['main_warnings'] == 2
 
 
 def test_a_shorter_period_after_one_too_large(ready):

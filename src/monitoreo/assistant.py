@@ -1718,6 +1718,12 @@ def data_warnings(result):
 	return [str(w) for w in found if w] if isinstance(found, list) else []
 
 
+def main_warnings(result):
+	"""The warnings of RESULT that may change what is concluded from it: the first ones (main_warnings, see coverage.in_order)."""
+	n = result.get('main_warnings') if isinstance(result, dict) else None
+	return data_warnings(result)[:n] if isinstance(n, int) else []
+
+
 # the code of the warnings (coverage.how_off, FILL_ON and filters_warning), in English and in Spanish, and what to ask the assistant
 # instead. Only what the page shows: the model and the report keep the code
 _FILTERS_ES = {'clouds': 'nubes', 'water': 'agua', 'snow': 'nieve', 'aerosols': 'aerosoles', 'view_zenith': 'ángulo cenital de visión'}
@@ -1743,13 +1749,42 @@ def in_words(text):
 	return text
 
 
-def warnings_text(warned):
-	"""What the model gets of the warnings WARNED of a result, which the page shows: to tell the user."""
+def split_warnings(warned, main):
+	"""The warnings WARNED as the page shows them: (those in sight, those folded). In sight go those that may change what is
+	concluded (the texts in MAIN), or the first one without any."""
+	first = [w for w in warned if w in main] or list(warned[:1])
+	return first, [w for w in warned if w not in first]
+
+
+def warnings_text(warned, main=()):
+	"""What the model gets of the warnings WARNED of a result, which the page shows: those to tell the user (see
+	split_warnings, with MAIN), and those that the page folds."""
 	if not warned:
 		return ''
+	first, rest = split_warnings(warned, main)
 	return (' The page also shows these warnings of its data, which you must tell the user in your answer (they are of '
 	        'this result only: do not apply them to another one). If they say how to change something (uncheck, quality, command '
-	        'line), do not write that to the user: offer to repeat it so. ' + report.warnings_line(warned))
+	        'line), do not write that to the user: offer to repeat it so. ' + report.warnings_line(first) + (
+		        f'\nThe page folds {len(rest)} more under them: do not list them, and say one only if it bears on what the user asks. '
+		        + report.warnings_line(rest) if rest else ''))
+
+
+def warning_events(warned, main=(), n=None, of_map=False):
+	"""The events of the page for the warnings WARNED of the result N (OF_MAP: of its map; None: of an export): a data_warning
+	for each one in sight, and a more_warnings with the folded ones (see split_warnings, with MAIN)."""
+	en = '' if n is None else f"Result {n}{', map' if of_map else ''}: "
+	es = '' if n is None else f"Resultado {n}{', mapa' if of_map else ''}: "
+
+	def both(w, en='', es=''):
+		spanish = in_words(warnings_es.spanish(w))
+		return {'text': en + in_words(w), 'text_es': spanish and es + spanish}
+	first, rest = split_warnings(warned, main)
+	out = [{'type': 'data_warning', **both(w, en, es)} for w in first]
+	if rest:
+		k, s = len(rest), '' if len(rest) == 1 else 's'
+		out.append({'type': 'more_warnings', 'text': f'{en}{k} more warning{s} about the data',
+		            'text_es': f'{es}{k} aviso{s} más sobre los datos', 'items': [both(w) for w in rest]})
+	return out
 
 
 def partial_text(result, limit=1500):
@@ -2697,7 +2732,7 @@ def told(n, title):
 # what the model does not get of a result of TOLD: its references, manual and files (in its card), and its warnings and
 # partial steps, which it gets in words (warnings_text, partial_text)
 NOT_TOLD = ('title', 'references', 'credits', 'manual', 'readme', 'parameters', 'csv', 'episodes_csv', 'chart', 'file',
-            'yearly', 'url', 'extents', 'thumbnail', 'episode_maps', 'colours', 'warnings', 'partial_steps', 'partial_steps_total')
+            'yearly', 'url', 'extents', 'thumbnail', 'episode_maps', 'colours', 'warnings', 'main_warnings', 'partial_steps', 'partial_steps_total')
 TOLD_COLUMNS = ('date', 'value', 'z', 'p_value', 'coverage')  # of each step of the anomalies
 
 
@@ -2994,12 +3029,6 @@ MAP_FAILED = {
 	             'view to the report» puts them in the report.',
 	             'No se han podido preparar las imágenes de los mapas del resultado {n}: están en el panel de los mapas, y «Añadir '
 	             'esta vista al informe» los pone en el informe.')}
-
-
-def map_warning(n, w):
-	"""The event of the warning W of the map of the trend of the result N, which its table does not have."""
-	es = warnings_es.spanish(w)
-	return {'type': 'data_warning', 'text': f'Result {n}, map: {in_words(w)}', 'text_es': es and f'Resultado {n}, mapa: {in_words(es)}'}
 
 
 def unfinished(result, args, today=None):
@@ -4265,12 +4294,13 @@ class Assistant:
 			text = '\n'.join(texts)
 			yield {'type': 'notice', 'text': task_text(name, text)}
 			try:
-				warned = data_warnings(json.loads(text))  # the days of the period of an export without images of its data
+				task = json.loads(text)
 			except ValueError:
-				warned = []
-			for w in warned:
-				yield {'type': 'data_warning', 'text': in_words(w), 'text_es': in_words(warnings_es.spanish(w))}
-			self._tool_message(name, text[:self.advice_limit()] + warnings_text(warned))
+				task = None
+			warned, main = data_warnings(task), main_warnings(task)  # the days of the period of an export without images of its data
+			for event in warning_events(warned, main):
+				yield event
+			self._tool_message(name, text[:self.advice_limit()] + warnings_text(warned, main))
 			return
 		try:
 			result = json.loads(texts[0]) if texts else {}
@@ -4293,7 +4323,8 @@ class Assistant:
 		# first what the user did not ask for, or asked for and did not get: it changes what the result says
 		first = [t for t in (other, assistant_calls.elevation_text(limits) if limits else None) if t]
 		if (first or more) and isinstance(result, dict) and isinstance(result.get('warnings') or [], list):  # in its card, the report and what the model gets
-			result['warnings'] = [*first, *(result.get('warnings') or []), *more]
+			result['main_warnings'] = len(first) + len(more) + len(main_warnings(result))  # (they may change what is concluded: in sight)
+			result['warnings'] = [*first, *more, *(result.get('warnings') or [])]
 		if tool in CHARTS_ES and item['image'] and item['title_es']:  # its chart in Spanish, for the page and the report
 			item['image_es'] = await asyncio.to_thread(chart_es, item)
 		self.results.append(item)
@@ -4305,11 +4336,9 @@ class Assistant:
 			                                 f"({re.sub(r'^[A-Za-z]+(Error|Exception): ', '', result['thumbnail_error'])}): its "
 			                                 'map is in the panel of the maps, and «Add this view to the report» puts '
 			                                 'it in the report.'}
-		warned = data_warnings(result)
-		for text in warned:  # the period begins before the first image of the data, or ends after the last one
-			es = warnings_es.spanish(text)
-			yield {'type': 'data_warning', 'text': f"Result {item['id']}: {in_words(text)}",
-			       'text_es': es and f"Resultado {item['id']}: {in_words(es)}"}
+		warned, main = data_warnings(result), main_warnings(result)
+		for event in warning_events(warned, main, item['id']):
+			yield event
 		before = set(self.layers)
 		area = self.perimeter_area(item) if tool == 'burn_severity' else None
 		if area:  # the perimeter of the burned area: a study area for the next analyses
@@ -4330,7 +4359,7 @@ class Assistant:
 			mapped = bool(episodes) or tool == 'area_by_class'  # (the card of the anomalies without an episode says it has none)
 			last += MAP_COMING if mapped else ''
 			self._tool_message(name, text + told_values(tool, result, max(0, self.advice_limit() - len(text) - len(last))) +
-			                   partial_text(result) + gaps_text(tool, args, result) + warnings_text(warned) + last)
+			                   partial_text(result) + gaps_text(tool, args, result) + warnings_text(warned, main) + last)
 			if tool in ('area_by_class', 'recovery_metrics'):
 				self.figures.append(item['id'])
 			if mapped:
@@ -4341,7 +4370,7 @@ class Assistant:
 				yield event
 			return
 		self._tool_message(name, receipt(item['id'], item['title']) + (COMPARED if tool in COMPARISONS else '') + (
-			'' if not key_figures(item) else SERIES_FIGURES if tool == 'time_series' else comparison_text(item)) + partial_text(result) + gaps_text(tool, args, result) + warnings_text(warned) + (
+			'' if not key_figures(item) else SERIES_FIGURES if tool == 'time_series' else comparison_text(item)) + partial_text(result) + gaps_text(tool, args, result) + warnings_text(warned, main) + (
 			MAP_COMING if tool in PERIOD_MAP else ''))
 		if tool in PERIOD_MAP:
 			self.prepare_map(item)
@@ -4396,8 +4425,8 @@ class Assistant:
 				self._tell_map(item, **event)
 				if item['tool'] == 'trend_table':
 					new = [w for w in dict.fromkeys(data_warnings(item['map']['result'])) if w not in data_warnings(item['result'])]
-					for w in new:
-						self._tell_map(item, **map_warning(item['id'], w))
+					for warning in warning_events(new, main_warnings(item['map']['result']), item['id'], of_map=True):
+						self._tell_map(item, **warning)
 					if new:
 						self.map_notes[item['id']] = f"the map of result {item['id']} came with these warnings: {' '.join(new)}"
 			if item['tool'] == 'area_by_class':
@@ -4482,6 +4511,7 @@ class Assistant:
 		significant) and then tells the model what the page shows. With AGAIN, the table was computed before: only its
 		map is shown."""
 		n = item['id']
+		main = main_warnings(item['result'])
 		if again:
 			text = (f'Done: the trend is already computed, as result {n} («{item["title"]}»), with its table and its chart: '
 			        'there is no new result. You do not see its values: do not describe or '
@@ -4496,7 +4526,7 @@ class Assistant:
 		if not kept and not part and not item.get('map'):
 			self.figures.append(n)
 			self._tool_message(name, text + trend_text('soon', trend_filter(item)) + table_figures(item['args'], item['result'])
-			                   + warnings_text(warned))
+			                   + warnings_text(warned, main))
 			self.prepare_map(item)
 			return
 		yield {'type': 'status', 'text': MAP_STATUS['trend_table']}
@@ -4513,6 +4543,7 @@ class Assistant:
 				shown = 'all'
 				event = self.map_event(item)
 				found += data_warnings(item['map']['result'])
+				main += main_warnings(item['map']['result'])
 				key = part if part and any(s['key'] == part for s in item.get('steps') or []) else ''
 				if key or kept:
 					if kept:
@@ -4521,6 +4552,7 @@ class Assistant:
 						opened = await self._limited(self.step_map(n, key, bool(kept)), max(1, until - time.monotonic()))
 						result = item['maps'][opened['key']]['result']
 						found += data_warnings(result)
+						main += main_warnings(result)
 						if kept:
 							shown = 'none' if result.get('none_significant') or result.get('min', 0) is None else 'some'  # no pixel, or no value
 					except Exception as e:  # the map of every pixel is there
@@ -4531,7 +4563,7 @@ class Assistant:
 				if opened:
 					event['cache'] = {opened['key']: opened}
 		except asyncio.CancelledError:  # stopped while its map was made: the table is there, and the model knows it
-			self._tool_message(name, text + ' The user stopped it before its map was shown.' + warnings_text(warned))
+			self._tool_message(name, text + ' The user stopped it before its map was shown.' + warnings_text(warned, main))
 			raise
 		finally:
 			self.map_held.discard(n)
@@ -4544,12 +4576,12 @@ class Assistant:
 			                                 + (f', with only its significant pixels ({filter_text(kept)}).' if shown in
 			                                    ('some', 'none') else '.')}
 		new = [w for w in dict.fromkeys(found) if w not in (data_warnings(item['result']) if not warned else warned)]
-		for w in new:
-			yield map_warning(n, w)
+		for event in warning_events(new, main, n, of_map=True):
+			yield event
 		self.figures.append(n)
 		self._tool_message(name, text + trend_text(shown, kept or trend_filter(item)) + (
 			f' It opens at the trend of its part of the year ({part.split(":")[1]}).' if (event or {}).get('open', {}).get('key')
-			else '') + table_figures(item['args'], item['result']) + warnings_text([*warned, *new]))
+			else '') + table_figures(item['args'], item['result']) + warnings_text([*warned, *new], main))
 
 	def map_event(self, item):
 		"""The event for the page of the map of the period of the result ITEM (see period_map)."""

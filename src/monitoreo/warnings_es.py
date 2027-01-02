@@ -558,10 +558,12 @@ def _nothing(m):
 _FILL = r"""(?P<fill> The images of Landsat 7 may fill them: check 'Also Landsat 7 after 2003', [^"]+"fill" \(command line: --landsat7-fill\)\.)?"""
 
 
-_HALF = (r'(?P<half> That is more than half of the steps with a value(?:: (?P<ways>.+?) would keep more of them)?\.)?'
-         r'(?: From (?P<jump>.+?) on, the steps see (?P<sees>more|less) of the region than before, as when the images, their processing or '
-         r'what the pixel filters remove changes: compare (?P<common>the common pixels .+?|only the steps of one side of that date)\.)?'
-         r'(?: No year is left of months? (?P<gone>[\d, ]+)\.)?')
+_HALF_TEXT = (r"(?P<half> That is more than half of the steps with a value(?:: (?P<ways>.+?) would keep more of them)?\.)?"
+              r"(?: From (?P<jump>.+?) on, the steps see (?P<sees>more|less) of the region than before, as when the images, their processing or "
+              r"what the pixel filters remove changes: compare (?P<common>the common pixels .+?|only the steps of one side of that date)\.)?")
+_HALF = (rf'(?:{_HALF_TEXT}|'  # or, of one of the zones (coverage._half_text): « In Trees and 2 more: that is more than half...»
+         + re.sub(r'P<(ways|jump|sees|common)>', r'P<\g<1>2>', _HALF_TEXT).replace('(?P<half> That is', ' In (?P<in_zone>.+?): (?=that is|from )(?P<that>that is').replace(
+	         '(?: From', '(?: ?[Ff]rom') + ')' + r'(?: No year is left of months? (?P<gone>[\d, ]+)(?P<gone_some> in some of the zones)?\.)?')
 
 
 # coverage._lowest_text: the filter that explains the lowest step (_why)
@@ -576,13 +578,35 @@ def _fill(m):
 
 def _no_images(m):
 	one = m['n'] == '1'
-	return (f"{m['v']} no tiene imágenes de la región en {m['n']} paso{'' if one else 's'}, que no tiene{'' if one else 'n'} valor: "
+	return (f"{m['v']} no tiene imágenes de {_where(m['where'])} en {m['n']} paso{'' if one else 's'}, que no tiene{'' if one else 'n'} valor: "
 	        + re.sub(r' and (\d+) more$', r' y \1 más', m['steps']).replace(' to ', ' a ') + '.' + _fill(m))
+
+
+def _where(text):
+	"""Where a warning is true (coverage._some and the steps that all the zones share), in Spanish."""
+	return {'some of the regions': 'alguna de las regiones', 'some of the zones': 'alguna de las zonas',
+	        'all the zones': 'todas las zonas', 'every zone': 'cada una de las zonas'}.get(text, 'la región')
+
+
+# coverage._by_zone: the steps of each zone that not all of them have
+_ZONES = r'(?P<zones>(?:Also in some zones|By zones): .+?\. )?'
+
+
+def _by_zone(text):
+	"""coverage._by_zone in Spanish: «También en algunas zonas: 1988, 1995 en Trees; 1992 en Grassland y 2 más. »."""
+	if not text:
+		return ''
+	head, _, groups = text.strip().rstrip('.').partition(': ')
+	said = []
+	for group in groups.split('; '):
+		group = re.sub(r'^and others in (\d+) more$', r'y otros en \1 más', group)
+		said.append(re.sub(r' and (\d+) more(?= en |$)', r' y \1 más', group.replace(' in ', ' en ', 1)))
+	return f"{'También en algunas zonas' if head.startswith('Also') else 'Por zonas'}: {'; '.join(said)}. "
 
 
 def _no_data(m):
 	one = m['n'] == '1'
-	return (f"{m['v']} no tiene datos en {'la región' if m['where'] == 'the region' else 'alguna de las regiones'} en {m['n']} "
+	return (f"{m['v']} no tiene datos en {_where(m['where'])} en {m['n']} "
 	        f"paso{'' if one else 's'}, que no tiene{'' if one else 'n'} valor: " + re.sub(r' and (\d+) more', r' y \1 más', m['steps'])
 	        + '. No hay imágenes de ella, o los filtros de píxeles los quitaron todos.' + _fill(m))
 
@@ -596,12 +620,12 @@ def _seen_part(m):
 
 
 def _seen(m):
-	one = m['n'] == '1'
-	where = 'la región' if m['where'] == 'the region' else 'alguna de las regiones'
+	has, where = m['n'] == '1', _where(m['where'])  # HAS: of the steps named first; ONE: of all (those of each zone too)
+	one = m['end'].startswith(('Its', 'It is'))
 	best = ' (de lo que ve su mejor paso)' if m['best'] else ''
 	more = f", y {m['more']} más con una cobertura mayor" if m['more'] else ''
-	text = (f"{m['n']} de los {m['m']} pasos de {m['v']} {'tiene' if one else 'tienen'} datos en menos del {_comma(m['p'][:-1])} % de "
-	        f"{where}{best}: {_comma(re.sub(r'([0-9])%', r'\1 %', m['steps']))}{more}. ")
+	text = (f"{m['n']} de los {m['m']} pasos de {m['v']} {'tiene' if has else 'tienen'} datos en menos del {_comma(m['p'][:-1])} % de "
+	        f"{where}{best}: {_comma(re.sub(r'([0-9])%', r'\1 %', m['steps']))}{more}. {_by_zone(m['zones'])}")
 	its = (f"{'Su valor es el' if one else 'Sus valores son los'} de los píxeles vistos, que pueden "
 	       + ('no ser como los demás' if 'not be like the others' in m['end'] else 'ser los más secos o los más verdes'))
 	if m['end'].startswith(('It is not', 'They are not')):
@@ -611,7 +635,7 @@ def _seen(m):
 		return f"{text}{its}: no lo{'' if one else 's'} compares con los demás.{_fill(m)}"
 	return (f"{text}{its}, así que se {'deja' if one else 'dejan'} fuera (min_coverage: otra fracción, de todos los píxeles, o 0 para conservarlos todos)."
 	        + _half(m)
-	        + (f" No queda ningún año de {'los meses' if ',' in m['gone'] else 'el mes'} {m['gone']}." if m['gone'] else '') + _fill(m))
+	        + (f" No queda ningún año de {'los meses' if ',' in m['gone'] else 'el mes'} {m['gone']}{' en alguna de las zonas' if m['gone_some'] else ''}." if m['gone'] else '') + _fill(m))
 
 
 _WAYS = (('a longer step (e.g. annual, with a season)', 'un paso más largo (p. ej. annual, con una temporada)'),
@@ -622,6 +646,14 @@ _WAYS = (('a longer step (e.g. annual, with a season)', 'un paso más largo (p. 
 
 def _half(m):
 	"""coverage._most_left_out in Spanish."""
+	if m['in_zone']:  # of the zone that loses most of its steps
+		text = _half_of({'half': m['that'], 'ways': m['ways2'], 'jump': m['jump2'], 'sees': m['sees2'], 'common': m['common2']}).strip()
+		more = re.sub(r' and (\d+) more$', r' y \1 más', m['in_zone'])
+		return f' En {more}: {text[0].lower()}{text[1:]}'
+	return _half_of(m)
+
+
+def _half_of(m):
 	ways = [es for en, es in _WAYS if en in (m['ways'] or '')]
 	text = (' Son más de la mitad de los pasos con valor'
 	        + (f": con {' o '.join([', '.join(ways[:-1]), ways[-1]] if len(ways) > 1 else ways)} se conservarían más" if ways else '')
@@ -649,7 +681,7 @@ def _filled(m):
 
 def _days_in_part(m):
 	"""coverage.days_in_part in Spanish."""
-	one = m['n'] == '1'
+	has, one = m['n'] == '1', m['its'].startswith('Its')  # HAS: of the steps named first; ONE: of all (those of each zone too)
 	what = {'season': 'estación', 'year': 'año'}[m['what']]
 	parts = re.sub(rf'({_DAY}) to ({_DAY}), (\d+) of its (\d+) days\)', r'\1 a \2, \3 de sus \4 días)', m['steps'])
 	more = f", y {m['more']} más con más días" if m['more'] else ''
@@ -659,14 +691,15 @@ def _days_in_part(m):
 	          f"el mapa {'lo' if one else 'los'} toma con los demás" if 'the map takes' in m['end'] else
 	          f"{'está' if one else 'están'} en el análisis con los demás" if 'in the analysis' in m['end'] else
 	          f"no {'lo' if one else 'los'} compares con los demás")
-	return (f"{m['n']} de los {m['m']} pasos de {m['v']} {'tiene' if one else 'tienen'} datos en solo una parte de "
-	        f"{'su' if one else 'sus'} {what if one else {'año': 'años', 'estación': 'estaciones'}[what]}"
-	        f"{' en alguna de las regiones' if m['some'] else ''}: {parts}{more}. {its}{advice}." + _fill(m))
+	return (f"{m['n']} de los {m['m']} pasos de {m['v']} {'tiene' if has else 'tienen'} datos en solo una parte de "
+	        f"{'su' if has else 'sus'} {what if has else {'año': 'años', 'estación': 'estaciones'}[what]}"
+	        f"{f" en {_where(m['some'])}" if m['some'] else ''}: {parts}{more}. {_by_zone(m['zones'])}{its}{advice}." + _fill(m))
 
 
 def _low_names(text):
 	"""coverage._low_names in Spanish: '11 % de Tabernas, 40 % de Baza y 2 regiones más'."""
-	text = re.sub(r' and (\d+) more regions?$', lambda m: f" y {m[1]} {'región' if m[1] == '1' else 'regiones'} más", text)
+	text = re.sub(r' and (\d+) more (region|zone)s?$', lambda m: f" y {m[1]} " + {
+		'region1': 'región', 'region': 'regiones', 'zone1': 'zona', 'zone': 'zonas'}[m[2] + ('1' if m[1] == '1' else '')] + ' más', text)
 	return re.sub(r'(^|, )(\d+)% of ', r'\1\2 % de ', text)
 
 
@@ -724,7 +757,7 @@ def _why(text):
 
 def _never_whole(m):
 	return (f"Ningún paso de {m['v']} tiene datos en más del {_low_names(m['low'])}: los valores son los de esa parte, y pueden no ser "
-	        f"los de toda la región{', y la cobertura de cada paso se compara con ella' if m['default'] else ''}. {_why(m['why'])}")
+	        f"los de toda la {'zona' if m['whole'] == 'zone' else 'región'}{', y la cobertura de cada paso se compara con ella' if m['default'] else ''}. {_why(m['why'])}")
 
 
 def _low_stats(m):
@@ -748,7 +781,7 @@ def _filters(text):
 
 
 def _filtered_sum(m):
-	some = ' en algunas regiones' if m['some'] else ''
+	some = (' en algunas zonas' if 'zones' in m['some'] else ' en algunas regiones') if m['some'] else ''
 	return (f"La suma de {m['v']} de {_steps(m)} solo suma una parte "
 	        f"de sus imágenes{some} (el {m['p'][:-1]} % de las de cada píxel en la más baja): {_filters(m['f'])} las demás, así "
 	        f"que es menor que el total: {'se deja fuera' if m['out'] else 'no lo leas como un descenso'}.{_ADVICE_ES}")
@@ -765,18 +798,18 @@ RULES = [  # (the English text whole, a regular expression; the Spanish one, a t
 	 r'maybe of another season)(?P<end>: .+)', _with_gap),
 	(rf'(?:The (?P<metric>\S+) of )?(?P<v>.+?) over (?P<steps>{_DAY} to .+?)(?P<more> and others)? has no value: '
 	 rf'the collection has no images on those dates\.{_FILL}', _with_gap),
-	(rf'(?P<v>.+?) has no images over the region in (?P<n>\d+) steps?, which ha(?:s|ve) no value: (?P<steps>.+?)\.{_FILL}', _no_images),
-	(r'(?P<v>.+?) has no data over (?P<where>the region|some of the regions) in (?P<n>\d+) steps?, which ha(?:s|ve) no value: '
+	(rf'(?P<v>.+?) has no images over (?P<where>the region|some of the zones|every zone) in (?P<n>\d+) steps?, which ha(?:s|ve) no value: (?P<steps>.+?)\.{_FILL}', _no_images),
+	(r'(?P<v>.+?) has no data over (?P<where>the region|some of the regions|some of the zones) in (?P<n>\d+) steps?, which ha(?:s|ve) no value: '
 	 rf'(?P<steps>.+?)\. There are no images of it, or the pixel filters removed all their pixels\.{_FILL}', _no_data),
 	(r'(?P<n>\d+) of the (?P<m>\d+) steps of (?P<v>.+?) (?:has|have) data on less than (?P<p>\d+(?:\.\d)?%) of (?P<where>the region|some of '
-	 r'the regions)(?P<best> \(of what its best step sees\))?: (?P<steps>.+?)(?:, and (?P<more>\d+) more with a greater coverage)?\. '
-	 rf'(?P<end>(?:It is|They are|Its value|Their values) .+?\.){_HALF}{_FILL}{_LOWEST}', _seen_part),
+	 r'the regions|some of the zones|every zone)(?P<best> \(of what its best step sees\))?: (?P<steps>.+?)(?:, and (?P<more>\d+) more with a greater coverage)?\. '
+	 rf'{_ZONES}(?P<end>(?:It is|They are|Its value|Their values) .+?\.){_HALF}{_FILL}{_LOWEST}', _seen_part),
 	(rf'(?P<v>.+?) also takes the images of Landsat 7 after (?P<d>{_DAY}) \(quality landsat7: fill\) in (?P<n>\d+) steps?, which '
 	 r'Landsat 5, 8 and 9 see on less than (?P<p>\d+)% of the region(?: or on less than (?P<days>\d+)% of their days)? \(in brackets, .+?\): (?P<steps>.+)\. About (?P<q>\d+) % of the '
 	 r'pixels .+', _filled),
 	(r'(?P<n>\d+) of the (?P<m>\d+) steps of (?P<v>.+?) ha(?:s|ve) data on only a part of (?:its|their) (?P<what>season|year)s?'
-	 r'(?P<some> in some of the regions)?: (?P<steps>.+? days\))(?:, and (?P<more>\d+) more with more days)?\. (?:Its value is that|Their '
-	 rf'values are those) of those days, maybe of another time of the year, and may look like a change: (?P<end>[^.]+)\.{_FILL}', _days_in_part),
+	 r'(?: in (?P<some>some of the regions|some of the zones|all the zones))?: (?P<steps>.+? days\))(?:, and (?P<more>\d+) more with more days)?\. '
+	 rf'{_ZONES}(?P<its>Its value is that|Their values are those) of those days, maybe of another time of the year, and may look like a change: (?P<end>[^.]+)\.{_FILL}', _days_in_part),
 	(r'Earth Engine could not compute on which days each (?P<what>season|year) of (?P<v>.+?) has data, so (?:(?P<fill>landsat7)|a (?:season|year)) .+',
 	 lambda m: f"Earth Engine no pudo calcular en qué días tiene datos cada {'estación' if m['what'] == 'season' else 'año'} de {m['v']}, así que "
 	           + ("landsat7 'fill' solo miró cuánta región se ve: repite el análisis, o prueba con una región menor o menos años." if m['fill'] else
@@ -788,7 +821,7 @@ RULES = [  # (the English text whole, a regular expression; the Spanish one, a t
 	           f"{' y ' + m['more'] + ' más' if m['more'] else ''} (como mucho en {m['n']} de {m['m']} días, del primero al último): los "
 	           f"valores son los de una parte {'de la estación' if m['what'] == 'season' else 'del año'}, quizá no la misma en todos los pasos."),
 	(r'No step of (?P<v>.+?) has data on more than (?P<low>.+?): the values are those of that part, and may not be those of the '
-	 rf'whole region(?P<default>, and the coverage .+?)?\. {_WHY}', _never_whole),
+	 rf'whole (?P<whole>region|zone)(?P<default>, and the coverage .+?)?\. {_WHY}', _never_whole),
 	(rf'(?P<v>.+?) has data only on (?P<low>.+?): the statistics are those of that part, and may not be those of the whole '
 	 rf'region\. {_WHY}', _low_stats),
 	(r'(?:(?P<n>\d+) of the (?P<m>\d+) pixels with data(?P<sampled> under random points of the region)? \((?P<p>less than 0\.1|[\d.]+) '
@@ -816,7 +849,7 @@ RULES = [  # (the English text whole, a regular expression; the Spanish one, a t
 	 r'(?P<data>.+), so it is lower than that of the whole step(?:(?P<out>: it is left out\.)|: do not read it as a '
 	 r'decrease\.)', _part),
 	(rf'The sum of (?P<v>.+) over (?P<steps>{_DAY} to .+?)(?P<more> and others)? adds only a part of its images'
-	 r'(?P<some> in some regions)? \((?P<p>\d+%) of those of each pixel in the lowest\): the pixel filters? \((?P<f>[^)]+)\) '
+	 r'(?P<some> in some (?:regions|zones))? \((?P<p>\d+%) of those of each pixel in the lowest\): the pixel filters? \((?P<f>[^)]+)\) '
 	 rf'removed the others, so it is lower than the total(?:(?P<out>: it is left out\.)|: do not read it as a decrease\.){_ADVICE}',
 	 _filtered_sum),
 	(rf'The sum of (?P<v>.+) leaves out, on each pixel, the steps in which the pixel filters? \((?P<f>[^)]+)\) removed more '
@@ -891,10 +924,10 @@ RULES = [  # (the English text whole, a regular expression; the Spanish one, a t
 	 lambda m: f"La LST no toma las imágenes de Landsat 7 posteriores al {m['d']} (quality landsat7: fill): desde entonces pasa cada año más "
 	           'temprano, cuando la superficie se ha calentado menos, así que añadirían un enfriamiento falso.'),
 	(r'The steps of Landsat 8 and 9 of (?P<v>.+) have data on (?P<now>\d+)% of (?P<r>.+) on average, and those of Landsat 5 and 7 '
-	 r'on (?P<old>\d+)%(?: \(and less also in (?P<n>\d+) more regions?\))?\. The aerosols filter, on, may be the cause: .+ without it: '
+	 r'on (?P<old>\d+)%(?: \(and less also in (?P<n>\d+) more (?P<what>region|zone)s?\))?\. The aerosols filter, on, may be the cause: .+ without it: '
 	 rf'{_HOW_OFF}\.',
 	 lambda m: f"Los pasos de Landsat 8 y 9 de {m['v']} tienen datos en el {m['now']} % de {m['r']} de media, y los de Landsat 5 y 7, "
-	           f"en el {m['old']} %" + (f" (y también en menos en {m['n']} regiones más)" if m['n'] else '') + '. La causa puede ser el '
+	           f"en el {m['old']} %" + (f" (y también en menos en {m['n']} {'zonas' if m['what'] == 'zone' else 'regiones'} más)" if m['n'] else '') + '. La causa puede ser el '
 	           'filtro de aerosoles, que está activado: solo lo tienen Landsat 8 y 9, y también quita algunas cubiertas (invernaderos, '
 	           'salinas, agua, laderas en sombra), así que parte de un cambio entre ambos puede venir de los píxeles perdidos. Mira '
 	           f'si el resultado se mantiene sin él: {_how_off(m)}.'),

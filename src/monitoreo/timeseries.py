@@ -606,13 +606,30 @@ def series(spec, regions, step='monthly', metric='mean', stat='mean', scale=None
 		for r in rows:
 			if r.get('value') is not None and (names.get(id(r)), str(r['date'])[:10]) in seen:
 				r['seen'] = seen[(names[id(r)], str(r['date'])[:10])]
-	text = few_pixels(rows, spec, scale) if metric != 'count' else None  # (not of the images counted)
+	if metric != 'count':  # (not of the images counted)
+		_coverage._tell(_few_pixels_warning, rows=rows, spec=spec, scale=scale)
+	_coverage._tell(_dust_warning, rows=rows, spec=spec)
+	return rows, scale
+
+
+def _named_rows(each, zones):
+	"""The rows of EACH zone together, with the names of ZONES (coverage.by_zones); those of another region of the same name of
+	feature are left out. Without ZONES, those there are."""
+	return [dict(r, region=zones[r['region']]) for x in each for r in x['rows'] if r['region'] in zones] if zones else each[0]['rows']
+
+
+def _few_pixels_warning(each, zones):
+	"""The warning of few_pixels, of a series or of those of EACH of the ZONES (coverage.by_zones)."""
+	text = few_pixels(_named_rows(each, zones), each[0]['spec'], each[0]['scale'])
 	if text:
 		_coverage._warn(text, _coverage.FewPixelsWarning)
-	text = dust_warning(rows, spec)
+
+
+def _dust_warning(each, zones):
+	"""The warning of dust_warning, of a series or of those of EACH of the ZONES (coverage.by_zones)."""
+	text = dust_warning(_named_rows(each, zones), each[0]['spec'])
 	if text:
 		_coverage._warn(text, _coverage.DustWarning)
-	return rows, scale
 
 
 def _fetch(spec, regions, step, metric, stat, scale, steps, crs, retries=4, min_coverage=None, coverage=False,

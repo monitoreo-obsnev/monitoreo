@@ -2091,6 +2091,31 @@ imagen es la del día anterior al final de la extensión de la ficha, que en una
 año (`ESA/WorldCover/v200`, de 2021, termina el 2022-01-01). Los mapas de cada paso de un resultado que ofrecen el
 asistente (**Date**, **▶ Play**) y el complemento de QGIS (**Map of**) son solo los que tienen imágenes de los datos.
 
+### El orden de los avisos
+
+Un resultado puede tener varios avisos. Todas las herramientas los dan en este orden, sea cual sea el orden en que se
+encuentran:
+
+1. **Lo que puede cambiar la conclusión**: una tendencia que deja de ser significativa con MK-AR1 (la prueba de Mann-Kendall
+   para años que dependen del anterior), una que depende de la métrica de cada año (media o mediana), una tendencia que cambia
+   dentro del periodo, un control que también cambió, hectáreas contadas solo en una parte de la región, un salto del sensor o de la hora de sus imágenes, la marea...
+2. **Cuánto de la región y del periodo tiene datos**: pasos que ven una parte de la región o pocos días, días sin imágenes,
+   zonas pequeñas, y cualquier otro aviso.
+3. **Notas sobre los sensores**: las imágenes tardías de Landsat 7, las de Landsat 5 que se dejan fuera por sus defectos.
+
+El orden dice qué leer primero, no que los últimos no importen: un paso visto en parte también puede mover una tendencia.
+
+En una [tabla de tendencias por zonas](#tendencias-por-zonas-depende-la-tendencia-de-la-altitud) hay **un solo aviso de cada tipo
+para todas las zonas**: los años que comparten todas y, después, solo los de algunas (*Also in some zones: 1988, 1995 in
+Trees*). Si no comparten ninguno, los de cada zona (*By zones: 1992 in Cropland; 2014 in Trees, Grassland*). El porcentaje y las
+fechas de un año son los de la zona que menos ve de él, y cada lista nombra unos pocos y dice cuántos más hay. La lista
+completa, con cada paso de cada zona, está en `partial_steps` de la respuesta del paquete y en el atributo `partial_steps` de
+R; el servidor MCP da los 40 pasos con menos datos y cuántos hay (`partial_steps_total`).
+
+En las respuestas del paquete y del servidor MCP, `main_warnings` es cuántos de los primeros `warnings` son del grupo 1. El
+[asistente](Asistente) muestra esos y pliega los demás. La línea de comandos escribe los avisos al final del cálculo, no
+mientras calcula.
+
 ### Los huecos dentro de una colección
 
 Una colección puede tener huecos entre su primera y su última imagen. La clorofila de MODIS-Aqua en Earth Engine

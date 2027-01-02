@@ -464,6 +464,10 @@
             <translation>Quita todas: la región vuelve a ser la elegida en la lista de arriba</translation>
         </message>
         <message>
+            <source>shared account</source>
+            <translation>cuenta compartida</translation>
+        </message>
+        <message>
             <source>empty: shared account of MonitorEO · or your Google Cloud project</source>
             <translation>vacío: cuenta compartida de MonitorEO · o tu proyecto de Google Cloud</translation>
         </message>
@@ -1640,6 +1644,10 @@
             <translation>Guardar gráfico…</translation>
         </message>
         <message>
+            <source>Trends</source>
+            <translation>Tendencias</translation>
+        </message>
+        <message>
             <source>Save CSV…</source>
             <translation>Guardar CSV…</translation>
         </message>
@@ -1654,6 +1662,14 @@
         <message>
             <source>%n warnings: click to read them</source>
             <translation>%n avisos: pulsa para leerlos</translation>
+        </message>
+        <message>
+            <source>Differences between the zones</source>
+            <translation>Diferencias entre las zonas</translation>
+        </message>
+        <message>
+            <source>Differences between the regions</source>
+            <translation>Diferencias entre las regiones</translation>
         </message>
         <message>
             <source>Hectares that differ between each two consecutive maps</source>

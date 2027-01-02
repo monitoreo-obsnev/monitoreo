@@ -109,6 +109,7 @@ out.harmonized = warnings('NDVI', 'Landsat', ['2008-01-01', '2018-12-31']);
 out.before = warnings('NDVI', 'Sentinel-2', ['2015-01-01', '2018-12-31']);
 out.card = warningsOf({kind: 'ficha', items: [{warnings: out.across}, {}, {warnings: out.across.concat(out.before)}]});
 out.old = warningsOf({kind: 'value'});
+out.ordered = mo.inOrder(['the days', mo.ofKind('the place', 'ValidArea'), mo.ofKind('the test', 'Autocorrelation')]);
 process.stdout.write(JSON.stringify(out));
 """
 
@@ -137,7 +138,9 @@ def test_the_results_keep_and_show_their_warnings():
 	# every spec of the app is made with new notes, and every result keeps its warnings
 	assert app.count('mo.spec(') == app.count('noted(function () { return mo.spec(')
 	# value and layer (with those of the whole period), series and trend (the quick card, of each variable)
-	assert app.count('warnings: c.warnings') == 2 and app.count('warnings: c.whole.concat(c.warnings)') == 2
+	assert app.count('warnings: mo.inOrder(c.warnings.concat(') == 1 and app.count('warnings: mo.inOrder(c.whole.concat(c.warnings)') == 2
+	assert 'warnings: mo.inOrder(depend.concat(c.warnings, ' in app
+	assert out['ordered'] == ['the test', 'the place', 'the days']
 	assert "warningsOf(r).map(function (w) { return '<div class=\"warn\">" in app
 	ai = read(WWW, 'ai.js')
 	assert 'o.avisos = r.warnings' in ai and 'avisos: x.warnings' in ai
@@ -727,7 +730,7 @@ def test_burndate_its_metric_its_years_and_dates_and_the_options_of_landsat():
 	assert 'el valor o la capa de un periodo de varios años' in out['burnYears']['whole'][0]
 	assert out['burnMean']['whole'] == [] and out['cciIn']['whole'] == []
 	for name in ('computeValue', 'computeLayer'):
-		assert 'warnings: c.whole.concat(c.warnings)' in app_function(app, name), name
+		assert 'warnings: mo.inOrder(c.whole.concat(c.warnings)' in app_function(app, name), name
 	for name in ('computeSeries', 'computeTrend'):
 		assert 'c.whole' not in app_function(app, name), name
 	assert 'w = c.whole.concat(c.warnings);' in app_function(app, 'formWarnings')

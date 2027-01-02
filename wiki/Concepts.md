@@ -2056,6 +2056,30 @@ image is the day before the end of the extent of the record, which for a yearly 
 (`ESA/WorldCover/v200`, of 2021, ends on 2022-01-01). The maps of each step of a result that the assistant (**Date**,
 **▶ Play**) and the QGIS plugin (**Map of**) offer are only those with images of the data.
 
+### The order of the warnings
+
+A result can have several warnings. Every tool gives them in this order, whatever the order in which they were found:
+
+1. **What may change the conclusion**: a trend that is no longer significant with MK-AR1 (the Mann-Kendall test for years that
+   depend on the one before), one that depends on the metric of each year (mean or median), a trend that changes within the
+   period, a control that changed too, hectares counted on only a part of the region, a jump of the sensor or of the hour of its images, the tide...
+2. **How much of the region and of the period has data**: steps that see a part of the region or a few days, days without
+   images, small zones, and any other warning.
+3. **Notes about the sensors**: the later images of Landsat 7, the Landsat 5 images left out for their faults.
+
+The order says what to read first, not that the last ones do not matter: a step seen in part can also move a trend.
+
+In a [table of trends by zones](#trends-by-zones-does-the-trend-depend-on-the-elevation) there is **one warning of each kind for
+all the zones**: the years that every zone shares, and then only those of some (*Also in some zones: 1988, 1995 in Trees*). If
+they share none, those of each zone (*By zones: 1992 in Cropland; 2014 in Trees, Grassland*). The percentage and the dates of a
+year are those of the zone that sees the least of it, and each list names a few and says how many more there are. The
+complete list, with each step of each zone, is in `partial_steps` of the answer of the package and in the attribute
+`partial_steps` of R; the MCP server gives the 40 steps with the least data and how many there are (`partial_steps_total`).
+
+In the answers of the package and the MCP server, `main_warnings` is how many of the first `warnings` are of the group 1. The
+[assistant](Assistant) shows those and folds the others. The command line prints the warnings at the end of the
+computation, not while it runs.
+
 ### The gaps inside a collection
 
 A collection can have gaps between its first and its last image. The chlorophyll of MODIS-Aqua in Earth Engine

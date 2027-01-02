@@ -438,7 +438,8 @@ see [Concepts](Concepts#tides)).
 
 **Table by zones** (**by the bands of Gradients**) gives the trend of each elevation band, class or land cover chosen in **Bands
 of**, in the group **Gradients**, and a second table with the trend of the difference between each pair (**Save
-differences...** saves it). Only that table says whether the zones differ, not which of them are significant: see
+differences...** saves it). In the window of the result, each table is in a tab under the chart (**Trends** and **Differences
+between the zones**). Only the second table says whether the zones differ, not which of them are significant: see
 [Concepts](Concepts#trends-by-zones-does-the-trend-depend-on-the-elevation).
 
 How they are computed and how to read them: [Concepts](Concepts#seasonal-trends-mann-kendall-and-sen).

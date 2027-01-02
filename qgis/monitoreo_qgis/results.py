@@ -24,7 +24,7 @@ import shutil
 from qgis.PyQt.QtCore import QPointF, QRectF, QSize, Qt
 from qgis.PyQt.QtGui import QColor, QFont, QFontMetrics, QIcon, QMovie, QPainter, QPainterPath, QPen, QPixmap, QPolygonF
 from qgis.PyQt.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QFileDialog, QFrame, QHBoxLayout, QLabel,
-                                 QPushButton, QScrollArea, QSizePolicy, QSplitter, QTableWidget, QTableWidgetItem, QTextBrowser,
+                                 QPushButton, QScrollArea, QSizePolicy, QSplitter, QTableWidget, QTableWidgetItem, QTabWidget, QTextBrowser,
                                  QToolButton, QVBoxLayout, QWidget)
 
 from .i18n import tr
@@ -567,21 +567,29 @@ def rows_height(table, rows=ROWS_SHOWN):
 	        + table.horizontalScrollBar().sizeHint().height())
 
 
-def panes(chart, table):
+def panes(chart, table, others=None):
 	"""The CHART of a result over its TABLE, with a handle between them to share the height as the user wants; the
-	table keeps at least ROWS_SHOWN rows in sight. CHART None: only the table."""
+	table keeps at least ROWS_SHOWN rows in sight. CHART None: only the table. OTHERS: {the title of a tab: a second table}, the
+	TABLE under the first title, without a table, so that both share the room of one and the chart can be read."""
 	table.setObjectName('rows')
 	table.setMinimumHeight(rows_height(table))
+	below = table
+	if others:
+		below = QTabWidget()
+		below.setObjectName('tables')
+		below.setDocumentMode(True)
+		for title, other in others.items():
+			below.addTab(other or table, title)
 	split = QSplitter(Qt.Orientation.Vertical)
 	split.setObjectName('panes')
 	split.setChildrenCollapsible(False)
-	for widget in (chart, table):
+	for widget in (chart, below):
 		if widget is not None:
 			split.addWidget(widget)
 	if chart is not None:
 		split.setStretchFactor(0, 1)
-		split.setStretchFactor(1, 1 if table.rowCount() > ROWS_SHOWN else 0)
-		split.setSizes([max(chart.sizeHint().height(), 320), rows_height(table)])
+		split.setStretchFactor(1, 1 if table.rowCount() > ROWS_SHOWN and not others else 0)
+		split.setSizes([max(chart.sizeHint().height(), 320), rows_height(table) + (below.tabBar().sizeHint().height() if others else 0)])
 	return split
 
 
@@ -784,8 +792,12 @@ class ResultDialog(QDialog):
 				if trends else COMPARISON_COLUMNS
 		self.setWindowTitle(f"MonitorEO: {res['label']}")
 		chart, self.chart = chart_of(res['chart'], 940, kind == 'recovery' or changes) if res.get('chart') else None, None
+		# a trend by zones, or of a few regions: the test of the difference between each pair of them
+		compared = next((x for x in (('zone_differences', 'zones_note', DIFFERENCE_COLUMNS, tr('Differences between the zones')),
+		                             ('region_differences', 'regions_note', REGION_DIFFERENCE_COLUMNS, tr('Differences between the regions')))
+		                 if trends and res.get(x[0]) is not None), None)
 		# with a chart of several panels, as much higher as it is than that of one (as far as the screen lets it)
-		open_size(self, 980, (1000 if changes and chart is not None else 860) + (max(0, chart.sizeHint().height() - 460) if isinstance(chart, TallPicture) else 0))
+		open_size(self, 980, (1000 if changes and chart is not None else 860) + (max(0, chart.sizeHint().height() - 460) if isinstance(chart, TallPicture) else 120 if compared else 0))
 		lay = QVBoxLayout(self)
 		if kind == 'burn':
 			text = f"{res['title']} · pixels of {res['scale']:g} m" + burn_text(res)
@@ -881,7 +893,12 @@ class ResultDialog(QDialog):
 			summary.setMaximumHeight(min(160, summary.horizontalHeader().sizeHint().height() + 2 * summary.frameWidth()
 			                             + 2 + summary.verticalHeader().defaultSectionSize() * len(res['summary'])))
 			lay.addWidget(summary)
-		lay.addWidget(panes(chart, table_of(*named_steps(res, rows, columns), colours)), 1)
+		tabs = None
+		if compared and res[compared[0]]:  # in a tab beside that of the trends: one under the other left the chart without room
+			differences = table_of(res[compared[0]], compared[2])
+			differences.setObjectName(compared[0])
+			tabs = {tr('Trends'): None, compared[3]: differences}
+		lay.addWidget(panes(chart, table_of(*named_steps(res, rows, columns), colours), tabs), 1)
 		if kind == 'anomalies' and res.get('episodes'):  # under the steps, the episodes
 			lay.addWidget(QLabel(tr('Episodes: runs of consecutive steps with |z| at or beyond the threshold')))
 			episodes = table_of(*named_steps(res, res['episodes'], EPISODE_COLUMNS))
@@ -893,19 +910,11 @@ class ResultDialog(QDialog):
 			note.setObjectName('tide_note')
 			note.setWordWrap(True)
 			lay.addWidget(note)
-		for found, said, cols in (('zone_differences', 'zones_note', DIFFERENCE_COLUMNS),
-		                          ('region_differences', 'regions_note', REGION_DIFFERENCE_COLUMNS)):
-			if not trends or res.get(found) is None:
-				continue
-			note = QLabel(res[said])  # under the trend of each zone, or of each of a few regions, whether they differ
-			note.setObjectName(said)
+		if compared:
+			note = QLabel(res[compared[1]])  # under the trend of each zone, or of each of a few regions, whether they differ
+			note.setObjectName(compared[1])
 			note.setWordWrap(True)
 			lay.addWidget(note)
-			if res[found]:
-				differences = table_of(res[found], cols)
-				differences.setObjectName(found)
-				differences.setMaximumHeight(min(160, rows_height(differences, differences.rowCount())))
-				lay.addWidget(differences)
 		if kind == 'burn' and index == 'RdNBR' and res.get('stats'):  # and under them, its statistics, as the RBR
 			lay.addWidget(QLabel(tr('RdNBR over each feature of the region')))
 			stats = table_of(res['stats'], RBR_COLUMNS)
@@ -918,7 +927,7 @@ class ResultDialog(QDialog):
 			lay.addLayout(maps)
 		refs = references_box(res)
 		if refs:
-			if (kind == 'recovery' or changes) and chart is not None:  # the room, for its chart, seen whole
+			if (kind == 'recovery' or compared or changes) and chart is not None:  # the room, for its chart, seen whole
 				refs.setMaximumHeight(refs.minimumHeight())
 			lay.addWidget(refs)
 		row = QHBoxLayout()
