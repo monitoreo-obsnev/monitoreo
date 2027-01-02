@@ -149,7 +149,7 @@ def test_the_table_of_the_classes():
 	# the table of the dNBR is unchanged
 	dnbr = fire.table([{'class': 1, 'sum': 12.5}], 'Teide')
 	assert len(dnbr) == 7 and [list(r) for r in dnbr] == [services.BURN_COLUMNS] * 7
-	assert services.RDNBR_COLUMNS == ['region', 'class', 'label', 'rdnbr_min', 'rdnbr_max', 'ha']
+	assert services.RDNBR_COLUMNS == ['region', 'class', 'label', 'rdnbr_min', 'rdnbr_max', 'ha', 'no_data_ha', 'no_data_percent']
 
 
 def test_the_maps_of_the_rdnbr():

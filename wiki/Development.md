@@ -476,6 +476,9 @@ and three cases of `tests/test_gee.py`, with it.
 `qgis/test_period_offline.py`, the same way, checks the button **Whole record** with every variable of the catalog and the
 search of the list **Variable**.
 
+`qgis/test_effis_offline.py`, the same way, checks the burnt areas of EFFIS (the search, with its warnings, and **or its ID**, with an
+ID that does not exist) with a simulated EFFIS.
+
 `qgis/test_perimeter_offline.py`, the same way, checks the perimeter of the burned area in the group of the burn
 severity (**Perimeter**, **Burned from** and **smallest**, the RBR without a value refused, the layer of polygons,
 **Save perimeter…** and the layer chosen as the region). The computation is `fire.perimeter` (`burnPerimeter` in

@@ -1865,3 +1865,23 @@ test_that("the columns of a table are in the order of its help", {
   expect_equal(names(rows_df(rows[2], c("region", "missing"))), c("region", "value", "n_pixels", "coverage", "date", "n_images"))
   expect_equal(names(rows_df(list(list(b = 1, a = 2)))), c("b", "a"))  # without FIRST, as they come
 })
+
+test_that("the search of burnt areas warns of the years that it could not search", {
+  skip_if_not(reticulate::py_module_available("monitoreo"), "the Python package monitoreo is not available")
+  # the answers of EFFIS faked in Python, as if it had one fire of 2012 in the country and none in its search by place
+  py <- reticulate::py_run_string("
+from monitoreo import perimeters as _p
+_json = _p._json
+_shape = {'type': 'Polygon', 'coordinates': [[[-17.3, 28.05], [-17.2, 28.05], [-17.2, 28.12], [-17.3, 28.12], [-17.3, 28.05]]]}
+_p._json = lambda url, params=None, days=None: {'results': [{'id': 8639, 'firedate': '2012-08-04T00:00:00', 'area_ha': 2306,
+                                                            'country': 'ES', 'shape': _shape}], 'next': None, 'features': []}
+")
+  on.exit(reticulate::py_run_string("_p._json = _json"))
+  garajonay <- mo_bbox(-17.32, 28.07, -17.18, 28.17)
+  expect_no_warning(fires <- mo_burnt_areas(garajonay, start = "2012-01-01", end = "2012-12-31"))
+  expect_equal(fires$effis_id, 8639)
+  expect_null(attr(fires, "warnings"))
+  expect_warning(fires <- mo_burnt_areas(garajonay, start = "1995-01-01", end = "2012-12-31"), "only has burnt areas since 2000")
+  expect_match(attr(fires, "warnings"), "only has burnt areas since 2000")
+  expect_true(length(attr(fires, "references")) > 0)
+})

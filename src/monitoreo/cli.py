@@ -1028,7 +1028,7 @@ def _main(argv):
 	                                'Engine: --region \'{"sea": 3324}\' or \'{"sea": "Alboran Sea"}\'')
 	p.add_argument('text')
 	p.add_argument('--limit', type=int, default=20)
-	p = sub.add_parser('burnt', help='burnt areas of EFFIS in a region (from 2016) or a country (from 2000), the largest first: '
+	p = sub.add_parser('burnt', help='burnt areas of EFFIS (from 2000) in a region or a country, the largest first: '
 	                                 'their official perimeter is --region \'{"effis_id": ID}\'')
 	p.add_argument('--region', help='JSON dictionary: the burnt areas that touch it (its bounding box is asked to EFFIS); '
 	                             '\'{"country": "ESP"}\' is the same as --country ES')
@@ -2811,13 +2811,13 @@ def _burn(args, services):
 	def cells(rows):  # hectares with a decimal, the rest with 4 digits, and nothing for the open ends of the classes
 		if JSON_TABLES is not None:  # --json: as computed
 			return rows
-		return [{k: '' if v is None else f'{v:.1f}' if k == 'ha' else f'{v:.4g}' if isinstance(v, float) else v
+		return [{k: '' if v is None else f'{v:.1f}' if k in ('ha', 'no_data_ha', 'no_data_percent') else f'{v:.4g}' if isinstance(v, float) else v
 		         for k, v in r.items()} for r in rows]
 	stats = services.RBR_COLUMNS  # region, mean, median, std, cv (%), p10, p90, min, max and ha
 	if res['index'] == 'RBR':
 		_table(cells(res['stats']), stats, 'stats')
 	elif res['index'] == 'RdNBR':
-		_table(cells(res['classes']), ['region', 'class', 'label', 'rdnbr_min', 'rdnbr_max', 'ha'], 'classes')
+		_table(cells(res['classes']), services.RDNBR_COLUMNS, 'classes')
 		print()
 		for region, ha in (res.get('burned_ha') or {}).items():  # unchanged is not unburned (Miller & Thode 2007)
 			print(f'{region}: changed area (RdNBR >= {fire.RDNBR_BURNED:g}) {ha:.1f} ha')
@@ -2825,10 +2825,14 @@ def _burn(args, services):
 			print()
 			_table(cells(res['stats']), stats, 'stats')
 	else:
-		_table(cells(res['classes']), ['region', 'class', 'label', 'dnbr_min', 'dnbr_max', 'ha'], 'classes')
+		_table(cells(res['classes']), services.BURN_COLUMNS, 'classes')
 		print()
 		for region, ha in res['burned_ha'].items():
 			print(f'{region}: burned area (dNBR >= {fire.BURNED:g}) {ha:.1f} ha')
+	if res['index'] == 'RBR':
+		print()
+	for region, text in fire.no_data_lines(res):  # also 0 ha: then the hectares are those of the whole region
+		print(f'{region}: without data {text}')
 	if res.get('offset') is not None:
 		print(f"\ndNBR offset (median of --offset-region, subtracted): {res['offset']:.4g}")
 	if res.get('perimeter'):

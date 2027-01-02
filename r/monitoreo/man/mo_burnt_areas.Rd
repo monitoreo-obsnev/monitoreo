@@ -26,12 +26,14 @@ mo_burnt_areas(
 }
 \value{
 A data.frame: effis_id, firedate, finaldate, area_ha, country, province, commune, lastupdate; its
-  attributes references and credits say how to cite them.
+  attributes references and credits say how to cite them, and its attribute warnings (also R warnings), the years
+  that could not be searched.
 }
 \description{
-The burnt areas of the European Forest Fire Information System (EFFIS) that touch a region (its bounding box is asked
-to EFFIS; from 2016) or that are in a country (from 2000), the largest first. A region that is only a country is the
-same as \code{country}. Their official perimeter is the region \code{mo_effis(effis_id)}.
+The burnt areas of the European Forest Fire Information System (EFFIS, from 2000) that touch a region or that are in a
+country, the largest first. A region that is only a country is the same as \code{country}. EFFIS only finds by place those
+from 2016: the earlier ones are asked by country, which takes some seconds more. Their official perimeter is the region
+\code{mo_effis(effis_id)}.
 }
 \examples{
 \dontrun{

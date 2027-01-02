@@ -1875,8 +1875,11 @@ polígonos a Earth Engine simplificados a 5 m y los cita con las líneas de cré
   (de 2000 a hoy), con el nombre de su lugar, su fecha y sus hectáreas. `find_burnt_areas` las busca en una región
   (`find_burnt_areas({'wdpa_id': 555546231}, start='2016-01-01', min_area_ha=50)`) o en un país
   (`find_burnt_areas(country='PT', start='2022-01-01', end='2022-12-31')`), de mayor a menor: también
-  `monitoreo burnt`, `mo_burnt_areas()`, el servidor MCP y el asistente. **En una región solo encuentra las áreas
-  quemadas desde 2016**, el primer año que EFFIS sirve por lugar; las anteriores, desde 2000, solo en un país. Una región
+  `monitoreo burnt`, `mo_burnt_areas()`, el servidor MCP y el asistente. EFFIS solo sirve por lugar las áreas
+  quemadas **desde 2016**: las de 2000 a 2015 de una región se piden por los países que toca y se dejan las que su perímetro
+  toca la región, lo que tarda unos segundos más (el incendio de Garajonay de 2012, 8639, así). Si el periodo empieza antes de
+  2000, o EFFIS no contesta para esos años, un aviso dice qué años no se han buscado: una lista vacía no prueba que no hubo
+  incendios, y EFFIS no tiene todos los pequeños. Una región
   que es solo un país, `{'country': 'ESP'}`, se pide por su país: las áreas quemadas que EFFIS registra en él, en
   segundos y sin su contorno, así que no está entre ellas un incendio del país vecino que cruza la frontera, y la fecha
   final (`finaldate`) queda vacía. Se citan con San-Miguel-Ayanz et al. (2012),
@@ -4145,6 +4148,16 @@ nombres de las clases en inglés):
 −2 a 4), `nbr_before` y `nbr_after`. Conviene que los dos periodos sean de la misma época del año o cercanos al
 incendio: entre estaciones distintas, el cambio estacional de la vegetación se confunde con el del fuego.
 
+**Hectáreas sin datos.** Un píxel solo tiene severidad si tiene datos en los dos periodos. La tabla de las clases y las
+estadísticas del RBR y del RdNBR dan las hectáreas que no los tienen (`no_data_ha`) y su porcentaje de la región
+(`no_data_percent`), los mismos en todas las filas de la región, y desde el 5 % un aviso. Las hectáreas de las clases y la
+superficie quemada son solo las del resto: pudo arder más. Pasa si los filtros quitaron todas las imágenes (nubes, nieve), si
+no hay imágenes o con Landsat 7, cuyas imágenes tienen bandas sin datos desde el 31 de mayo de 2003. Por ejemplo, en el
+incendio de Garajonay de 2012 (EFFIS 8639), con Landsat 7 y los veranos de 2011 y 2013, hay severidad en 1.463,6 ha y faltan
+842,1 (el 36,5 %). Las que faltan no son cero ni se pueden repartir entre las clases sin suponer que arden como el resto. Con una
+condición (`where`), el porcentaje es el de los píxeles que la cumplen; el agua que quita el filtro de agua también cuenta como
+sin datos. Prueba periodos más largos, otro sensor o menos filtros.
+
 Además del dNBR (`index="dNBR"`, el de por defecto), `burn_severity` calcula otros dos índices: el
 [RBR](#rbr-relativized-burn-ratio), continuo, y el [RdNBR](#rdnbr-dnbr-relativo-miller-y-thode-2007), el dNBR relativo
 de Miller y Thode (2007), con sus propias clases y también con MODIS.
@@ -4659,7 +4672,7 @@ de estudio de EVEREST:
   periodo que tocan el anillo, y un aviso da sus ID listos para `exclude`. En Sierra Bermeja, el incendio de 2022
   (203085, 5.042 ha) toca el de 2021: dejarlo dentro de un anillo de 6.000 m baja la ET anual del control de 2022, frente
   a la mediana de 2018-2020, de −11 % a −15 % (MODIS, 188 y 204 píxeles). Con `exclude: "effis"` se dejan fuera todas y se dice cuáles; el asistente lo hace solo. EFFIS no tiene todos
-  los incendios pequeños, y su búsqueda por lugar empieza en 2016: si el periodo empieza antes, un aviso dice que los
+  los incendios pequeños, y empieza en 2000: si el periodo empieza antes, un aviso dice que los
   anteriores no se han buscado. Tampoco se buscan los de antes del periodo, aunque su terreno aún se recupere: empieza
   el periodo antes o da sus ID. Si EFFIS no contesta, se avisa de que no se ha excluido nada y el cálculo sigue. La app de
   Earth Engine no puede consultar EFFIS.

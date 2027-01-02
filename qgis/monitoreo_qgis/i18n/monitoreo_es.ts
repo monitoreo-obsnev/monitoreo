@@ -564,6 +564,14 @@
             <translation>Las áreas quemadas de EFFIS que tocan la extensión del mapa, primero las mayores</translation>
         </message>
         <message>
+            <source>or its ID: 203085 (several: 203085, 50364)</source>
+            <translation>o su ID: 203085 (varios: 203085, 50364)</translation>
+        </message>
+        <message>
+            <source>The ID of a burnt area of EFFIS, or several with commas (one region): press Enter to choose it and move the map to it</source>
+            <translation>El ID de un área quemada de EFFIS, o varios con comas (una sola región): pulsa Intro para elegirla y llevar el mapa a ella</translation>
+        </message>
+        <message>
             <source>Burnt area</source>
             <translation>Área quemada</translation>
         </message>

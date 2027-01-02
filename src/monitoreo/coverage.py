@@ -118,6 +118,16 @@ class PartialCoverageWarning(DataDatesWarning):
 	show it with the warnings of the periods."""
 
 
+class BurntAreasWarning(DataDatesWarning):
+	"""A search of the burnt areas of EFFIS did not cover all the years asked for (see perimeters.find_burnt_areas): a
+	DataDatesWarning, so that the tools show it with the warnings of the periods."""
+
+
+class BurnNoDataWarning(DataDatesWarning):
+	"""The hectares of a burn severity are those of only a part of the region: the rest has no data (see fire.no_data_warning):
+	a DataDatesWarning, so that the tools show it with the warnings of the periods."""
+
+
 class FewYearsWarning(DataDatesWarning):
 	"""A map of a trend leaves out the pixels with a value in few years (see trends.few_years_text): a DataDatesWarning, so
 	that the tools show it with the warnings of the periods."""

@@ -7,8 +7,7 @@ of REDIAM, in Andalusia):
                                                 activation: that of its grading product or, without one, of its last
                                                 delineation; aoi (its number), product ("delineation" or "grading")
                                                 and monitoring (its number, 0 the first product) choose others
-    {"effis_id": 17545}                         a burnt area of EFFIS (2000 to today; find_burnt_areas finds them: those
-                                                before 2016, only by country)
+    {"effis_id": 17545}                         a burnt area of EFFIS (2000 to today; find_burnt_areas finds them)
     {"wfs": URL, "layer": "BDG:ardida_2022"}    the features of a layer of a WFS; cql_filter (sent to the server, as
                                                 GeoServer understands it), filter (an OGR SQL condition on its fields,
                                                 applied here), name_field and dissolve (one feature) optional
@@ -45,6 +44,58 @@ EFFIS_COUNTRIES = dict(x.split(':') for x in (
 	'GBR:UK GEO:GE GRC:EL HRV:HR HUN:HU IRL:IE ISR:IL ITA:IT JOR:JO LBN:LB LBY:LY LTU:LT LVA:LV MAR:MA MDA:MD MKD:MK '
 	'MLT:MT MNE:ME NLD:NL NOR:NO POL:PL PRT:PT PSE:PS ROU:RO RUS:RU SRB:RS SVK:SK SVN:SI SWE:SE SYR:SY TUN:TN TUR:TR '
 	'UKR:UA XKX:KS').split())
+# The service of EFFIS that takes a place (its WFS) has the burnt areas from PLACE_SINCE; the one that only takes a country,
+# those from FIRST_YEAR
+FIRST_YEAR, PLACE_SINCE = 2000, 2016
+# Where each country has the burnt areas of EFFIS before PLACE_SINCE: one or more boxes (west, south, east, north) around the 20,913
+# of them (those of its REST service, read on 2027-01-02), 0.2 degrees wider, so that a search by place asks only for the
+# countries that may have them. EG, GE, MD, MT, RU and UA have none.
+EARLY_BOXES = {c: [tuple(map(float, b.split(','))) for b in boxes] for c, *boxes in (x.split() for x in '''
+AL 19.1,39.4,21.3,42.8
+AT 11.4,46.3,17.2,49
+BA 15.5,42.3,19.7,45.3
+BE 4.2,50.2,6.5,51.7
+BG 22.1,41.1,28.8,44.4
+CH 7.4,45.9,9.3,46.6
+CY 32.1,34.4,33.9,35.5
+CZ 12.4,48.8,18.9,51.1
+DE 8.2,48.4,13.4,53.1
+DK 8.4,54.5,12.6,56.6
+DZ -2.4,33.7,8.9,37.3
+EE 22.4,57.4,28.2,59.7
+EL 19.5,34.7,28.4,41.6
+ES -18.2,27.6,-15.3,29 -9.5,35.8,4.2,44
+FI 21.9,60.6,30.5,67.7
+FR 55.1,-21.4,55.7,-20.8 -4.2,41.2,9.8,49.9
+HR 13.5,42.2,19.3,46.1
+HU 16.4,45.6,22.4,48.7
+IE -10.6,51.6,-6,55.5
+IL 34.3,31.1,36.1,33.5
+IT 6.9,36.4,18.1,46.7
+JO 35.3,29.9,38.3,33
+KS 19.9,41.6,22,43.3
+LB 35.2,33.3,36.6,34.9
+LT 21.1,53.7,26.8,56.6
+LV 21.1,55.7,28.3,58.2
+LY 20.9,32.5,22,33.2
+MA -9.9,29.9,-1.5,36.1
+ME 18.2,41.7,20.4,43.6
+MK 20.3,40.6,23.2,42.6
+NL 4.4,51.8,6.2,53
+NO 8.4,63.5,10.9,64.7 4.8,58.1,8.6,60.6
+PL 14.1,49,24.3,54.6
+PS 35.3,31.6,35.8,32.5
+PT -17.5,32.4,-16.6,33.1 -9.7,36.8,-6,42.4
+RO 20.8,43.4,29.9,48.2
+RS 18.7,42,23.1,46.3
+SE 11.8,56.3,23.6,67.8
+SI 13.5,45.3,14.7,46.7
+SK 17.1,47.9,22.4,49.6
+SY 35.6,32.4,39,37.2
+TN 8.1,34.5,11.5,37.6
+TR 25.5,35.6,45,41.9
+UK -8.2,50.3,-0.4,58.8
+'''.strip().splitlines())}
 EFFIS_CODES = {'GR': 'EL', 'GB': 'UK', 'XK': 'KS'}  # the two-letter codes of ISO that EFFIS writes otherwise
 KEYS = ('ems', 'effis_id', 'wfs', 'url')
 OPTIONS = {'ems': ('aoi', 'product', 'monitoring'), 'effis_id': (),
@@ -465,14 +516,20 @@ def _effis_label(r):
 		(f', {area} ha' if area not in (None, '') else '')
 
 
+def _effis_record(i):
+	"""The burnt area of id I as EFFIS gives it (its properties and its shape), else ValueError."""
+	r = _json(f'{EFFIS_API}{i}/', {'format': 'json'})
+	if not isinstance(r, dict) or not r.get('shape'):
+		raise ValueError(f'EFFIS has no burnt area {i} (find_burnt_areas finds them)')
+	return r
+
+
 def effis(ids):
 	"""The burnt areas IDS of EFFIS, a feature each, and their credit line."""
 	feats = []
 	for i in _ids(ids):
-		r = _json(f'{EFFIS_API}{i}/', {'format': 'json'})
-		shape = r.get('shape') if isinstance(r, dict) else None
-		if not shape:
-			raise ValueError(f'EFFIS has no burnt area {i} (find_burnt_areas finds them)')
+		r = _effis_record(i)
+		shape = r['shape']
 		path = _path(f'{EFFIS_API}{i}/', {'format': 'json'}, '.json')[:-len('.json')] + '_shape.geojson'
 		_write(path, json.dumps({'type': 'FeatureCollection', 'features': [{'type': 'Feature', 'geometry': shape,
 		                                                                    'properties': {}}]}))
@@ -555,37 +612,124 @@ def _toucher(geometry):
 	return touches
 
 
-def find_burnt_areas(bounds=None, geometry=None, country=None, start=None, end=None, min_area_ha=None, limit=50):
+def _in_box(shape, box):
+	"""Whether the GeoJSON (Multi)Polygon SHAPE touches BOX (w, s, e, n), without GDAL: an edge of it crosses the box (or is inside
+	it), or the box is inside it."""
+	w, s, e, n = box
+
+	def crosses(a, b):  # the segment from A to B, cut by each side of the box (Liang-Barsky)
+		t0, t1, dx, dy = 0.0, 1.0, b[0] - a[0], b[1] - a[1]
+		for p, q in ((-dx, a[0] - w), (dx, e - a[0]), (-dy, a[1] - s), (dy, n - a[1])):
+			if p == 0:
+				if q < 0:
+					return False
+			elif p < 0:
+				t0 = max(t0, q / p)
+			else:
+				t1 = min(t1, q / p)
+		return t0 <= t1
+
+	def around(ring):  # whether the corner of the box is inside RING (even-odd rule)
+		return sum((a[1] > s) != (b[1] > s) and w < a[0] + (s - a[1]) * (b[0] - a[0]) / (b[1] - a[1])
+		           for a, b in zip(ring, ring[1:])) % 2 == 1
+	polygons = shape['coordinates'] if shape['type'] == 'MultiPolygon' else [shape['coordinates']]
+	return any(any(crosses(a, b) for ring in rings for a, b in zip(ring, ring[1:])) or sum(map(around, rings)) % 2 == 1
+	           for rings in polygons)
+
+
+def _by_country(codes, start, end, min_area_ha, limit=None, days=1):
+	"""The burnt areas of EFFIS in the countries of CODES (its codes) that began between START and END and burnt at least MIN_AREA_HA
+	hectares, as its REST service gives them: the LIMIT largest, or all of them (None), by pages of PAGE."""
+	params = {'format': 'json', 'ordering': '-area_ha' if limit else 'id', 'limit': int(limit or PAGE)}
+	params['country' if len(codes) == 1 else 'country__in'] = ','.join(codes)
+	if start:
+		params['firedate__gte'] = str(start)[:10]
+	if end:  # the whole day of END (firedate has an hour)
+		params['firedate__lt'] = _day_after(end)
+	if min_area_ha:
+		params['area_ha__gte'] = int(float(min_area_ha))
+	out = []
+	while True:
+		answer = _json(EFFIS_API, dict(params, offset=len(out)) if out else params, days=days)
+		rows = answer.get('results') or []
+		out += rows
+		if limit or not rows or not answer.get('next'):
+			return out
+
+
+PAGE = 2000  # the burnt areas of each request of _by_country
+
+
+def early_countries(bounds):
+	"""The codes of the countries of EFFIS that may have burnt areas before PLACE_SINCE in BOUNDS (see EARLY_BOXES)."""
+	w, s, e, n = bounds
+	return [c for c, boxes in EARLY_BOXES.items() if any(w <= b[2] and e >= b[0] and s <= b[3] and n >= b[1] for b in boxes)]
+
+
+def _early(bounds, start, end, min_area_ha):
+	"""The burnt areas of EFFIS in BOUNDS before PLACE_SINCE, which its search by place does not have: those of the countries there
+	(early_countries), each asked on its own, whose perimeter touches BOUNDS: [(its properties, its geometry)]. ValueError if
+	EFFIS does not answer."""
+	from concurrent.futures import ThreadPoolExecutor
+	codes = early_countries(bounds)
+	last = f'{PLACE_SINCE - 1}-12-31'
+	with ThreadPoolExecutor(4) as pool:
+		found = [r for rows in pool.map(lambda c: _by_country([c], start, min(str(end)[:10], last) if end else last, min_area_ha,
+		                                                      days=CACHE_DAYS), codes) for r in rows]
+	w, s, e, n = bounds
+	out = []
+	for r in found:
+		shape, box = r.get('shape'), r.get('bbox')
+		if not shape or (box and (box[0] > e or box[2] < w or box[1] > n or box[3] < s)):  # most of them: far away
+			continue
+		if _in_box(shape, bounds):
+			out.append((r, shape))
+	return out
+
+
+def find_burnt_areas(bounds=None, geometry=None, country=None, start=None, end=None, min_area_ha=None, limit=50, notes=None):
 	"""The burnt areas of EFFIS in BOUNDS ([w, s, e, n]; those that touch GEOMETRY, a GeoJSON geometry in EPSG:4326, if
-	given), from 2016, the first year of its WFS; or in COUNTRY (its two-letter code, e.g. ES or PT, or a list of
-	them), from 2000; that began between START and END (YYYY-MM-DD) and burnt at least MIN_AREA_HA hectares, the
-	largest first, at most LIMIT: [{effis_id, firedate, finaldate (None by country: EFFIS does not give it), area_ha,
-	country, province, commune, lastupdate, region}]."""
+	given) or in COUNTRY (its two-letter code, e.g. ES or PT, or a list of them), from 2000, that began between START and END
+	(YYYY-MM-DD) and burnt at least MIN_AREA_HA hectares, the largest first, at most LIMIT: [{effis_id, firedate,
+	finaldate (None by country and before 2016: EFFIS does not give it), area_ha, country, province, commune, lastupdate,
+	region}]. The service of EFFIS that takes a place begins in 2016 (PLACE_SINCE): the earlier ones in BOUNDS are asked by
+	country, and kept if their perimeter touches them. NOTES: a list that gets the texts of what could not be searched, {'text', 'since' (the
+	first year searched)}."""
+	notes = [] if notes is None else notes
+	if start and int(str(start)[:4]) < FIRST_YEAR:
+		notes.append({'since': FIRST_YEAR, 'text': f'EFFIS only has burnt areas since {FIRST_YEAR}: the earlier years were not searched; '
+		                                          'look for them in another source (e.g. the regional or national inventory of fires)'})
 	if bounds:
 		w, s, e, n = [float(x) for x in bounds]
 		# a map zoomed out goes beyond the world, which EFFIS answers with an error
 		w, s, e, n = bounds = max(w, -180.0), max(s, -90.0), min(e, 180.0), min(n, 90.0)
 		if w > e or s > n:
 			return []
-		params = {'service': 'WFS', 'request': 'GetFeature', 'version': '1.1.0', 'typename': EFFIS_LAYER,
-		          'srsName': 'EPSG:4326', 'outputformat': 'geojson'}
-		if start or end or min_area_ha:  # a WFS takes a bbox or a filter, not both
-			params['filter'] = _effis_filter(bounds, start, end, min_area_ha)
-		else:
-			params['bbox'] = f'{s},{w},{n},{e},EPSG:4326'
-		found = [({k.lower(): v for k, v in (f.get('properties') or {}).items()}, f.get('geometry'))
-		         for f in _json(EFFIS_WFS, params, days=1).get('features') or []]
+		found = []
+		first = f'{PLACE_SINCE}-01-01'
+		late = not end or str(end)[:10] >= first  # the period reaches the years of the search by place
+		if not start or str(start)[:10] < first:
+			try:
+				found += _early(bounds, start, end, min_area_ha)
+			except ValueError as err:
+				if not late:  # nothing else to answer
+					raise
+				notes.append({'since': PLACE_SINCE, 'text': f'EFFIS did not answer for the years before {PLACE_SINCE} ({str(err)[:200]}): '
+				                                           f'only the burnt areas since {PLACE_SINCE} were searched; try again later'})
+		if late:
+			params = {'service': 'WFS', 'request': 'GetFeature', 'version': '1.1.0', 'typename': EFFIS_LAYER,
+			          'srsName': 'EPSG:4326', 'outputformat': 'geojson'}
+			if start or end or min_area_ha:  # a WFS takes a bbox or a filter, not both
+				params['filter'] = _effis_filter(bounds, start, end, min_area_ha)
+			else:
+				params['bbox'] = f'{s},{w},{n},{e},EPSG:4326'
+			known = {int(r['id']) for r, _ in found}
+			found += [(r, shape) for r, shape in (
+				({k.lower(): v for k, v in (f.get('properties') or {}).items()}, f.get('geometry'))
+				for f in _json(EFFIS_WFS, params, days=1).get('features') or []) if int(r.get('id')) not in known]
 	elif country:
 		codes = [_effis_code(c) for c in (country if isinstance(country, (list, tuple)) else [country])]
-		params = {'format': 'json', 'ordering': '-area_ha', 'limit': int(limit)}
-		params['country' if len(codes) == 1 else 'country__in'] = ','.join(codes)
-		if start:
-			params['firedate__gte'] = str(start)[:10]
-		if end:  # the whole day of END (firedate has an hour)
-			params['firedate__lt'] = _day_after(end)
-		if min_area_ha:
-			params['area_ha__gte'] = int(float(min_area_ha))
-		found = [(r, None) for r in _json(EFFIS_API, params, days=1).get('results') or []]
+		found = [(r, None) for r in _by_country(codes, start, end, min_area_ha, limit)]
 	else:
 		raise ValueError('find_burnt_areas takes a region (its bounding box) or a country (e.g. "ES")')
 	touches = _toucher(geometry) if bounds and geometry else None
@@ -601,13 +745,28 @@ def find_burnt_areas(bounds=None, geometry=None, country=None, start=None, end=N
 			continue
 		if touches and shape and not touches(shape):  # last: it is what takes the time
 			continue
-		i = int(r.get('id'))
-		out.append({'effis_id': i, 'firedate': date, 'finaldate': str(r.get('finaldate') or '')[:10] or None,
-		            'area_ha': area, 'country': r.get('country'), 'province': r.get('province'),
-		            'commune': r.get('commune'), 'lastupdate': str(r.get('lastupdate') or '')[:10] or None,
-		            'region': {'effis_id': i}})
+		out.append(_row(r))
 	out.sort(key=lambda x: -x['area_ha'])
 	return out[:int(limit)]
+
+
+def _row(r):
+	"""The row of find_burnt_areas of the burnt area of properties R."""
+	i = int(r.get('id'))
+	try:
+		area = float(r.get('area_ha') or 0)
+	except ValueError:
+		area = 0
+	return {'effis_id': i, 'firedate': str(r.get('firedate') or '')[:10], 'finaldate': str(r.get('finaldate') or '')[:10] or None,
+	        'area_ha': area, 'country': r.get('country'), 'province': r.get('province'),
+	        'commune': r.get('commune'), 'lastupdate': str(r.get('lastupdate') or '')[:10] or None,
+	        'region': {'effis_id': i}}
+
+
+def burnt_areas_of(ids):
+	"""The burnt areas IDS of EFFIS as the rows of find_burnt_areas, in their order and without GDAL, each with the 'bounds' of its
+	perimeter ([w, s, e, n]); ValueError if EFFIS does not have one."""
+	return [dict(_row(r), bounds=r.get('bbox')) for r in map(_effis_record, _ids(ids))]
 
 
 # WFS and files on the web ------------------------------------------------------------------------------------------
@@ -654,12 +813,20 @@ def remote(url, layer=None, where=None, name_field=None, dissolve=False):
 
 # Regions -----------------------------------------------------------------------------------------------------------
 
+# what needs GDAL in each of these regions, for the error when it is not installed
+NEEDS_GDAL = {'ems': 'The observed event of Copernicus EMS (a region {"ems": ...})',
+              'effis_id': 'The perimeter of a burnt area of EFFIS (a region {"effis_id": ...})',
+              'wfs': 'The features of a WFS (a region {"wfs": ...})', 'url': 'A vector file on the web (a region {"url": ...})'}
+
+
 def features(key, spec):
 	"""The features of the region SPEC of KEY (see the docstring of the module): [{'name', 'geometry'}], fetched
 	once per session."""
 	check(key, spec)
 	k = _key(key, spec)
 	if k not in _memo:
+		from . import areas
+		areas.need_gdal(NEEDS_GDAL[key], areas.GDAL_INSTEAD_OF_PERIMETER)  # before downloading anything
 		v = spec[key]
 		if key == 'ems':
 			feats, credits = ems(v, _whole(spec.get('aoi'), 'aoi'), product(spec.get('product')),

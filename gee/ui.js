@@ -397,7 +397,7 @@
 				'Sin cambios no es sin quemar: un año después del incendio la zona no se distinguía de antes.',
 			after: 'Después del incendio', burn: 'Calcular la severidad',
 			fireMetric: 'Métrica de las imágenes de cada periodo', fireSeason: 'Solo esta temporada de cada año, en los dos periodos (MM-DD)',
-			burned: 'Superficie quemada (dNBR ≥ 0,1): %s ha', changed: 'Superficie con cambios (RdNBR ≥ 0,069): %s ha',
+			burned: 'Superficie quemada (dNBR ≥ 0,1): %s ha', withoutData: 'Sin datos', changed: 'Superficie con cambios (RdNBR ≥ 0,069): %s ha',
 			severityClasses: 'Clases de severidad', dnbrLegend: 'Severidad del incendio (dNBR, USGS)',
 			rdnbrLegend: 'Severidad del incendio (RdNBR, Miller y Thode 2007)', rdnbrBar: 'RdNBR (capa bajo las clases)',
 			references: 'Referencias',
@@ -939,7 +939,7 @@
 				'so they fit best a period after about one year after the fire, in the same season as the period ' +
 				'before; other vegetation may need other thresholds. Unchanged is not unburned: one year after the ' +
 				'fire the area could not be told from before it.',
-			burn: 'Compute the severity', burned: 'Burned area (dNBR ≥ 0.1): %s ha',
+			burn: 'Compute the severity', burned: 'Burned area (dNBR ≥ 0.1): %s ha', withoutData: 'Without data',
 			changed: 'Changed area (RdNBR ≥ 0.069): %s ha', severityClasses: 'Severity classes',
 			dnbrLegend: 'Burn severity (dNBR, USGS)', rdnbrLegend: 'Burn severity (RdNBR, Miller & Thode 2007)',
 			rdnbrBar: 'RdNBR (layer under the classes)', references: 'References',
@@ -6153,10 +6153,11 @@
 		var id = start();
 		out.stats.evaluate(guardedAsync(id, function (fc) {
 			var rows = mo.rbrTable(fc.features);
+			mo.withNotes(runNotes, function () { mo.burnNoDataWarning(before, rows); });
 			var stats = ['mean', 'median', 'std', 'cv', 'p10', 'p90', 'min', 'max'];
-			var table = [[t('region')].concat(stats.map(metricName), [t('hectares')])].concat(rows.map(function (r) {
+			var table = [[t('region')].concat(stats.map(metricName), [t('hectares'), t('withoutData')])].concat(rows.map(function (r) {
 				return [r.region].concat(stats.map(function (k) { return r[k] === null ? '' : num(r[k], 3); }),
-					[num(r.ha, 4)]);
+					[num(r.ha, 4), noDataCell(r)]);
 			}));
 			show([ui.Label(name, {fontWeight: 'bold'})].concat(offsetLabel(offset), [ui.Label(t('rbrNote'), SMALL),
 				ui.Chart(table, 'Table'),
@@ -6164,6 +6165,18 @@
 				downloadWidget(out.image, e, ['rbr', 'dnbr', 'nbr_before', 'nbr_after'], name),
 				perimeterWidget(out.image.select('rbr'), 'RBR', scale, e, name, before, after)]));
 		}));
+	}
+
+	// The hectares without data of R (a row of mo.burnNoData or of the statistics) and their percentage of the region: «842.1 (37 %)»
+	function noDataCell(r) {
+		var ha = r.total === undefined ? r.no_data_ha : r.ha, percent = r.total === undefined ? r.no_data_percent : r.percent;
+		if (!ha) return '0';
+		return num(ha, 4) + ' (' + (percent < 0.1 ? '< ' + num(0.1) : percent < 100 && percent >= 99.5 ? '> 99' : num(percent, percent < 9.95 ? 2 : 3)) + ' %)';
+	}
+
+	// The rows of a table of classes for the hectares without data of each region of ROWS, after those of its classes
+	function noDataRows(rows, many) {
+		return mo.burnNoData(rows).map(function (r) { return [(many ? r.region + ': ' : '') + t('withoutData'), '', noDataCell(r)]; });
 	}
 
 	// services._offset: with an offset region (state.offsetRegion), its offset (mo.burnOffset), then THEN(offset), or
@@ -6333,6 +6346,7 @@
 			d.hectares.features.forEach(function (f) {
 				rows = rows.concat(mo.severityTable(f.properties.groups, String(f.properties.name), state.lang, 'RdNBR'));
 			});
+			mo.withNotes(runNotes, function () { mo.burnNoDataWarning(before, rows); });
 			var changed = mo.burnedHa(rows);
 			var regions = regionsOf(rows);
 			var areas = regions.length > 1 ? regions.map(function (r) {
@@ -6346,14 +6360,14 @@
 				var range = (r.rdnbr_min === null ? '< ' + limit(r.rdnbr_max) : r.rdnbr_max === null ?
 					'≥ ' + limit(r.rdnbr_min) : limit(r.rdnbr_min) + ' – ' + limit(r.rdnbr_max));
 				return [(regions.length > 1 ? r.region + ': ' : '') + r.label, range, num(r.ha, 4)];
-			}));
+			}), noDataRows(rows, regions.length > 1));
 			var stats = ['mean', 'median', 'std', 'cv', 'p10', 'p90', 'min', 'max'];
 			var statsRows = mo.rdnbrTable(d.stats.features);
-			var statsTable = [[t('region')].concat(stats.map(metricName), [t('hectares')])].concat(statsRows.map(
+			var statsTable = [[t('region')].concat(stats.map(metricName), [t('hectares'), t('withoutData')])].concat(statsRows.map(
 				function (r) {
 					return [r.region].concat(stats.map(function (k) {
 						return r[k] === null || r[k] === undefined ? '' : num(r[k], 3);
-					}), [num(r.ha, 4)]);
+					}), [num(r.ha, 4), noDataCell(r)]);
 				}));
 			var refs = [ui.Label(t('references'), {fontSize: '12px', fontWeight: 'bold'})].concat(
 				RDNBR_REFERENCES.filter(function (r) { return modis || !r[2]; }).map(function (r) {
@@ -6394,16 +6408,17 @@
 			fc.features.forEach(function (f) {
 				rows = rows.concat(mo.severityTable(f.properties.groups, String(f.properties.name), state.lang));
 			});
+			mo.withNotes(runNotes, function () { mo.burnNoDataWarning(before, rows); });
 			var burned = rows.filter(function (r) { return r['class'] >= 1; }).reduce(function (a, r) { return a + r.ha; }, 0);
 			var regions = regionsOf(rows);
 			var table = [[t('klass'), t('dnbr'), t('hectares')]].concat(rows.map(function (r) {
 				var range = (r.dnbr_min === null ? '< ' + num(r.dnbr_max) : r.dnbr_max === null ? '≥ ' + num(r.dnbr_min) :
 					num(r.dnbr_min) + ' – ' + num(r.dnbr_max));
 				return [(regions.length > 1 ? r.region + ': ' : '') + r.label, range, num(r.ha, 4)];
-			}));
+			}), noDataRows(rows, regions.length > 1));
 			show([ui.Label(name, {fontWeight: 'bold'})].concat(offsetLabel(offset), [ui.Label(fmt(t('burned'),
 				num(burned, 4))), ui.Chart(table, 'Table'), ui.Label(fmt(t('scaleNote'), num(scale)), SMALL),
-				csvWidget(rows, ['region', 'class', 'label', 'dnbr_min', 'dnbr_max', 'ha'], name),
+				csvWidget(rows, mo.BURN_COLUMNS, name),
 				downloadWidget(out.image, e, ['dnbr', 'severity', 'nbr_before', 'nbr_after'], name),
 				perimeterWidget(out.image.select('dnbr'), 'dNBR', scale, e, name, before, after)]));
 		}));

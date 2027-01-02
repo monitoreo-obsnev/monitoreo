@@ -773,7 +773,7 @@ def test_rdnbr_with_the_classes_of_miller_and_thode(tmp_path, monkeypatch):
 	                                        'Moderate severity (RdNBR 0.316 to 0.641)', 'High severity (RdNBR ≥ 0.641)']
 	assert result['title'] == 'Burn severity (RdNBR of Landsat): before, 1 Jun 2022 - 31 Jul 2022; after, ' \
 	                          '1 Jun 2023 - 31 Jul 2023'
-	assert result['table']['labels'] == ['Severity class', 'RdNBR from', 'RdNBR to', 'Hectares']
+	assert result['table']['labels'] == ['Severity class', 'RdNBR from', 'RdNBR to', 'Hectares', 'Hectares without data', '% without data']
 	assert [r[0] for r in result['table']['rows']] == ['Unchanged', 'Low severity', 'Moderate severity', 'High severity']
 	facts = dict(result['facts'])
 	assert facts['Variable'] == 'Relative differenced Normalized Burn Ratio (RdNBR)'
