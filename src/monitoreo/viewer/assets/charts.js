@@ -105,7 +105,7 @@ MO.chart = (() => {
 		images: ['region', 'date', 'n_images', 'observations', 'observations_all', 'coverage', 'n_pixels'],
 	};
 	// the main columns of the table of the recovery metrics (more than 30: the others behind a button)
-	const RECOVERY = ['series', 'region', 'impact', 'impact_pct', 'impact_mad', 'DIT_years', 'RRT_years', 'RET_years',
+	const RECOVERY = ['series', 'region', 'n_reference', 'impact', 'impact_pct', 'impact_mad', 'DIT_years', 'RRT_years', 'RET_years',
 		'recovered_pct'];
 	// the values of the recovery table in Spanish (its CSV has them in English)
 	const VALUES_ES = {affected: 'afectada', control: 'control', difference: 'diferencia', decrease: 'descenso', increase: 'aumento', mean: 'media', median: 'mediana'};

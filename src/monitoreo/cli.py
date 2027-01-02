@@ -2178,7 +2178,8 @@ def _compute(args, services):
 			sys.exit(f'ERROR: {e}')
 		s = res['summary']
 		print(f"{s['pixels']:,} pixels with metrics" + (
-			f"; recovered (back in the reference): {100 * (s['recovered_share'] or 0):.0f} %"
+			('; recovered: not known, their references are too short or have a MAD of 0' if s['recovered_share'] is None else
+			 f"; recovered (back in the reference): {100 * s['recovered_share']:.0f} %")
 			+ (f", in a median of {s['RRT_median']:g} years" if s['RRT_median'] is not None else '')
 			+ (f"; median impact {s['impact_pct_median']:g} %" if s['impact_pct_median'] is not None else '')
 			+ (f", recovered {s['recovered_pct_median']:g} %" if s['recovered_pct_median'] is not None else '')
@@ -2186,7 +2187,7 @@ def _compute(args, services):
 		null = s.get('null')
 		if null:
 			print(f"control without the disturbance ({null['pixels']:,} pixels): recovered "
-			      f"{100 * null['recovered_share']:.0f} %" + (f", in a median of {null['RRT_p50']:g} years"
+			      + ('not known' if null['recovered_share'] is None else f"{100 * null['recovered_share']:.0f} %") + (f", in a median of {null['RRT_p50']:g} years"
 			                                                  if null['RRT_p50'] is not None else '')
 			      + f"; impact {null['impact_p2_5']:.3g} to {null['impact_p97_5']:.3g} (percentiles 2.5-97.5); "
 			      f"impact beyond it on {100 * (s.get('beyond_null_share') or 0):.0f} % of the affected pixels")
@@ -2306,7 +2307,7 @@ def _recovery(args, services, progress):
 		if res.get('ring'):
 			JSON_TABLES['ring'] = _plain({k: v for k, v in res['ring'].items() if k != 'where'})
 	else:
-		_table(_fmt(res['rows']), ['series'] + (['region'] if args.pairs else []) + ['direction', 'S95', 'minimum_effect',
+		_table(_fmt(res['rows']), ['series'] + (['region'] if args.pairs else []) + ['direction', 'n_reference', 'S95', 'minimum_effect',
 		       'impact_pct', 'impact_mad', 'DIT_years', 'RRT_years', 'RET_years', 'recovered_pct'])
 	if res.get('ring'):
 		_balance(res['ring'].get('balance'))
@@ -2334,7 +2335,14 @@ def _recovery(args, services, progress):
 			print(f"null events, {name}: {got['n']} ({got['events'][0]} to {got['events'][-1]}); impact "
 			      f"{_num(im['observed'])} MAD, p {_num(im['p_value'])}; RRT percentile {_num(rrt['percentile'])}")
 	files = (f" | CSV {res['csv']}" if res['csv'] else '') + (f" | chart {res['chart']}" if res['chart'] else '')
-	print(f"\n{res['title']} | scale {res['scale']:g} m | years from the event; RRT empty: not recovered yet" + files
+	found = [m for one in ([p.get('metrics') for p in res.get('pairs') or []] or [res.get('metrics')]) for m in (one or {}).values()]
+	empty = '; '.join((['not back in the reference interval (median ± MAD)'] if any(
+		m.get('RRT_years') is None and not m.get('reference_reason') and m.get('impact') is not None for m in found) else [])
+		+ list(dict.fromkeys(f"not known, {m['reference_reason']}" for m in found if m.get('reference_reason')))
+		+ (['not computed, see the notes of the metrics'] if any(
+			m.get('impact') is None and not m.get('reference_reason') for m in found) else [])) or \
+		'not back in the reference interval (median ± MAD)'
+	print(f"\n{res['title']} | scale {res['scale']:g} m | years from the event; RRT empty: {empty}" + files
 	      + _documented(res))
 
 

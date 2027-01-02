@@ -60,6 +60,7 @@ def _one_by_one(stack, years, event, reference_years=recovery.REFERENCE_YEARS, e
 			have = np.isfinite(y)
 			if have.any():
 				out['n_years'][i, j] = have.sum()
+				out['n_reference'][i, j] = (have & pre).sum()
 			if not (have & pre).any() or not (have & post).any() or have.sum() < 3:
 				continue
 			k = np.where(have)[0]
@@ -129,15 +130,16 @@ def test_the_gaps_are_filled_as_np_interp():
 	a = [0.1, 0.0, np.nan, np.nan, np.nan, np.nan, np.nan, 0.2, -0.2]
 	got = recovery.pixel_metrics(np.array(a)[:, None, None], range(2000, 2009), dt.date(2001, 1, 1), 1, 0.2)
 	want = _one_by_one(np.array(a)[:, None, None], range(2000, 2009), dt.date(2001, 1, 1), 1, 0.2)
-	assert got['RRT_years'][0, 0] == want['RRT_years'][0, 0] == 3.5
+	assert got['RET_years'][0, 0] == want['RET_years'][0, 0] or np.isnan(got['RET_years'][0, 0]) and np.isnan(want['RET_years'][0, 0])
+	assert np.isnan(got['RRT_years'][0, 0]) and np.isnan(want['RRT_years'][0, 0])  # a reference of one year tells none
 	# round values and a coarse equilibrium, so that many changes are just at the limit; the first year after the event
 	# (2005) is always seen: a filled one gives no metrics
 	rng = np.random.default_rng(5)
 	many = np.where(rng.random((12, 20, 20)) < .5, np.nan, rng.integers(0, 4, (12, 20, 20)).astype(float))
 	many[5] = rng.integers(0, 4, (20, 20))
-	got = recovery.pixel_metrics(many, range(2000, 2012), dt.date(2005, 1, 1), 2, 0.5)
-	want = _one_by_one(many, range(2000, 2012), dt.date(2005, 1, 1), 2, 0.5)
-	assert np.isfinite(want['RET_years']).sum() > 20
+	got = recovery.pixel_metrics(many, range(2000, 2012), dt.date(2005, 1, 1), 5, 0.5)
+	want = _one_by_one(many, range(2000, 2012), dt.date(2005, 1, 1), 5, 0.5)
+	assert np.isfinite(want['RET_years']).sum() > 20 and np.isfinite(want['RRT_years']).sum() > 20
 	for band in ('RRT_years', 'RET_years', 'DIT_years'):
 		assert np.array_equal(got[band], want[band], equal_nan=True), band
 	many[5] = np.nan

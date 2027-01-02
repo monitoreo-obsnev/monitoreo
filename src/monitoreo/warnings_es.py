@@ -487,6 +487,21 @@ def _short(m):
 	        + (', y ring para ver las métricas de los píxeles sin la perturbación' if m['r'] else ''))
 
 
+def _reference_years(m):
+	n, asked = (re.findall(r'\d+', m['y']) + [None, None])[:2] if m['y'].startswith('only') else (
+		'0', (re.findall(r'\d+', m['y']) or ['1'])[0])
+	head = ('ninguno de los' if n == '0' else 'solo 1 de los' if n == '1' else f'solo {n} de los') + f' {asked} años de la referencia ' + (
+		'tiene datos' if n in ('0', '1') else 'tienen datos') if asked != '1' else 'el año de la referencia no tiene datos'
+	why = [f"{m['low']} fuera por su cobertura"] if m['low'] else []
+	why += [f"{m['rest']} sin imágenes suficientes"] if m['rest'] else []
+	return (head + (f" ({m['pair']})" if m['pair'] else '') + (' en la zona afectada y en su control a la vez' if m['both'] else '')
+	        + f" ({', '.join(why)}): " + ('baja la cobertura mínima (min_coverage)' if m['low'] else 'da más reference_years')
+	        + ' o usa otro sensor. ' + ('Con menos de 3, impact_mad, RRT y la parte recuperada quedan vacíos'
+	                                    if m['few'].startswith(' With') else 'La MAD de esos años es 0: impact_mad, RRT y la parte '
+	                                    'recuperada quedan vacíos' if m['few'].startswith(' The MAD') else 'El intervalo mediana ± MAD de tan pocos años es inseguro, '
+	                                    'y con él impact_mad, RRT y la parte recuperada'))
+
+
 def _sample(m):
 	k = m['k'].replace(' points, all its pixels)', ' puntos, todos sus píxeles)').replace(' points)', ' puntos)')
 	return (f"las clases {k} tienen menos de {m['n']} puntos (Olofsson et al. 2014, sección 5.1.2): su exactitud de usuario y "
@@ -1021,18 +1036,32 @@ RULES = [  # (the English text whole, a regular expression; the Spanish one, a t
 	(rf'the reference starts before the period \((?P<a>{_DAY})\), so the series starts on (?P<b>{_DAY}): .+',
 	 r'la referencia empieza antes que el periodo (\g<a>), así que la serie empieza el \g<b>: sus pasos y episodios anteriores al '
 	 'periodo también están en el resultado (in_reference dice qué pasos son de la referencia)'),
-	(r'only (?P<n>\d+) null events in (?P<s>.+): the p-value of its impact \((?P<i>\S+) MAD\) among them is (?P<p>\S+), and cannot '
+	(r'only (?P<n>\d+) null events in (?P<s>.+): the p-value of its impact \((?P<i>[^)]+)\) among them is (?P<p>\S+), and cannot '
 	 r'go below (?P<min>\S+); .+',
-	 r'solo \g<n> eventos nulos en \g<s>: el valor p de su impacto (\g<i> MAD) entre ellos es \g<p>, y no puede bajar de \g<min>; '
+	 r'solo \g<n> eventos nulos en \g<s>: el valor p de su impacto (\g<i>) entre ellos es \g<p>, y no puede bajar de \g<min>; '
 	 'una serie más larga antes del evento da más'),
-	(r'the impact of (?P<s>.+) \((?P<i>\S+) MAD\) is within those of (?P<n>\d+) null events on the same day of the years before '
+	(r'the impact of (?P<s>.+) \((?P<i>[^()]+)\) is within those of (?P<n>\d+) null events on the same day of the years before '
 	 r'\(p (?P<p>\S+)\): .+',
-	 r'el impacto de \g<s> (\g<i> MAD) está dentro de los de \g<n> eventos nulos en el mismo día de los años anteriores '
+	 r'el impacto de \g<s> (\g<i>) está dentro de los de \g<n> eventos nulos en el mismo día de los años anteriores '
 	 r'(p \g<p>): su severidad y sus tiempos de recuperación no se distinguen de los de un año sin ninguna perturbación'),
 	(r'no null event fits before the event: the series needs more than (?P<n>\S+) years before the event of the year before it',
 	 r'no cabe ningún evento nulo antes del evento: la serie necesita más de \g<n> años antes del evento del año anterior'),
 	(r'a reference of (?P<n>\S+) years?: the interval median ± MAD .+ a (?P<w>pixel|series) without .+ only about (?P<p>\d+) % of '
 	 r'the years \((?P<q>\d+) % with 20\), .+?(?P<r>, and ring to .+)?', _short),
+	(r'a reference of (?P<n>\S+) years?: fewer than (?P<l>\d+) cannot tell .+',
+	 lambda m: f"una referencia de {m['n']} año{'' if m['n'] == '1' else 's'}: menos de {m['l']} no dicen cuánto varían los años, "
+	           'así que impact_mad, RRT y la parte recuperada quedan vacíos; da reference_years 5 o más si las imágenes lo permiten'),
+	(r'(?P<y>none of the \d+ reference years has|only \d+ of the \d+ reference years ha(?:s|ve)|the reference year has no) data'
+	 r'(?: \((?P<pair>.+? - .+?)\))?(?P<both> in both the affected area and its control)? \((?:(?P<low>\d+) left out for (?:its|their) '
+	 r'coverage)?(?:, )?(?:(?P<rest>\d+) without enough images)?\): .+?(?P<few> With fewer than \d+, .+| The MAD .+| The interval .+)', _reference_years),
+	(r'the MAD of the reference of (?P<w>the difference|the affected area)(?: \((?P<pair>.+)\))? is 0 .+',
+	 lambda m: f"la MAD de la referencia de {'la diferencia' if m['w'] == 'the difference' else 'la zona afectada'}"
+	           f"{' (' + m['pair'] + ')' if m['pair'] else ''} es 0 (la mitad de sus valores o más son iguales): impact_mad, RRT y la "
+	           'parte recuperada quedan vacíos; da más reference_years'),
+	(r'(?P<p>\d+) % of the pixels with an impact have data in fewer than (?P<n>\d+) reference years \(band n_reference\), .+',
+	 r'el \g<p> % de los píxeles con un impacto tienen datos en menos de \g<n> años de la referencia (banda n_reference), o una '
+	 'MAD de 0: impact_mad, RRT_years y recovered_pct no tienen valor ahí, lo que no significa que no se hayan recuperado, y la '
+	 'parte recuperada del resumen los deja fuera; da más reference_years'),
 	(r'a reference of (?P<n>\S+) years?: its values are many, .+?(?P<r>, and placebo .+)?',
 	 lambda m: f"una referencia de {m['n']} año{'' if m['n'] == '1' else 's'}: sus valores son muchos, pero de tan pocos años "
 	           'que apenas tienen la variabilidad entre ellos (una sequía, un año lluvioso), así que el intervalo mediana ± MAD '

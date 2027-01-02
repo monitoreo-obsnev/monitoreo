@@ -4333,6 +4333,17 @@ metrics of the post-fire trajectories of [Marcos et al. (2023)](https://doi.org/
   have the other sign: read them with that note. The null events of `placebo` take the same direction, and the p-value
   of the impact stays two-sided. `recovery_map` keeps the direction of the first year of each pixel. The table of `recovery_metrics` has the columns `S95`, `minimum_effect`, `impact`, `impact_pct` and
   `impact_mad`; the GeoTIFF of `recovery_map` has `S95`, `impact`, `impact_pct` and `impact_mad`.
+- **Years of the reference with data** (since the package after 0.3.176): the gaps of the series are filled by linear
+  interpolation, and a filled year is not a measurement. `n_reference` counts the years of the reference that have data:
+  an annual value or, with finer steps, at least a quarter of the steps of the year (3 months, 6 periods of 16 days; a
+  choice of MonitorEO). With fewer than 3, or with a MAD of 0 (half of the values or more are the same), the interval has no
+  usable width: with a single year it has none at all, so that no series would ever be «recovered». Then `impact_mad`, `RRT_years` and `recovered_pct` are empty (in the
+  difference also `RET_years`, which is read in MADs), `reference_reason` in the metrics says why, and a warning counts
+  the years and gives the way out: «only 1 of the 8 reference years has data (7 left out for their coverage): lower the
+  minimum coverage (min_coverage) or use another sensor». `S95`, `impact`, `impact_pct`, DIT and the RET of an area stay,
+  against the median of the years there are: read them with the same care. An empty RRT therefore has two meanings, «not
+  recovered yet» and «not known»; the command line and the notes of the metrics say which. Three years is the least to compute a MAD,
+  not enough for a reliable interval (see «A short reference»).
 - **Times, in years from the event**: DIT, to the inflection of the trend (the deepest point); RRT, until the trend and
   the running median of a year are back in the reference interval (the **recovery time**; empty if it has not
   recovered yet); RET, until two yearly medians in a row change less than `equilibrium` (5 %): a new equilibrium, which
@@ -4341,7 +4352,9 @@ metrics of the post-fire trajectories of [Marcos et al. (2023)](https://doi.org/
   1 MAD of the reference median, as a percentage of a loss of almost nothing means nothing: a control that hardly changed
   had 1,030 %; the rule only removes the clearest cases, see «A short reference»), the standardized anomalies (z) after the event against
   the same month of the years before, the Mann-Kendall test and Sen slope of the yearly means before and after the
-  event, and the seasonal amplitude before and after it (a change of phenology, e.g. from pine forest to a deciduous
+  event (only of the years with data, and none with fewer than 4: until package 0.3.176 the filled years counted, and a flat
+  series seen in 2000, 2002 and 2007 had a «significant» trend, p = 0.006; in a year with some steps without data, the
+  mean is that of the others without their seasonality, so that the missing months do not move it), and the seasonal amplitude before and after it (a change of phenology, e.g. from pine forest to a deciduous
   canopy).
 - **With a control area** (`control`: unburned land near it, of the same vegetation, e.g. a ring around the fire, as
   the second feature of the region): the same for the control and for the difference affected − control (a BACI
@@ -4400,12 +4413,13 @@ metrics of the post-fire trajectories of [Marcos et al. (2023)](https://doi.org/
   control, the reference interval, the event and the times (tINF, that of DIT; tREF, that of RRT; tEQ, that of RET), with
   the legend under it. An annual series has no seasonality to take out: a single line, the value of each year. Its tINF
   and tREF are read on the running median of 3 years, as the legend says, so they may not match the lowest point of the
-  line.
+  line. Where there is no data, the line is thin, dashed and without points («no data: filled by interpolation» in the
+  legend), and it never crosses the event, as nobody measured what happened there.
 
 Over the fire of Lanjarón (Sierra Nevada, 22 September 2005), the NDVI of Landsat of the burned area against its
 control ring, with a reference of 10 years, gives a drop of 61 % (minimum effect 0.15) and a recovery time of 6.6 years, the same
 metrics as the EVEREST case study.
-The QGIS plugin does not have it yet.
+The QGIS plugin and the Earth Engine app have it too.
 
 ### The recovery on each pixel
 
@@ -4417,7 +4431,9 @@ season across the new year is refused. It writes a
 GeoTIFF with a band each: `reference_median`, `reference_mad`, `S95` and `impact` (the value of the year after minus the
 reference median: negative, a loss; both have the same value), `impact_pct` and `impact_mad`
 (negative, a decrease), `direction`, `DIT_years`,
-`RRT_years` (the recovery time; no value where it has not recovered), `RET_years`, `recovered_pct` and `n_years`; and
+`RRT_years` (the recovery time; no value where it has not recovered), `RET_years`, `recovered_pct`, `n_years` and `n_reference` (the years of the reference with data: with fewer than 3, or
+a MAD of 0, `impact_mad`, `RRT_years` and `recovered_pct` have no value; `without_reference` in the summary is the share of these pixels,
+and `recovered_share` is that of the others); and
 another with a band per year. Every year is downloaded, so it is for small areas (a fire, an avalanche path). Over the
 burned area of Lanjarón (2005), the NDVI of Landsat of the summers (1 July to 30 September) of 1999 to 2025 at 60 m
 gives 41 % of the pixels back in their reference (2002-2004), in a median of 5.8 years; with the summers to 15

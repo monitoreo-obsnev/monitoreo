@@ -301,7 +301,7 @@
 			recSame: 'El control es la región afectada: elige otra región como afectada, o quita el control.',
 			computeRecovery: 'Calcular la recuperación', recAffected: 'afectada', recControl: 'control',
 			recDifference: 'diferencia', recSeries: 'Serie', recDeseasonalized: 'sin estacionalidad',
-			recTrend: 'tendencia (STL)', recReferenceLow: 'referencia (mediana − MAD)',
+			recTrend: 'tendencia (STL)', recFilled: 'sin datos: rellenado por interpolación', recReferenceLow: 'referencia (mediana − MAD)',
 			recReferenceHigh: 'referencia (mediana + MAD)', recEventIs: 'evento %s',
 			recMethod: 'Métricas de Marcos et al. (2023), Remote Sensing of Environment 286:113441 ' +
 				'(doi:10.1016/j.rse.2022.113441): S95 (el impacto casi máximo del primer año, negativo ' +
@@ -842,7 +842,7 @@
 				'control.',
 			computeRecovery: 'Compute the recovery', recAffected: 'affected', recControl: 'control',
 			recDifference: 'difference', recSeries: 'Series', recDeseasonalized: 'without seasonality',
-			recTrend: 'trend (STL)', recReferenceLow: 'reference (median − MAD)',
+			recTrend: 'trend (STL)', recFilled: 'no data: filled by interpolation', recReferenceLow: 'reference (median − MAD)',
 			recReferenceHigh: 'reference (median + MAD)', recEventIs: 'event %s',
 			recMethod: 'Metrics of Marcos et al. (2023), Remote Sensing of Environment 286:113441 ' +
 				'(doi:10.1016/j.rse.2022.113441): S95 (the near-maximum impact of the first year, ' +
@@ -4685,10 +4685,12 @@
 
 	// The ROWS of a series of S over STEPS without the value of the steps that see a part of the region (LEFT_OUT) or with
 	// it, and their warning (mo.seenInPart with the notes of the computation that is running)
-	function seenRows(s, rows, steps, step, leftOut) {
+	// PARTS: a list that gets those left out (partial of mo.seenInPart)
+	function seenRows(s, rows, steps, step, leftOut, parts) {
 		var out, least = leastOf(leftOut);
 		mo.withNotes(runNotes, function () { out = mo.seenInPart(s, rows, steps, step, least, state.stat, leftOut,
 			null, leftOut && state.commonPixels); });
+		if (parts) out.partial.forEach(function (p) { parts.push(p); });
 		return out.rows;
 	}
 
@@ -5962,19 +5964,23 @@
 					if (error) return fail(error);
 					var of = {affected: [], control: []};
 					rows = markedRows(s, rows, steps, left, true);  // without a value
-					rows = seenRows(mo.withMetric(s, state.stepMetric), rows, steps, c[0], true);
+					var parts = [];  // the steps left out for their coverage
+					rows = seenRows(mo.withMetric(s, state.stepMetric), rows, steps, c[0], true, parts);
 					rows.forEach(function (r) { (of[r.region] || []).push(r); });
 					if (!of.affected.some(function (r) { return r.value !== null; })) return noData();
 					function shown(warnings) {
 						try {
-							showRecovery(mo.recoveryOf(of.affected, ring || control ? of.control : null, names, c[0], c[1], c[2],
-								c[3], s.season, direction), e, name, scale, c[1], c[0] === 'annual', mo.seasonOf(c[0], s.season), label, warnings.concat(short ?
+							var found = mo.recoveryOf(of.affected, ring || control ? of.control : null, names, c[0], c[1], c[2],
+								c[3], s.season, direction);
+							// the reference years with data, or else the few that were asked for
+							var short = mo.missingReference(found.metrics, c[2], parts, ['affected', 'control']) ||
+								mo.shortReference(c[2], c[0], Boolean(ring || control));
+							showRecovery(found, e, name, scale, c[1], c[0] === 'annual', mo.seasonOf(c[0], s.season), label, warnings.concat(short ?
 								[ui.Label('⚠ ' + short, WARNING)] : []));
 						} catch (err) {
 							message(err.message || String(err), true);
 						}
 					}
-					var short = mo.shortReference(c[2], c[0], Boolean(ring || control));
 					if (ring) return checkedRing(id, opts, rows, steps, state.stepMetric, scale, shown);
 					shown([]);
 				}, function (k, n) {
@@ -5988,24 +5994,65 @@
 
 	// The chart of the series S (_series of recovery.of_series) of the metrics M, with those of OTHER (the values of
 	// the control) as a thin line: as charts.recovery_png, without the lines of the times (they are in the table);
-	// ANNUAL, a single line of the area, the value of each year
-	function recoveryChart(m, other, label, e, name, annual, season) {
+	// ANNUAL, a single line of the area, the value of each year. The steps without data, filled by interpolation, are a thin
+	// dashed line without points, never across the event, the day EV (charts._plot_measured)
+	function recoveryChart(m, other, label, e, name, annual, season, ev) {
 		var s = m._series, ref = m.reference ? m.reference.interval : [null, null];
 		var cols = [{id: 'date', label: t('date'), type: 'date'}], series = {};
 		function level(v) { return s.dates.map(function () { return v; }); }
+		function seen(q, j) { return !q.observed || q.observed[j]; }
+		function measured(q, values) {  // null where there is no data: the line breaks there
+			return values && values.map(function (v, j) { return seen(q, j) ? v : null; });
+		}
+		// those of the gaps, from the value before to the value after: a column, or two that take turns, so that a gap does not
+		// go on to the next one over the value between them
+		function filled(q, values) {
+			var out = [], at = [];
+			values.forEach(function (v, j) { if (seen(q, j)) at.push(j); });
+			for (var i = 0; i + 1 < at.length; i++) {
+				if (at[i + 1] === at[i] + 1 || (q.dates[at[i]] <= ev && ev <= q.dates[at[i + 1]])) continue;
+				var c = out.length && out[0][at[i]] !== null ? 1 : 0;
+				out[c] = out[c] || values.map(function () { return null; });
+				for (var k = at[i]; k <= at[i + 1]; k++) out[c][k] = values[k];
+			}
+			return out;
+		}
+		function lone(q, values) {  // the values without another one beside them, which a line does not show
+			var out = values.map(function (v, j) {
+				return seen(q, j) && !(j && seen(q, j - 1)) && !(j + 1 < values.length && seen(q, j + 1)) ? v : null;
+			});
+			return out.some(function (v) { return v !== null; }) ? out : null;
+		}
 		// ANNUAL: no seasonality to take out: the values are the only line of the area
-		var lines = [[s.values, label, annual ? {color: '#c0504d', lineWidth: 2, pointSize: 4} :
-			{color: '#c0504d', lineWidth: 1, lineDashStyle: [2, 2]}]].concat(annual ? [] : [
-			[s.deseasonalized, label + ', ' + t('recDeseasonalized'), {color: '#c0504d', lineWidth: 1.5}],
-			[s.trend, label + ', ' + t('recTrend'), {color: '#7f1d1d', lineWidth: 3}]], [
+		var lines = [[measured(s, s.values), label, annual ? {color: '#c0504d', lineWidth: 2, pointSize: 4} :
+			{color: '#e3a9a6', lineWidth: 1}]].concat(annual ? [] : [
+			[measured(s, s.deseasonalized), label + ', ' + t('recDeseasonalized'), {color: '#c0504d', lineWidth: 1.5}],
+			[measured(s, s.trend), label + ', ' + t('recTrend'), {color: '#7f1d1d', lineWidth: 3}]], [
 			[level(ref[0]), t('recReferenceLow'), {color: '#999999', lineWidth: 1, lineDashStyle: [6, 3]}],
 			[level(ref[1]), t('recReferenceHigh'), {color: '#999999', lineWidth: 1, lineDashStyle: [6, 3]}]]);
 		var at = {};
 		if (other && other._series) {  // a control without values has no series
-			other._series.dates.forEach(function (d, i) { at[d] = other._series.values[i]; });
+			measured(other._series, other._series.values).forEach(function (v, i) { at[other._series.dates[i]] = v; });
 			lines.push([s.dates.map(function (d) { return at[d]; }), t('recControl'), {color: '#4f81bd', lineWidth: 1}]);
 		}
 		if (!m.direction) lines = [lines[0]];  // too short: the values alone
+		var own = annual || !m.direction ? s.values : s.trend, legend = true;  // the line of the area, or its trend
+		function gaps(q, values, color) {
+			filled(q, values).forEach(function (v) {
+				lines.push([v, t('recFilled'), {color: color, lineWidth: 1, lineDashStyle: [4, 3], pointSize: 0, visibleInLegend: legend}]);
+				legend = false;  // once
+			});
+			var alone = annual ? null : lone(q, values);
+			if (alone) lines.push([alone, label, {color: color, lineWidth: 0, pointSize: 4, visibleInLegend: false}]);
+		}
+		gaps(s, own, '#c0504d');
+		if (other && other._series && m.direction) {
+			var beside = {};
+			other._series.dates.forEach(function (d, i) { beside[d] = i; });
+			var same = s.dates.map(function (d) { return beside[d]; });
+			gaps({dates: s.dates, observed: same.map(function (i) { return i !== undefined && seen(other._series, i); })},
+				same.map(function (i) { return i === undefined ? null : other._series.values[i]; }), '#4f81bd');
+		}
 		lines.forEach(function (l, i) {
 			cols.push({id: 'c' + i, label: l[1], type: 'number'});
 			series[i] = l[2];
@@ -6028,7 +6075,7 @@
 	// method; RING, the label of the
 	// control ring; WARNINGS, the labels of those of the ring and of the reference
 	function showRecovery(r, e, name, scale, ev, annual, season, ring, warnings) {
-		var shown = ['direction', 'S95', 'minimum_effect', 'impact_pct', 'impact_mad', 'DIT_years', 'RRT_years',
+		var shown = ['direction', 'n_reference', 'S95', 'minimum_effect', 'impact_pct', 'impact_mad', 'DIT_years', 'RRT_years',
 			'RET_years', 'recovered_pct'];
 		var label = {affected: t('recAffected'), control: t('recControl'), difference: t('recDifference')};
 		var table = [[t('recSeries'), t('region')].concat(shown)].concat(r.rows.map(function (x) {
@@ -6047,10 +6094,10 @@
 		function n3(x) { return x === null || x === undefined ? '–' : num(x, 3); }
 		var fitLabel = fit ? [ui.Label(fmt(t('recPreFit'), r.rows[0].region + ' | ' + r.rows[1].region, n3(fit.r),
 			n3(fit.difference_sd), n3(tr.sen_per_year), n3(tr.p_value)), SMALL)] : [];
-		var m = r.metrics, charts = [recoveryChart(m.affected, m.control, label.affected, e, name, annual, season)];
+		var m = r.metrics, charts = [recoveryChart(m.affected, m.control, label.affected, e, name, annual, season, ev)];
 		if (m.difference && m.difference._series) {
 			charts.push(recoveryChart(m.difference, null, label.difference, e, label.difference + ' · ' +
-				fmt(t('recEventIs'), ev), annual, season));
+				fmt(t('recEventIs'), ev), annual, season, ev));
 		}
 		show([ui.Label(name, {fontWeight: 'bold'}), ui.Chart(table, 'Table')].concat(ring ? [ring] : [], warnings || [], fitLabel, notes.map(function (n) { return ui.Label(n, WARNING); }), charts, [
 			ui.Label(t('recMethod'), SMALL), ui.Label(fmt(t('scaleNote'), num(scale)) + ' ' + t('chartHelp'), SMALL),

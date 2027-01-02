@@ -36,14 +36,21 @@ interpolation (their share is in the answer). Then:
 - tEQ, the first of at least two consecutive medians of windows of a year (from tINF) whose relative change is below
   EQUILIBRIUM (5 %); RET = tEQ - event (the time to a new equilibrium). In the difference (affected - control), whose
   value is about 0, a relative change has no meaning: a change below 1 MAD of the reference instead.
+- impact_mad, tREF, RRT and the share recovered need a reference that can tell a recovery: LEAST_REFERENCE years with
+  data (not filled) and a MAD above 0. With a year alone the MAD is 0 and the interval has no width, so that no series
+  is ever back in it. Without such a reference they are empty, and reference_reason says why (with the RET of the
+  difference, which is read in MADs).
 - The share of the initial loss recovered in the last year with data; none when the impact is within 1 MAD of the
   reference median (little_impact): there is no loss to recover, and dividing by about 0 gives any number (a control that
   hardly changed had 1030 % recovered).
 - The standardized anomalies (z) of each step after the event against the steps of the same month (or 16 days) of
   every year before it; their extremes in the first year and the steps with |z| > 2.
-- The Mann-Kendall test and the Sen slope of the yearly means before and after the year of the event.
+- The Mann-Kendall test and the Sen slope of the yearly means before and after the year of the event, of the years with
+  data (LEAST_STEPS of their steps at least), never of those filled by interpolation: a straight line between two years
+  is a trend that nobody measured (until package 0.3.176). The mean of a year with some steps without data is that of
+  the steps it has without their seasonal component, so that the months that are missing do not move it.
 - The seasonal amplitude (maximum - minimum of the seasonal component of STL in each year), its median in the years
-  before and after the event: a change of the phenology (e.g. from an evergreen to a deciduous canopy).
+  with data before and after the event: a change of the phenology (e.g. from an evergreen to a deciduous canopy).
 
 It ports herramientas/metricas_recuperacion.py of the EVEREST case studies (2026-11), which used pandas and statsmodels.
 """
@@ -60,6 +67,8 @@ from . import stl, trends
 STEPS_PER_YEAR = {'monthly': 12, '16-day': 23, 'annual': 1}
 REFERENCE_YEARS = 3
 EQUILIBRIUM = 0.05
+LEAST_REFERENCE = 3  # years of the reference with data: fewer cannot tell a recovery (reference_reason)
+LEAST_STEPS = 0.25  # share of the steps of a year with a value (3 months, 6 periods of 16 days) of a year with data
 
 
 DIRECTIONS = ('decrease', 'increase')  # the direction of the change, when it is known (None: that of the first year)
@@ -289,6 +298,47 @@ def split_stl(dates, y, event, per, window):
 	return season, tr, notes
 
 
+def reference_years_seen(dates, event, reference_years, per, observed=None, season=None):
+	"""Which of the REFERENCE_YEARS before the EVENT have data in a regular series of PER steps a year on DATES:
+	[(first day, day after the last, whether it has, the steps it lacks for it)] from the first to the last. An annual value is of a year or SEASON
+	(annual_masks); with finer steps, a year needs LEAST_STEPS of them. OBSERVED: as in metrics."""
+	d = np.array(dates)
+	seen = np.ones(len(d), dtype=bool) if observed is None else np.asarray(observed, dtype=bool)
+	if per == 1:
+		have = {x.year for x, v in zip(dates, seen) if v}
+		since = add_years(event, -reference_years)
+		wins = [(y, year_window(y, season)) for y in range(since.year - 1, event.year + 1)]
+		return [(a, b, y in have, 0 if y in have else 1) for y, (a, b) in wins if since < b <= event][-reference_years:]
+	ends, out = step_ends(dates), []
+	for k in range(reference_years, 0, -1):
+		a, b = add_years(event, -k), add_years(event, 1 - k)
+		n = int(((d >= a) & (d < b) & (ends <= event) & seen).sum())
+		lacks = max(0, math.ceil(LEAST_STEPS * per) - n)
+		out.append((a, b, not lacks, lacks))
+	return out
+
+
+def years_with_data(n, asked):
+	"""'only 1 of the 8 reference years has data'."""
+	return (f"{'none' if not n else f'only {n}'} of the {asked} reference years {'has' if n < 2 else 'have'} data"
+	        if asked > 1 else 'the reference year has no data' if not n else 'the reference is one year')
+
+
+def reference_reason(n, asked, mad=None, size=0.0):
+	"""Why a reference of N years with data of the ASKED ones, with a MAD (of values of SIZE at most: that of values all
+	equal is some rounding), cannot tell a recovery, or None."""
+	if n < LEAST_REFERENCE:
+		if n == asked and n > 1:
+			return f'the reference is of {n} years (fewer than {LEAST_REFERENCE})'
+		return f'{years_with_data(n, asked)} (fewer than {LEAST_REFERENCE})'
+	if mad is not None and mad <= NO_MAD * size:
+		return 'the MAD of the reference is 0'
+	return None
+
+
+NO_MAD = 1e-9  # a MAD below this share of the greatest value is 0
+
+
 def little_impact(impact, mad):
 	"""Whether the IMPACT (a number or an array, in the unit of the variable) is within 1 MAD of the reference median: no
 	change to recover from. Without a MAD (0, a reference of one year) only an impact of 0 is."""
@@ -322,6 +372,7 @@ def metrics(dates, y, event, per, reference_years=REFERENCE_YEARS, equilibrium=E
 	out = {'notes': []}
 	months = season  # the season of the values (the name season is that of the seasonal component below)
 	y = np.asarray(y, dtype=float)
+	out['_reference_years'] = reference_years_seen(dates, event, reference_years, per, observed, months)
 	window = per + 1 if per % 2 == 0 else per + 2  # the smallest odd number greater than the steps per year
 	if per > 1:
 		if len(y) < 2 * per + 1:
@@ -335,6 +386,7 @@ def metrics(dates, y, event, per, reference_years=REFERENCE_YEARS, equilibrium=E
 		season = np.zeros(len(y))
 		sa, tr = y.copy(), _rolling_median(y, 3)
 		window = 1
+	out['_series'] = {'dates': dates, 'deseasonalized': sa, 'trend': tr, 'seasonal': season}
 	d = np.array(dates)
 	if per == 1:
 		in_ref, post, in_year1 = annual_masks(dates, event, reference_years, months)
@@ -353,14 +405,22 @@ def metrics(dates, y, event, per, reference_years=REFERENCE_YEARS, equilibrium=E
 				                    'the others are filled by interpolation, and the impact depends on them')
 	pre = sa[in_ref]
 	if len(pre) < max(3, per):
-		out['notes'].append(f'only {len(pre)} values in the {reference_years} years before the event')
+		out['notes'].append(f"{f'only {len(pre)}' if len(pre) else 'no'} value{'' if len(pre) == 1 else 's'} in the "
+		                    f"{f'{reference_years} years' if reference_years > 1 else 'year'} before the event")
+	n = sum(x[2] for x in out['_reference_years'])
 	if len(pre) == 0:
+		out['reference_reason'] = reference_reason(0, reference_years)
 		return out
 	med = float(np.median(pre))
 	mad = float(np.median(np.abs(pre - med)))
 	first = d[in_ref]
 	out['reference'] = {'median': med, 'mad': mad, 'interval': [med - mad, med + mad], 'from': str(first.min()),
-	                    'to': str(first.max())}
+	                    'to': str(first.max()), 'years': n, 'years_asked': reference_years}
+	reason = reference_reason(n, reference_years, mad, float(np.abs(sa).max()))
+	if reason:  # no interval to come back to, nor MADs to count
+		out['reference_reason'] = reason
+		out['notes'].append(f"{'impact_mad, RRT and recovered_pct' if relative else 'impact_mad, RRT, RET and recovered_pct'} "
+		                    f'left empty: {reason}')
 	if not post.any():
 		out['notes'].append('no values after the event')
 		return out
@@ -378,7 +438,7 @@ def metrics(dates, y, event, per, reference_years=REFERENCE_YEARS, equilibrium=E
 	out.update(S95=extreme - med, minimum_effect=med - p95 if sign < 0 else p05 - med,
 	           direction='decrease' if sign < 0 else 'increase', impact=extreme - med,
 	           impact_pct=round(100 * (extreme - med) / abs(med), 1) if relative and abs(med) > 1e-9 else None,
-	           impact_mad=round((extreme - med) / mad, 2) if mad > 0 else None)
+	           impact_mad=None if reason else round((extreme - med) / mad, 2))
 	# tINF: the first local maximum of the distance of the trend from the reference median, after the event
 	idx = np.where(post)[0]
 	away = (tr[idx] - med) * sign
@@ -393,15 +453,14 @@ def metrics(dates, y, event, per, reference_years=REFERENCE_YEARS, equilibrium=E
 	out['DIT_years'] = years_between(event, d[tinf]) if tinf is not None else None
 	if tinf is None:
 		out['notes'].append('no inflection of the trend: the series still moves away from the reference, or is short')
-		out['_series'] = {'dates': dates, 'deseasonalized': sa, 'trend': tr, 'seasonal': season}
 		return out
 	# tREF: the trend and the running median of a year inside the reference interval
 	lo_i, hi_i = med - mad, med + mad
 	running = _rolling_median(sa, window)
-	tref = next((i for i in range(tinf, len(sa)) if lo_i <= tr[i] <= hi_i and lo_i <= running[i] <= hi_i), None)
+	tref = None if reason else next((i for i in range(tinf, len(sa)) if lo_i <= tr[i] <= hi_i and lo_i <= running[i] <= hi_i), None)
 	out['tREF'] = str(d[tref]) if tref is not None else None
 	out['RRT_years'] = years_between(event, d[tref]) if tref is not None else None
-	if tref is None:
+	if tref is None and not reason:
 		out['notes'].append('not back in the reference interval yet')
 	# tEQ: the medians of consecutive windows of a year from tINF
 	since = sa[tinf:]
@@ -410,23 +469,22 @@ def metrics(dates, y, event, per, reference_years=REFERENCE_YEARS, equilibrium=E
 	for j in range(1, len(medians)):
 		prev, cur = medians[j - 1][1], medians[j][1]
 		rates.append(abs(cur - prev) / max(abs(prev), 1e-9) if relative else
-		             (abs(cur - prev) / mad if mad > 0 else float('inf')))
+		             (float('inf') if reason else abs(cur - prev) / mad))
 	limit = equilibrium if relative else 1
 	teq = next((medians[j + 1][0] for j in range(len(rates) - 1) if rates[j] < limit and rates[j + 1] < limit), None)
 	out['tEQ'] = str(teq) if teq is not None else None
 	out['RET_years'] = years_between(event, teq) if teq is not None else None
 	out['yearly_medians_from_tINF'] = [[str(a), b] for a, b in medians]
-	if teq is None:
+	if teq is None and (relative or not reason):
 		out['notes'].append('no equilibrium: fewer than two stable yearly windows in a row after tINF')
 	# the share of the initial loss recovered in the last year with data
 	last = sa[d > add_years(d[-1], -1)]
 	little = little_impact(extreme - med, mad)
-	if little:
+	if little and not reason:
 		out['notes'].append('the impact is within 1 MAD of the reference median: no share recovered')
 	if len(last):
-		out['recovered_pct'] = None if little else round(100 * (1 - (float(np.median(last)) - med) / (extreme - med)), 1)
+		out['recovered_pct'] = None if little or reason else round(100 * (1 - (float(np.median(last)) - med) / (extreme - med)), 1)
 		out['last_year'] = str(d[-1])
-	out['_series'] = {'dates': dates, 'deseasonalized': sa, 'trend': tr, 'seasonal': season}
 	return out
 
 
@@ -481,28 +539,54 @@ def _trend(years, values):
 	return {'n': n, 'tau': round(tau, 3), 'p_value': round(p, 4), 'sen_per_year': slope, 'significant': p < 0.05}
 
 
-def yearly_trends(dates, y, event):
-	"""The trends of the yearly means before the year of the event and after it."""
+def _tied(values, size):
+	"""The VALUES with those that differ only in the rounding of sums of numbers up to SIZE (NO_MAD of it) made equal: the
+	Mann-Kendall test counts every rise, even one of 1e-17, and a flat series would have a trend."""
+	out, start = list(values), None
+	for i in sorted(range(len(out)), key=lambda i: values[i]):
+		start = values[i] if start is None or values[i] - start > NO_MAD * size else start
+		out[i] = start
+	return out
+
+
+def yearly_trends(dates, y, event, observed=None, seasonal=None, per=None, season=None):
+	"""The trends of the yearly means before the year of the event and after it. OBSERVED (as in metrics): the years
+	with fewer than LEAST_STEPS of their PER steps of the data have no mean, and that of a year with some steps filled by
+	interpolation is that of the others, each without its SEASONAL component (which the mean of the year has again).
+	SEASON: that of an annual series (year_window): one across the new year that holds the event is not before it."""
+	y = np.asarray(y, dtype=float)
+	seen = np.ones(len(y), dtype=bool) if observed is None else np.asarray(observed, dtype=bool)
+	part = np.zeros(len(y)) if seasonal is None else np.asarray(seasonal, dtype=float)
 	by = {}
-	for x, v in zip(dates, y):
-		by.setdefault(x.year, []).append(v)
-	years = sorted(by)
-	means = [float(np.mean(by[k])) for k in years]
-	pre = [(k, m) for k, m in zip(years, means) if k < event.year]
-	post = [(k, m) for k, m in zip(years, means) if k > event.year]
+	for i, x in enumerate(dates):
+		by.setdefault(x.year, []).append(i)
+	means = []
+	for k in sorted(by):
+		have = [i for i in by[k] if seen[i]]
+		whole = len(by[k]) == (per or len(by[k]))  # not a year that the series begins or ends
+		if not have or len(have) < LEAST_STEPS * (per or 0):
+			continue
+		means.append((k, float(np.mean(y[have])) if whole and len(have) == len(by[k]) else
+		              float(np.mean((y - part)[have]) + (np.mean(part[by[k]]) if whole else 0))))
+	means = list(zip([k for k, _ in means], _tied([m for _, m in means], float(np.abs(y).max()) if len(y) else 0)))
+	pre = [(k, m) for k, m in means if k < event.year and (per != 1 or year_window(k, season)[1] <= event)]
+	post = [(k, m) for k, m in means if k > event.year]
 	return {'before': _trend([k for k, _ in pre], [m for _, m in pre]),
 	        'after': _trend([k for k, _ in post], [m for _, m in post]),
 	        'years_before': [pre[0][0], pre[-1][0]] if pre else None,
 	        'years_after': [post[0][0], post[-1][0]] if post else None}
 
 
-def seasonal_amplitude(dates, season, event):
+def seasonal_amplitude(dates, season, event, observed=None, per=0):
 	"""The median of the yearly amplitude (maximum - minimum) of the seasonal component in the whole years before and
-	after the year of the event: {'before', 'after'} (None without them)."""
-	by = {}
-	for x, s in zip(dates, season):
+	after the year of the event: {'before', 'after'} (None without them). OBSERVED and PER: only the years with data
+	(yearly_trends)."""
+	seen = np.ones(len(season), dtype=bool) if observed is None else observed
+	by, have = {}, {}
+	for x, s, v in zip(dates, season, seen):
 		by.setdefault(x.year, []).append(s)
-	amp = {k: max(v) - min(v) for k, v in by.items() if len(v) > 1}
+		have[x.year] = have.get(x.year, 0) + bool(v)
+	amp = {k: max(v) - min(v) for k, v in by.items() if len(v) > 1 and have[k] >= max(1, LEAST_STEPS * per)}
 	pre = [a for k, a in amp.items() if k < event.year]
 	post = [a for k, a in amp.items() if k > event.year]
 	return {'before': float(np.median(pre)) if pre else None, 'after': float(np.median(post)) if post else None}
@@ -525,9 +609,10 @@ def of_series(rows, step, event, reference_years=REFERENCE_YEARS, equilibrium=EQ
 	m = metrics(dates, y, event, STEPS_PER_YEAR[step], reference_years, equilibrium, relative, season, direction, seen)
 	m['gaps'] = round(gaps, 3)
 	m['anomalies'] = anomalies(dates, y, event, step, season, seen)
-	m['trends'] = yearly_trends(dates, y, event)
-	if '_series' in m and STEPS_PER_YEAR[step] > 1:
-		m['seasonal_amplitude'] = seasonal_amplitude(dates, m['_series']['seasonal'], event)
+	per = STEPS_PER_YEAR[step]
+	m['trends'] = yearly_trends(dates, y, event, seen, (m.get('_series') or {}).get('seasonal'), per, season)
+	if '_series' in m and per > 1:
+		m['seasonal_amplitude'] = seasonal_amplitude(dates, m['_series']['seasonal'], event, seen, per)
 	m.setdefault('_series', {'dates': dates, 'deseasonalized': y, 'trend': None, 'seasonal': None})
 	m['_series']['values'] = y
 	m['_series']['observed'] = seen
@@ -555,7 +640,8 @@ def placebo(rows, step, event, observed=None, reference_years=REFERENCE_YEARS, e
 	least |observed|) / (1 + those with a value), North et al. 2002), 'compared' (the null values it is compared with)}}},
 	or None when no null event fits. Each null event has REFERENCE_YEARS before it and the years after it up to the
 	real event (years_after): a time (DIT, RRT, RET) is compared only with the null events with at least as many years
-	after them as its value, those without a value (not reached in their years) counted as later. DIRECTION: that of
+	after them as its value, those without a value (not reached in their years) counted as later; not those whose
+	reference cannot tell it (reference_reason) nor those without data in their first year. DIRECTION: that of
 	the real event, given to each null event too (of_series). START: the first day of the period of an annual series: a
 	window of the reference that begins before it is cut, and its null event does not count."""
 	dates, _ = _grid(rows, step)
@@ -600,7 +686,9 @@ def placebo(rows, step, event, observed=None, reference_years=REFERENCE_YEARS, e
 		if obs is not None and name in PLACEBO_TIMES:
 			# a time: only against the null events with at least as many years after them, where one without a value
 			# (no inflection, recovery or equilibrium in its years) is later than the observed one (right-censored)
-			pool = [math.inf if v is None else v for v, w in zip(null, window) if w >= obs]
+			blind = name == 'RRT_years' or (name == 'RET_years' and not relative)  # not known is not later
+			pool = [math.inf if v is None else v for v, w, m in zip(null, window, got)
+			        if w >= obs and m.get('impact') is not None and not (blind and m.get('reference_reason'))]
 		else:
 			pool = [v for v in null if v is not None]
 		item['compared'] = len(pool)
@@ -628,15 +716,17 @@ def placebo_warning(p, series='the series'):
 	too few null events to tell it apart from them at 0.05."""
 	if not p:
 		return None
-	item = p['metrics'].get('impact_mad') or {}
+	item, unit = p['metrics'].get('impact_mad') or {}, ' MAD'
+	if item.get('p_value') is None:  # a reference that gives no MADs (reference_reason): the impact in the unit
+		item, unit = p['metrics'].get('impact') or {}, ''
 	if item.get('p_value') is None:
 		return None
 	if item['compared'] < PLACEBO_MIN:
-		return (f"only {item['compared']} null events in {series}: the p-value of its impact ({item['observed']:+.3g} "
-		        f"MAD) among them is {item['p_value']:.2f}, and cannot go below {1 / (1 + item['compared']):.2f}; a "
+		return (f"only {item['compared']} null events in {series}: the p-value of its impact ({item['observed']:+.3g}{unit}) "
+		        f"among them is {item['p_value']:.2f}, and cannot go below {1 / (1 + item['compared']):.2f}; a "
 		        'longer series before the event gives more')
 	if item['p_value'] > 0.05:
-		return (f"the impact of {series} ({item['observed']:+.3g} MAD) is within those of {item['compared']} null "
+		return (f"the impact of {series} ({item['observed']:+.3g}{unit}) is within those of {item['compared']} null "
 		        f"events on the same day of the years before (p {item['p_value']:.2f}): its severity and recovery times "
 		        'are not told apart from a year without any disturbance')
 	return None
@@ -657,7 +747,7 @@ def difference(rows_a, rows_b, step):
 	return [{'date': str(x), 'value': v - b[x]} for x, v in sorted(a.items()) if x in b]
 
 
-def pre_fit(rows_a, rows_b, step, event):
+def pre_fit(rows_a, rows_b, step, event, season=None):
 	"""How the control B followed the affected area A before the EVENT (the assumption of a BACI design, Stewart-Oaten
 	et al. 1986, doi 10.2307/1939815: before it, their difference is stable), on the steps of the regular grid of STEP
 	with a value in both (not filled), of the years before that of the event: {'steps', 'r' (Pearson's correlation of
@@ -665,7 +755,8 @@ def pre_fit(rows_a, rows_b, step, event):
 	themselves in an
 	annual series: the seasons alone would correlate any two series), 'difference_sd' (the standard deviation of the
 	difference A - B: the noise against which its change after the event is seen), 'trend' (the Mann-Kendall test and
-	the Sen slope of the yearly means of the difference: a significant trend is a control that did not follow the
+	the Sen slope of the yearly means of the difference, as yearly_trends (SEASON: that of an annual series), each month
+	or 16 days without its usual difference, so that those missing do not move their year: a significant trend is a control that did not follow the
 	affected area)}, the values None where they cannot be computed (r with fewer than 3 steps)."""
 	a, b = observed(rows_a, step), observed(rows_b, step)
 	keep = [(x, v, b[x]) for x, v in sorted(a.items()) if x in b and x.year < event.year]
@@ -685,7 +776,11 @@ def pre_fit(rows_a, rows_b, step, event):
 	diff = np.array([v - w for _, v, w in keep], dtype=float)
 	if len(diff) >= 2:
 		out['difference_sd'] = float(np.std(diff, ddof=1))
-	out['trend'] = yearly_trends(d, diff, event)['before']
+	cycle = None
+	if step != 'annual':
+		usual = {k: float(diff[key == k].mean()) for k in set(key.tolist())}
+		cycle = np.array([usual[k] for k in key.tolist()]) - np.mean(list(usual.values()))
+	out['trend'] = yearly_trends(d, diff, event, None, cycle, STEPS_PER_YEAR[step], season)['before']
 	return out
 
 
@@ -805,7 +900,7 @@ def control_change_warning(change, control, name='control', of_map=False):
 
 # The metrics of each pixel of a stack of yearly images (services.recovery_map): the bands of its GeoTIFF
 PIXEL_BANDS = ['reference_median', 'reference_mad', 'S95', 'impact', 'impact_pct', 'impact_mad', 'direction',
-               'DIT_years', 'RRT_years', 'RET_years', 'recovered_pct', 'n_years']
+               'DIT_years', 'RRT_years', 'RET_years', 'recovered_pct', 'n_years', 'n_reference']
 
 
 NULL_PERCENTILES = (2.5, 97.5)  # the impact of the control pixels between which an impact is not beyond them
@@ -815,7 +910,7 @@ def null_of_control(bands, affected, control):
 	"""The metrics of pixel_metrics BANDS ({band: array}) of the pixels of the affected area (the mask AFFECTED) and,
 	from those of the CONTROL (pixels without the disturbance), their distribution without it: (the bands of the
 	affected area only, with the band beyond_null: 1 where the impact is outside the NULL_PERCENTILES of that of the
-	control, 0 inside, NaN without impact; the summary {pixels, recovered_share (with an RRT), RRT_p50, RRT_p90,
+	control, 0 inside, NaN without impact; the summary {pixels, recovered_share (with an RRT, of those whose reference can tell it: with an impact_mad), RRT_p50, RRT_p90,
 	impact_p2_5, impact_p97_5, impact_pct_p2_5, impact_pct_p97_5}, or None without control pixels with an impact)."""
 	have = control & np.isfinite(bands['impact'])
 	out = {b: np.where(affected, v, np.nan) for b, v in bands.items()}
@@ -826,14 +921,14 @@ def null_of_control(bands, affected, control):
 	impact = out['impact']
 	with np.errstate(invalid='ignore'):
 		out['beyond_null'] = np.where(np.isfinite(impact), ((impact < lo) | (impact > hi)).astype(float), np.nan)
-	rrt = bands['RRT_years'][have]
+	rrt = bands['RRT_years'][have & np.isfinite(bands['impact_mad'])]  # with a reference that can tell it
 	back = rrt[np.isfinite(rrt)]
 	pct = bands['impact_pct'][have]
 	pct = pct[np.isfinite(pct)]
 
 	def q(v, p):
 		return float(np.percentile(v, p)) if len(v) else None
-	null = {'pixels': int(have.sum()), 'recovered_share': float(np.isfinite(rrt).mean()), 'RRT_p50': q(back, 50),
+	null = {'pixels': int(have.sum()), 'recovered_share': float(np.isfinite(rrt).mean()) if len(rrt) else None, 'RRT_p50': q(back, 50),
 	        'RRT_p90': q(back, 90), 'impact_p2_5': float(lo), 'impact_p97_5': float(hi),
 	        'impact_pct_p2_5': q(pct, 2.5), 'impact_pct_p97_5': q(pct, 97.5)}
 	return out, null
@@ -881,7 +976,9 @@ def _group_metrics(y, seen, dates, event, reference_years, equilibrium, season=N
 	extreme = np.where(sign < 0, p05, p95)
 	with np.errstate(divide='ignore', invalid='ignore'):
 		pct = np.where(np.abs(med) > 1e-9, 100 * (extreme - med) / np.abs(med), np.nan)
-		in_mad = np.where(mad > 0, (extreme - med) / mad, np.nan)
+		# reference_reason: a reference that cannot tell a recovery
+		able = (seen[:, pre].sum(axis=1) >= LEAST_REFERENCE) & (mad > NO_MAD * np.abs(y).max(axis=1))
+		in_mad = np.where(able, (extreme - med) / mad, np.nan)
 	out = {'reference_median': med, 'reference_mad': mad, 'S95': extreme - med, 'impact': extreme - med,
 	       'impact_pct': _round(pct, 1), 'impact_mad': _round(in_mad, 2), 'direction': sign.astype(float)}
 	since = np.array([years_between(event, x) for x in dates])  # the years from the event to each date
@@ -900,7 +997,7 @@ def _group_metrics(y, seen, dates, event, reference_years, equilibrium, season=N
 	after = has[:, None] & (at >= tinf[:, None])
 	# tREF: the trend and the value (the running median of one year) inside the reference interval
 	lo, hi = (med - mad)[:, None], (med + mad)[:, None]
-	k, back = _first(after & (lo <= trend) & (trend <= hi) & (lo <= y) & (y <= hi))
+	k, back = _first(able[:, None] & after & (lo <= trend) & (trend <= hi) & (lo <= y) & (y <= hi))
 	out['RRT_years'] = np.where(back, since[k], np.nan)
 	# tEQ: the second of two changes in a row, from tINF, below EQUILIBRIUM of the value before
 	if steps > 2:
@@ -914,7 +1011,7 @@ def _group_metrics(y, seen, dates, event, reference_years, equilibrium, season=N
 	loss = extreme - med
 	with np.errstate(divide='ignore', invalid='ignore'):
 		rec = 100 * (1 - (np.median(y[:, d > add_years(d[-1], -1)], axis=1) - med) / loss)
-	out['recovered_pct'] = _round(np.where(has & ~little_impact(loss, mad), rec, np.nan), 1)
+	out['recovered_pct'] = _round(np.where(has & able & ~little_impact(loss, mad), rec, np.nan), 1)
 	none = ~(seen[:, pre].any(axis=1) & seen[:, year1].any(axis=1))
 	return out if not none.any() else {b: np.where(none, np.nan, v) for b, v in out.items()}
 
@@ -925,7 +1022,8 @@ def pixel_metrics(stack, years, event, reference_years=REFERENCE_YEARS, equilibr
 	without value) of the YEARS, as of_series computes them for an annual series (metrics with a step of one value per
 	year, dated on 1 July, its gaps filled by linear interpolation): {band of PIXEL_BANDS: array rows x columns} (NaN where
 	the pixel has no reference, no year after the event or fewer than 3 years with a value; direction -1 for a decrease,
-	1 for an increase; RRT and RET NaN where they did not happen). With NumPy, PIXELS_AT_ONCE pixels at a time (the
+	1 for an increase; RRT and RET NaN where they did not happen; impact_mad, RRT and recovered_pct NaN where the
+	reference cannot tell them, see reference_reason: n_reference, its years with a value, says where). With NumPy, PIXELS_AT_ONCE pixels at a time (the
 	memory: some arrays of pixels x years) and, among them, those with the same first and last year with a value at
 	once (their series are as long). PROGRESS(done, total, 'groups of pixels') after each PIXELS_AT_ONCE. The reference
 	and the first year after the event have only years with a value, not filled (without the first year, no metrics), and are
@@ -955,6 +1053,7 @@ def _chunk_metrics(y, dates, event, reference_years, equilibrium, season=None):
 	count = have.sum(axis=1)
 	out = {b: np.full(len(y), np.nan) for b in PIXEL_BANDS}
 	out['n_years'][count > 0] = count[count > 0]  # outside the region, no value: NoData
+	out['n_reference'][count > 0] = (have & pre).sum(axis=1)[count > 0]
 	ok = (have & pre).any(axis=1) & (have & post).any(axis=1) & (count >= 3)
 	at = np.arange(n_years)
 	first = np.where(have, at, n_years).min(axis=1)

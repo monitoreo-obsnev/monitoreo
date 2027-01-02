@@ -220,7 +220,7 @@ TABLES = {
 	                                       ('peak', 'Peak (z)'), ('intensity', 'Intensity (sum of z)'),
 	                                       ('mean_z', 'Mean z')]),
 	'recovery_metrics': (('rows',), [('series', 'Series'), ('region', 'Region'), ('direction', 'Change'),
-	                                  ('S95', 'S95{u}'), ('minimum_effect', 'Minimum effect{u}'),
+	                                  ('n_reference', 'Years (reference)'), ('S95', 'S95{u}'), ('minimum_effect', 'Minimum effect{u}'),
 	                                  ('impact_pct', 'Impact (%)'),
 	                                  ('impact_mad', 'Impact (MAD)'), ('DIT_years', 'DIT (years)'),
 	                                  ('RRT_years', 'RRT (years)'), ('RET_years', 'RET (years)'),
@@ -941,7 +941,8 @@ def item_facts(tool, args, result=None, names=None):
 		summary = (result or {}).get('summary') or {}
 		if summary.get('pixels'):
 			facts.append(('Pixels', f"{summary['pixels']:,} with metrics; recovered (an RRT) "
-			                        f"{100 * (summary.get('recovered_share') or 0):.0f} %"))
+			                        + ('not known' if summary.get('recovered_share') is None else
+			                           f"{100 * summary['recovered_share']:.0f} %")))
 	if tool == 'breaks_map':
 		facts += _breaks_facts(args, result or {})
 	if tool == 'anomalies':
