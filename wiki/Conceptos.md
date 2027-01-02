@@ -2941,7 +2941,9 @@ Límites:
 - En laderas que el sol apenas ilumina (`IC` cerca de 0), la corrección puede dar valores demasiado altos en alguna
   imagen, como cualquier corrección SCS+C: mira con cuidado los mapas de las umbrías más empinadas, y mejor una mediana
   de varias imágenes (el mapa de un periodo) que una sola fecha.
-- Necesita un ajuste por imagen: tarda más en Earth Engine.
+- Necesita un ajuste por imagen: tarda más en Earth Engine. Una serie larga se pide en bloques de 5 años (12 meses, 23
+  periodos de 16 días o 50 días), que pueden tardar varios minutos, porque más a la vez puede superar la capacidad de Earth
+  Engine. En píxeles comunes (`common_pixels`) cada petición necesita toda la referencia, así que una larga aún puede superarla.
 
 Los resultados lo dicen: el README y el informe tienen la línea **Topographic correction**, y citan a Soenen et al.
 (2005) y el SRTM.

@@ -497,10 +497,14 @@ Earth Engine, `users/monitoreo-obsnev/monitoreo` (cuenta everest@go.ugr.es, usua
 
 **Por qué la app va dividida.** Earth Engine rechaza cualquier archivo de un repositorio de más de 512 KiB (524.288
 bytes; el tamaño del push no importa), y la app en un solo script (`monitoreo_app.js`) ocupa cerca de 1 MB. Por eso
-en el repositorio la app es el script `app` (`ui.js`, unos 270 KB), el módulo `core` (`core.js`, unos 250 KB) y los
+en el repositorio la app es el script `app` (`ui.js`, unos 480 KB), el módulo `core` (`core.js`, unos 460 KB sin sus
+comentarios), el módulo `recovery` (un bloque de `core.js`, unos 65 KB) y los
 módulos `catalog_1`, `catalog_2`... con el catálogo (sus claves repartidas en módulos de 516.096 bytes como mucho):
-`app` carga `core` con `require('users/monitoreo-obsnev/monitoreo:core')`, y `core` carga los módulos del catálogo
-del mismo modo; Earth Engine los empaqueta al publicar la app. Están en
+`app` carga `core` con `require('users/monitoreo-obsnev/monitoreo:core')`, y `core` carga los demás módulos
+del mismo modo; Earth Engine los empaqueta al publicar la app. `core.js` sigue siendo un solo archivo aquí: dos líneas de
+comentario dicen dónde empieza y acaba el bloque («gee/build.py: the module recovery begins here»), y `split_core` de
+`gee/build.py` lo saca al escribir los archivos. Si `core` vuelve a acercarse al límite, marca otro bloque con otro nombre
+(y añade el nombre a `MODULE`): sus funciones no pueden usar `ee` ni `CATALOG`, y `split_core` dice qué más lo impide. Están en
 ASCII, con los acentos como escapes `\u`, igual que `monitoreo_app.js`. `python gee/build.py --modules CARPETA` los
 escribe en una carpeta, sin Earth Engine.
 

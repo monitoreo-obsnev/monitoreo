@@ -62,7 +62,13 @@ A watershed of [HydroBASINS](Concepts#regions) (HydroSHEDS) is `'{"basin_at": [-
 Write the options in full (`--csv`, `--temporal`): some abbreviations that used to work, such as `--c` or `--te`, could
 now also be `--collection` or `--terrain`, and the command stops with `ambiguous option`.
 
-An error is two lines: what is wrong, and the command that gives its options (`see monitoreo series --help`).
+An error is two lines: what is wrong, and the command that gives its options (`see monitoreo series --help`). When Earth
+Engine has no capacity, memory or time for the computation, the second line says how to ask for less:
+
+```
+ERROR: Earth Engine capacity exceeded
+ask for less: the same without --topographic-correction, or a shorter period (--start, --end), or a bigger pixel (--scale, in metres), or a smaller region; or try again in some minutes, as Earth Engine may be busy
+```
 
 A variable with a single sensor does not need `--sensor` (`monitoreo series SPEI12`, of SPEIbase; also `NDCI`, `LAI`, `ET` or
 `GPP`): the title of the result says which one it is. Nor does one with one of its collections in `--collection`,

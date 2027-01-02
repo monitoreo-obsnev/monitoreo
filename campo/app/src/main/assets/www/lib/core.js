@@ -9618,6 +9618,9 @@ var MonitorEO = (function () {
 		return p.updateMask(t.mask()).updateMask(df.gte(2).and(df.lte(maxDf))).rename('p_value');
 	}
 
+	// gee/build.py: the module recovery begins here, a file of its own in the app that is published (Earth Engine takes files of
+	// 512 KiB at most). Its functions compute without Earth Engine nor the catalog: no ee nor CATALOG until its end
+
 	// STL (stl.py): the seasonal-trend decomposition by loess of Cleveland et al. (1990), as the Fortran of the
 	// authors and statsmodels, on a series without missing values ----------------------------------------------------
 
@@ -11058,6 +11061,8 @@ var MonitorEO = (function () {
 		return !opts.exclude && !opts.within && !opts.match.length && !!opts.strata &&
 			opts.strata.elevation_step === RING_ELEVATION_STEP && opts.strata.aspect_classes === RING_ASPECT_CLASSES;
 	}
+
+	// gee/build.py: the module recovery ends here
 
 	// control.zones: ee.FeatureCollection of two features, the affected area (the union of the features of REGIONS) and
 	// its control ring with the options OPTS (checkRing), named affected and control; EXCLUDE and WITHIN are the

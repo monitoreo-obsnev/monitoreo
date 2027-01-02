@@ -177,7 +177,7 @@ def test_the_warnings_of_the_dates_after_connecting(monkeypatch, capsys):
 	monkeypatch.setattr(services, 'init', lambda *a, **k: print('CONNECTED', file=sys.stderr))
 	with warnings.catch_warnings():
 		warnings.simplefilter('default')  # each warning once per place, as Python shows them
-		with pytest.raises(Exception):  # noqa: B017 - connected (faked): its first request to Earth Engine fails
+		with pytest.raises(SystemExit, match='Earth Engine client library not initialized'):  # connected (faked): its first request fails
 			cli.main(['series', *SOURCE, '--region', REGION, '--start', '2016-01-01', '--end', '2018-12-31'])
 	err = capsys.readouterr().err
 	assert 'CONNECTED' in err and err.count('2017-03-28') == 1 and \
