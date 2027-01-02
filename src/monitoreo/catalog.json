@@ -595,6 +595,12 @@
    "julien2021",
    "wilson2023"
   ],
+  "orbit_drift_clouds": [
+   "devasthale2012",
+   "norris2015",
+   "wilson2023",
+   "liu2026"
+  ],
   "landsat_hour": [
    "gok2024",
    "zhang2016",
@@ -764,6 +770,18 @@
   "julien2021": {
    "citation": "Julien, Y., & Sobrino, J. A. (2021). NOAA-AVHRR orbital drift correction: Validating methods using MSG-SEVIRI data as a benchmark dataset. Remote Sensing, 13(5), 925.",
    "doi": "10.3390/rs13050925"
+  },
+  "devasthale2012": {
+   "citation": "Devasthale, A., Karlsson, K.-G., Quaas, J., & Grassl, H. (2012). Correcting orbital drift signal in the time series of AVHRR derived convective cloud fraction using rotated empirical orthogonal function. Atmospheric Measurement Techniques, 5(2), 267–273.",
+   "doi": "10.5194/amt-5-267-2012"
+  },
+  "norris2015": {
+   "citation": "Norris, J. R., & Evan, A. T. (2015). Empirical removal of artifacts from the ISCCP and PATMOS-x satellite cloud records. Journal of Atmospheric and Oceanic Technology, 32(4), 691–702.",
+   "doi": "10.1175/JTECH-D-14-00058.1"
+  },
+  "liu2026": {
+   "citation": "Liu, J., Zhu, Y., Rosenfeld, D., Cao, Y., Wang, Y., & Wang, M. (2026). Apparent global increase in cloud droplet number concentration after 2022 attributed to MODIS orbital drift. Geophysical Research Letters, 53(3), e2025GL120318.",
+   "doi": "10.1029/2025GL120318"
   },
   "gok2024": {
    "citation": "Gök, D. T., Scherler, D., & Wulf, H. (2024). Land surface temperature trends derived from Landsat imagery in the Swiss Alps. The Cryosphere, 18, 5259–5276.",

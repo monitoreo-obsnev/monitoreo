@@ -249,7 +249,8 @@ def _cited(fn):
 				out['warnings'] = list(out.get('warnings') or []) + [drift]
 				landsat = 'Landsat' in drift
 				warnings.warn(drift, coverage.LandsatHourWarning if landsat else coverage.OrbitDriftWarning, stacklevel=2)
-				a['_methods'] = (a['_methods'] or []) + ['landsat_hour' if landsat else 'orbit_drift']
+				a['_methods'] = (a['_methods'] or []) + ['landsat_hour' if landsat else 'orbit_drift_clouds' if 'sees the clouds' in drift
+				                                        else 'orbit_drift']
 			water = open_water_warning(fn.__name__, a)
 			if water and water not in (out.get('warnings') or []):
 				out['warnings'] = list(out.get('warnings') or []) + [water]
@@ -284,7 +285,7 @@ def _cited(fn):
 def drift_warning(tool, args):
 	"""The warning of the change of the hour of MODIS or of Landsat (coverage.drift_warning) for the call of TOOL with the arguments
 	ARGS, if its result is a change between years (coverage.CHANGES, and area_by_class of a trend or in steps) of a land surface
-	temperature of them, of the catalog or by its ID (collection and band); else None."""
+	temperature of them or of the cloud frequency of MODIS, of the catalog or by its ID (collection and band); else None."""
 	if tool not in coverage.CHANGES and not (
 			tool == 'area_by_class' and (args.get('trend') or args.get('breaks') is not None and args.get('step'))):
 		return None
