@@ -272,9 +272,10 @@ def hectares_steps(images, codes, regions, scale, crs, progress=None):
 		bands = [area.multiply(ee.Image(images[i]).eq(c)).rename(f's{i}c{k}') for i in steps for k, c in enumerate(codes)]
 		try:
 			found = timeseries.get_info(ee.Image.cat(bands).reduceRegions(
-				collection=regions, reducer=ee.Reducer.sum(), scale=scale, crs=crs, tileScale=4))['features']
+				collection=regions, reducer=ee.Reducer.sum(), scale=scale, crs=crs, tileScale=4),
+				splits=len(steps) > 1)['features']
 		except ee.EEException as e:
-			if len(steps) < 2 or not any(t in str(e).lower() for t in timeseries.SPLIT_ERRORS):
+			if len(steps) < 2 or not timeseries.too_big(e):
 				raise
 			half = len(steps) // 2
 			return ask(steps[:half]) + ask(steps[half:])
