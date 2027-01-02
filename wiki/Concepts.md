@@ -3289,8 +3289,46 @@ region (by class of the map: a change between two classes of the same broad land
 its hectares, as the land cover change diagrams of geemap (of the first feature of the region, named in its title, when
 it has several). The [results viewer](Results-viewer) and the Earth Engine app draw instead a chart of each region: a
 bar per broad land cover of the first year, split by the land cover it has in the other year, each in its colour. Compare years of the same map: each map has its own classes
-and its own errors, and some changes between years are changes of how the map was made, not of the land (CORINE 2006
-and 2018 classify some shrublands differently).
+and its own errors, and some changes between years are changes of how the map was made, not of the land.
+
+**The difference between two maps of CORINE is not a rate of change.** It mixes the changes on the ground with the changes of
+method and the corrections of the maps, so every tool gives a warning with it, which names the two consecutive maps that differ most, and
+the answer has the area that differs between **each two consecutive maps** of the period (`by_pair`, only for CORINE; the results
+viewer has only the warning): if most of it is in one pair, the method is the first suspect, although a large fire can do it too. A
+pixel can change more than once or come back to its class, so the pairs do not add up to the change between the first and the last
+year. Area of some parks that differs between consecutive maps (calls of `area_by_class`, January 2027):
+
+| Park | 1990-2000 | 2000-2006 | 2006-2012 | 2012-2018 |
+|---|---|---|---|---|
+| Somiedo (Spain) | 0.6 % | **45 %** | 2.5 % | 0 % |
+| Ordesa y Monte Perdido (Spain) | 0 % | **32 %** | 2.4 % | 0 % |
+| Picos de Europa (Spain) | 0.3 % | **43 %** | 2.9 % | 0 % |
+| Peneda-Gerês (Portugal) | 24 % | **40 %** | 34 % | 1.5 % |
+| Vanoise (France) | 4.3 % | **9.5 %** | 0.2 % | 0 % |
+
+- In **Spain** there is a break between 2000 and 2006. CORINE was made there by photointerpretation until the first map of 2006;
+  later, the map of 2006 was remade by generalizing SIOSE, the national land cover database, at a finer scale, and that of 2000 was
+  not (Martínez-Fernández et al. 2019). The maps of Earth Engine (version 20) seem to have the remade one: the break is between 2000 and
+  2006. In the maps that the Spanish Geographic Institute distributes, with the first map of 2006, the same break is **between 2006
+  and 2012**: in Asturias, 36.5 % of the area differs between these two maps, and only 1.3 % changed according to CLC-Change
+  (García-Álvarez & Camacho Olmedo 2022, a preprint; the same
+  authors published the reviewed article in 2023).
+- That does not mean that nothing changed on the ground: some of it is real (fires, plantations, abandoned pastures), but these maps
+  alone cannot tell how much.
+- For the changes, Copernicus advises [CLC-Change](https://land.copernicus.eu/en/faq/products/corine-land-cover/should-i-use-corine-land-cover-status-or-change-products-to-analyze-the-differences-between-2000-and-2018),
+  the layers with the changes of 5 ha or more mapped one by one, and not the difference between two maps. MonitorEO does not have
+  them: they are not in the catalog of Earth Engine (checked in January 2027).
+- To check a change, look at the trend of the NDVI or another index over the same area, or at orthophotos of both dates.
+
+Martínez-Fernández, J., Ruiz-Benito, P., Bonet, A., & Gómez, C. (2019). Methodological variations in the production of CORINE land
+cover and consequences for long-term land cover change studies. The case of Spain. *International Journal of Remote Sensing*,
+40(23), 8914-8932. https://doi.org/10.1080/01431161.2019.1624864
+
+García-Álvarez, D., & Camacho Olmedo, M. T. (2023). Analysing the inconsistencies of CORINE status layers (CLC) and layers of changes
+(CHA) (1990-2018) for a Spanish case study. *Annals of GIS*, 29(3), 369-386. https://doi.org/10.1080/19475683.2023.2166583
+
+García-Álvarez, D., & Camacho Olmedo, M. T. (2022). Analyzing the uncertainty of the CORINE Land Cover time series (1990-2018) for
+Spain. *EarthArXiv* (preprint). https://doi.org/10.31223/x5qd1f
 
 **Check the changes of bare dark surfaces** with the NDVI or the [true colour](#true-colour-rgb-of-the-images) of the same
 dates: lava reflects little light in every band, as water does. On the lava flow of 2021 of La Palma (within an approximate

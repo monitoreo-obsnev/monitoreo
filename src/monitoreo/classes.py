@@ -15,7 +15,9 @@ statistics by group of geemap, Wu 2020): the classes of
 The changes between two years of a land cover map (transitions) are the area of each pair of classes (the class of the
 pixel in the first year and in the other), as the Sankey diagrams of land cover change that geemap draws: each class
 of the map and each broad land cover, the unchanged area (the same class in both years) and a Sankey diagram of the
-broad land covers.
+broad land covers. Those of CORINE mix changes on the ground with changes of method and corrections of its maps
+(landcover.METHOD_CHANGES): the hectares that differ between each pair of consecutive maps (by_pair) show in which one most
+of the change is, and a warning says it (method_warning).
 
 The classes of the breaks also through time (steps): the map of each year, season, month or 16 days of the period cut at
 the same values, the hectares of each class in each of them (e.g. the water surface of a reservoir each September), and
@@ -27,6 +29,14 @@ by the pixel filters, the land cover mask or where) are not counted: the % is of
 
     Wu, Q. (2020). geemap: A Python package for interactive mapping with Google Earth Engine. Journal of Open Source
       Software, 5(51), 2305. https://doi.org/10.21105/joss.02305
+    Martínez-Fernández, J., Ruiz-Benito, P., Bonet, A., & Gómez, C. (2019). Methodological variations in the production of
+      CORINE land cover and consequences for long-term land cover change studies. The case of Spain. International Journal of
+      Remote Sensing, 40(23), 8914–8932. https://doi.org/10.1080/01431161.2019.1624864
+    García-Álvarez, D., & Camacho Olmedo, M. T. (2023). Analysing the inconsistencies of CORINE status layers (CLC) and layers
+      of changes (CHA) (1990-2018) for a Spanish case study. Annals of GIS, 29(3), 369–386.
+      https://doi.org/10.1080/19475683.2023.2166583 (and its preprint, García-Álvarez & Camacho Olmedo 2022)
+    García-Álvarez, D., & Camacho Olmedo, M. T. (2022). Analyzing the uncertainty of the CORINE Land Cover time series
+      (1990-2018) for Spain. EarthArXiv (preprint). https://doi.org/10.31223/x5qd1f
 """
 
 import datetime as dt
@@ -668,6 +678,111 @@ def pairs(first, other):
 	"""The image of the pair of classes of each pixel (band 'class'): its class in the image FIRST × PAIR + its class in
 	OTHER, masked where either is."""
 	return ee.Image(first).multiply(PAIR).add(ee.Image(other)).toInt().rename('class')
+
+
+BITS = 1000000  # over the code of a pair of classes (at most 999999), the pairs of consecutive maps in which the pixel differs
+
+
+def maps_between(m, year, other_year):
+	"""The years of the land cover map M from YEAR to OTHER_YEAR, both included, the first one first."""
+	first, last = sorted((year, other_year))
+	return [y for y in landcover.years(m) if first <= y <= last]
+
+
+def with_steps(img, maps):
+	"""The image of pairs IMG (see pairs) with, over the code of each pixel, BITS times the sum of 2^i of the pairs i of
+	consecutive images of MAPS (those of maps_between) whose class differs there; a pixel without class in one of the two
+	does not count as a change."""
+	bits = ee.Image(0)
+	for i, (a, b) in enumerate(zip(maps, maps[1:])):
+		bits = bits.add(ee.Image(a).neq(ee.Image(b)).unmask(0, False).multiply(2 ** i))
+	return ee.Image(img).add(bits.multiply(BITS)).toInt().rename('class')
+
+
+def split_steps(ha, years):
+	"""(HA without the pairs of consecutive maps in its codes, by_pair) of HA, the hectares (see hectares) of the image of
+	with_steps over the maps of YEARS. by_pair: [{region, year, other_year, ha, percent}], the hectares of each region whose class
+	differs between each two consecutive maps, and their % of the area with a class in the first and the last year. A pixel can
+	change more than once, or come back to its class: they do not add up to the change between the first and the last year."""
+	plain, out = [], []
+	for region, by in ha:
+		pairs_, steps = {}, [0.0] * (len(years) - 1)
+		for code, h in by.items():
+			bits, pair = divmod(int(code), BITS)
+			pairs_[pair] = pairs_.get(pair, 0.0) + h
+			for i in range(len(steps)):
+				if bits >> i & 1:
+					steps[i] += h
+		plain.append((region, pairs_))
+		out.append((region, steps, sum(pairs_.values())))
+	names = [region for region, _ in numbered(plain)]
+	return plain, [{'region': name, 'year': a, 'other_year': b, 'ha': h, 'percent': 100 * h / total if total else None}
+	               for name, (_, steps, total) in zip(names, out) for a, b, h in zip(years, years[1:], steps)]
+
+
+def _ha(value):
+	"""The hectares VALUE in words: '13,106', '5.3'."""
+	return f'{value:,.0f}' if value >= 10 or not value else f'{value:.2g}' if value >= 0.01 else '<0.01'
+
+
+def _share(percent):
+	"""PERCENT in words, with its sign: '45 %', '0.6 %', '<0.01 %'."""
+	if percent < 0.01:
+		return '<0.01 %'
+	return f'{percent:.0f} %' if percent >= 10 else f'{percent:.2g} %'
+
+
+def most_changed(by_pair, region):
+	"""The row of BY_PAIR (see split_steps) of REGION with the most hectares, or None if none of its maps differ."""
+	rows = [r for r in by_pair or [] if r['region'] == region and r['ha'] > 0]
+	return max(rows, key=lambda r: r['ha']) if rows else None
+
+
+def chart_note(by_pair, region, es=False):
+	"""The line under the title of the chart of the changes of REGION (in Spanish with ES): that they mix changes of method, and
+	the pair of consecutive maps with most change (BY_PAIR); None if there is no change."""
+	top = most_changed(by_pair, region)
+	if not top:
+		return None
+	ha, share = _ha(top['ha']), _share(top['percent'])
+	if es:
+		ha, share = (t.translate(str.maketrans(',.', '\xa0,')) for t in (ha, share))
+		return (f"Mezcla cambios del terreno y cambios de método del mapa. El par de mapas seguidos que más cambia: "
+		        f"{top['year']}-{top['other_year']}, {ha} ha ({share})")
+	return (f"Mixes changes on the ground with changes of method of the map. The consecutive maps that differ most: "
+	        f"{top['year']}-{top['other_year']}, {ha} ha ({share})")
+
+
+WARNED = 3  # the regions that the warning names, those with most change; the others are in by_pair
+
+
+def method_warning(m, year, other_year, by_pair, change):
+	"""The warning that the changes of the land cover map M from YEAR to OTHER_YEAR mix changes on the ground with changes of method
+	(landcover.METHOD_CHANGES), with the pair of consecutive maps of each region with most change (BY_PAIR, see split_steps;
+	CHANGE: see changed), or without the pairs if BY_PAIR is None (a table of a result without them); None for another map, or if
+	nothing changed."""
+	if by_pair is None:
+		by_pair = [{'region': region, 'year': year, 'other_year': other_year, 'ha': ha, 'percent': 100 * ha / (ha + same)}
+		           for region, (ha, same) in change.items() if ha + same]
+	tops = [(region, ha, most_changed(by_pair, region)) for region, (ha, _) in change.items()]
+	tops = sorted((t for t in tops if t[2]), key=lambda t: -t[2]['ha'])
+	if m['key'] not in landcover.METHOD_CHANGES or not tops:
+		return None
+	said = []
+	for region, ha, top in tops[:WARNED]:
+		rest = [f"{r['year']}-{r['other_year']}, {_ha(r['ha'])} ha" for r in by_pair if r['region'] == region and r is not top]
+		said.append(f"{region}: {_ha(ha)} ha differ between {year} and {other_year}" + (
+			f"; the consecutive maps that differ most are {top['year']}-{top['other_year']}, with {_ha(top['ha'])} ha, "
+			f"{_share(top['percent'])} of the area (the others: {'; '.join(rest)})" if rest else
+			f", {_share(top['percent'])} of the area"))
+	more = len(tops) - WARNED
+	years = sorted((year, other_year))
+	return (f"The difference between two maps of {m['name']} mixes changes on the ground with changes of method and corrections of the "
+	        f"maps. {'. '.join(said)}." + (f' {more} more region{"s" if more > 1 else ""} in the table of the pairs of maps (by_pair).' if more > 0 else '')
+	        + (' In Spain, the map of 2006 was remade with another method (from SIOSE, a more detailed map) and that of 2000 was not; those of '
+	           'Earth Engine seem to have the remade one, so much of the change between them may be of the method.' if years[0] <= 2000 and years[1] >= 2006 else '')
+	        + ' Do not read it as a rate of change: Copernicus advises its CLC-Change layers for that, which MonitorEO does not have. '
+	          'Check it with a satellite series (e.g. the NDVI) or orthophotos.')
 
 
 def numbered(ha):

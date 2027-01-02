@@ -477,6 +477,27 @@ def _burn_no_data(m):
 	        + 'Con periodos más largos, otro sensor o menos filtros de píxeles puede haber más datos.')
 
 
+_DIFFER = (r'(?P<r>[^\n]+?): (?P<ha><?[\d,.]+) ha differ between (?P<a>\d{4}) and (?P<b>\d{4})(?:; the consecutive maps that differ most are '
+           r'(?P<top>\d{4}-\d{4}), with (?P<most><?[\d,.]+) ha, (?P<p><?[\d.]+) % of the area \(the others: (?P<rest>[^)]+)\)|, (?P<all><?[\d.]+) % of the '
+           r'area)(?:\. |$)')
+
+
+def _landcover_method(m):
+	said = []
+	for k in re.finditer(_DIFFER, m['said']):
+		said.append(f"{k['r']}: {k['ha']} ha son distintas entre {k['a']} y {k['b']}" + (
+			f"; los mapas seguidos que más difieren son los de {k['top']}, con {k['most']} ha, el {k['p']} % de la superficie (los demás: "
+			f"{k['rest']})" if k['top'] else f", el {k['all']} % de la superficie"))
+	text = re.sub(r'(?<=\d),(?=\d{3}\b)', '\xa0', '. '.join(said))  # the thousands
+	more = int(m['more'] or 0)
+	return (f"La diferencia entre dos mapas de {m['map']} mezcla cambios del terreno con cambios de método y correcciones de los mapas. "
+	        f'{text}.' + (f" {more} {'regiones' if more > 1 else 'región'} más en la tabla de los pares de mapas (by_pair)." if more else '')
+	        + (' En España, el mapa de 2006 se rehízo con otro método (a partir del SIOSE, un mapa más detallado) y el de 2000 no; los de Earth Engine parecen '
+	           'llevar el rehecho, así que buena parte del cambio entre los dos puede ser del método.' if m['spain'] else '')
+	        + ' No la leas como una tasa de cambio: Copernicus recomienda para eso sus capas CLC-Change, que MonitorEO no tiene. '
+	          'Compruébala con una serie de satélite (p. ej. el NDVI) u ortofotos.')
+
+
 def _short(m):
 	one = {'pixel': 'un píxel', 'series': 'una serie'}[m['w']]
 	return (f"una referencia de {m['n']} año{'' if m['n'] == '1' else 's'}: el intervalo mediana ± MAD de tan pocos valores es "
@@ -933,6 +954,9 @@ RULES = [  # (the English text whole, a regular expression; the Spanish one, a t
 	           'la tierra sus valores no son fiables (sus píxeles de 4,6 km mezclan agua y tierra, y los sedimentos, la materia orgánica '
 	           'disuelta y el fondo pueden pasar por clorofila). En aguas turbias o productivas, el NDCI (Sentinel-2, desde 2017) es una alternativa: un '
 	           'índice, no una concentración, que un fondo somero también cambia.'),
+	(r'The difference between two maps of (?P<map>.+?) mixes changes on the ground with changes of method and corrections of the maps\. '
+	 r'(?P<said>.+?)\.(?: (?P<more>\d+) more regions? in the table of the pairs of maps \(by_pair\)\.)?(?P<spain> In Spain, the map of 2006 .+?)? Do not read it as a rate of change: .+',
+	 _landcover_method),
 	(r'Over a region with water and land, the (?P<stat>mean|median) NDWI depends on both: .+',
 	 lambda m: f"En una región con agua y tierra, la {'media' if m['stat'] == 'mean' else 'mediana'} del NDWI depende de las dos: "
 	           'también cambia con la tierra que rodea el agua, así que no dice cuánta agua hay. Para las hectáreas de agua abierta de un '

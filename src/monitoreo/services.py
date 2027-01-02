@@ -4392,7 +4392,9 @@ def area_by_class(region, variable=None, sensor=None, start=None, end=None, metr
 	hectares of each pair of classes (mode 'transitions'), 'by_landcover' (those of each pair of broad land covers),
 	'changed_ha' and 'unchanged_ha' of each region, and a Sankey diagram of the broad land covers in CHART (of the
 	first feature of the region, named in its title, when it has several); features with the same name are numbered
-	('Sierra Nevada (2)').
+	('Sierra Nevada (2)'). Those of CORINE mix changes on the ground with changes of method of its maps: a warning says it, and
+	'by_pair' has the hectares that differ between each two consecutive maps of the period ([{region, year, other_year, ha,
+	percent}]), to see in which pair most of the change is.
 	With BREAKS and a STEP ('annual', 'monthly' or '16-day'), the classes through time, e.g. the hectares of the open water of a
 	reservoir each September (NDWI, BREAKS [0], STEP 'annual', SEASON ['09-01', '09-30']): the METRIC of the images of each
 	step of the period (and SEASON) on each pixel, cut at the breaks. The rows have also date (the first day of the step),
@@ -4505,8 +4507,16 @@ def _transitions(region, key, year, other_year, scale, csv, chart, source):
 	regions = areas.region(region)
 	res = scale or classes.scale_for(float(m['m']), regions)
 	geom = regions.geometry()
-	img = classes.pairs(classes.source(m, year, geom), classes.source(m, other, geom))
+	first, last = classes.source(m, year, geom), classes.source(m, other, geom)
+	img = classes.pairs(first, last)
+	years = classes.maps_between(m, year, other) if m['key'] in landcover.METHOD_CHANGES else []
+	if years:  # also in which pairs of consecutive maps each pixel differs, in the same request
+		img = classes.with_steps(img, [{year: first, other: last}[y] if y in (year, other) else classes.source(m, y, geom)
+		                               for y in years])
 	ha = classes.hectares(img, regions, res, timeseries.region_crs(regions))
+	by_pair = None
+	if years:
+		ha, by_pair = classes.split_steps(ha, years)
 	rows = classes.transition_rows(ha, m, year, other)
 	broad = classes.broad_transitions(rows)
 	change = classes.changed(rows)
@@ -4516,6 +4526,11 @@ def _transitions(region, key, year, other_year, scale, csv, chart, source):
 	       'csv': None, 'chart': None, 'year': year, 'other_year': other,
 	       'changed_ha': {k: v[0] for k, v in change.items()}, 'unchanged_ha': {k: v[1] for k, v in change.items()},
 	       'classes': [{'class': k, 'label': labels[k], 'colour': classes.LANDCOVER_COLOURS.get(k)} for k in labels]}
+	if years:
+		out.update(by_pair=by_pair, _methods=['landcover_changes'])
+		mixed = classes.method_warning(m, year, other, by_pair, change)
+		if mixed:
+			coverage._warn(mixed, coverage.LandcoverMethodWarning)
 	if csv:
 		out['csv'] = timeseries.write_csv(rows, csv, {'scale_m': res}, classes.COLUMNS['transitions'])
 	first = next(iter(change), None)  # the first feature of the region with data (the first rows of the CSV)
@@ -4524,7 +4539,7 @@ def _transitions(region, key, year, other_year, scale, csv, chart, source):
 			charts.sankey_png([(r['from_label'], r['to_label'], r['ha']) for r in broad if r['region'] == first],
 			                  {labels[k]: c for k, c in classes.LANDCOVER_COLOURS.items() if k in labels}, chart,
 			                  f'{title}: broad land covers' + (f' ({first})' if len(change) > 1 else ''),
-			                  (str(year), str(other)), source=coverage.source())
+			                  (str(year), str(other)), source=coverage.source(), note=classes.chart_note(by_pair, first))
 			out['chart'] = chart
 		except ImportError:
 			pass

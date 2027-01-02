@@ -1176,6 +1176,10 @@ def item_facts(tool, args, result=None, names=None):
 			for region, ha in result['changed_ha'].items():
 				label = 'Changed' + (f' ({region})' if len(result['changed_ha']) > 1 else '')
 				facts.append((label, f"{_num(ha)} ha; unchanged {_num((result.get('unchanged_ha') or {}).get(region))} ha"))
+				pairs = [r for r in result.get('by_pair') or [] if r.get('region') == region]
+				if len(pairs) > 1:  # of CORINE: in which pair of consecutive maps the change is
+					facts.append((label.replace('Changed', 'Changed between consecutive maps', 1), '; '.join(
+						f"{r['year']}-{r['other_year']}: {_num(r['ha'])} ha" for r in pairs)))
 		facts.append(('Method', METHODS[f'area_by_class_{kind}']))
 	return facts
 

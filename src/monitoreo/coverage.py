@@ -240,6 +240,11 @@ class LowCoverageWarning(DataDatesWarning):
 	that the tools show it."""
 
 
+class LandcoverMethodWarning(DataDatesWarning):
+	"""The changes between two years of a land cover map mix changes on the ground with changes of its method (see
+	classes.method_warning): a DataDatesWarning, so that the tools show it with the warnings of the periods."""
+
+
 class PlaceboWarning(DataDatesWarning):
 	"""The impact after the event is within those of null events, the same day of the years before it
 	(recovery.placebo), or there are too few of them; a DataDatesWarning, so that the tools show it."""
@@ -1714,7 +1719,7 @@ class AerosolsFilterWarning(DataDatesWarning):
 # of how its values are summarized, then those of what it is compared with, and those of a change that is not of the surface
 FIRST = (AutocorrelationWarning, MetricWarning, TrendChangeWarning, CombinedKendallWarning, NothingSignificantWarning, BreaksWarning,
          ControlFitWarning, ControlChangeWarning, PlaceboWarning, ControlBalanceWarning, ControlPixelsWarning, ControlFiresWarning,
-         RecoveryReferenceWarning, AnomalyReferenceWarning, SampleSizeWarning, LowCoverageWarning, BurnNoDataWarning, LandsatSensorsWarning, OrbitDriftWarning,
+         RecoveryReferenceWarning, AnomalyReferenceWarning, SampleSizeWarning, LowCoverageWarning, BurnNoDataWarning, LandcoverMethodWarning, LandsatSensorsWarning, OrbitDriftWarning,
          LandsatHourWarning, TideWarning, ValidAreaWarning, OpenWaterMeanWarning, LandInRegionWarning, PixelFilterWarning)
 LAST = (Landsat7Warning, FaultyScenesWarning)  # the notes about the sensors
 

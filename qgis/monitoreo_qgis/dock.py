@@ -6052,7 +6052,8 @@ class MonitorEODock(QDockWidget):
 					charts.sankey_png([(r['from_label'], r['to_label'], r['ha']) for r in res['by_landcover']
 					                   if r['region'] == first], colours, path,
 					                  res['title'] + (f' ({first})' if len(res['changed_ha']) > 1 else ''),
-					                  (str(res['year']), str(res['other_year'])), source=res.get('data_source'))
+					                  (str(res['year']), str(res['other_year'])), source=res.get('data_source'),
+					                  note=classes.chart_note(res.get('by_pair'), first))
 				elif any('date' in r for r in res['rows']):  # through time: the hectares of each class in each step
 					charts.area_steps_png(res['rows'], colours, path, res['title'], source=res.get('data_source'),
 					                      step=res.get('step'), season=res.get('season'))

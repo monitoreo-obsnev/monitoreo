@@ -545,8 +545,9 @@ gráfico y su tabla (**Save CSV…** con su README). **Classes of** (clases de):
 suelo, con su **Map and year**), las **Classes of the variable** cortada en los **Breaks** (p. ej. `1500, 2000, 2500` con
 ELEVATION, con las opciones del grupo **Map**) o la **Trend of the variable** (con las opciones del grupo **Trends**:
 disminución significativa, sin tendencia significativa, aumento significativo). Con un mapa de usos del suelo,
-**changes to** (cambios hasta) otro año da sus cambios: las hectáreas de cada par de clases, la superficie que cambió y la
-que no y un diagrama de Sankey (ver [Conceptos](Conceptos#cambios-de-un-mapa-de-usos-del-suelo)). Con
+**changes to** (cambios hasta) otro año da sus cambios: las hectáreas de cada par de clases (primero las que cambiaron), la
+superficie que cambió y la que no, un diagrama de Sankey y, con CORINE, las hectáreas distintas entre cada dos mapas seguidos,
+con un aviso (ver [Conceptos](Conceptos#cambios-de-un-mapa-de-usos-del-suelo)). Con
 `ECOREGION · RESOLVE` o `BIOME · RESOLVE` como variable (tema **Ecosystems**), **Classes of a categorical layer (the
 variable)** da sus propias clases con superficie en la región, cada una con su color: las ecorregiones con su bioma, o
 los biomas (sin **Breaks**). Ver [Conceptos](Conceptos#superficie-por-clase).

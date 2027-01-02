@@ -1068,7 +1068,7 @@ def area_by_class(region: dict, variable: Optional[str] = None, sensor: Optional
 	                             chart=_out(stem, 'png'), where=where, other_year=other_year,
 	                             min_years=min_years, fdr=fdr, **source)
 	summary = {k: res.get(k) for k in ('title', 'mode', 'step', 'season', 'unit', 'scale', 'by_landcover', 'by_group', 'changed_ha',
-	                                    'unchanged_ha', 'summary', 'empty_steps', 'n_steps', 'by_chance', 'fdr',
+	                                    'unchanged_ha', 'by_pair', 'summary', 'empty_steps', 'n_steps', 'by_chance', 'fdr',
 	                                    'rows', 'csv', 'chart', 'readme', 'parameters', 'references', 'credits', 'manual')
 	           if res.get(k) is not None}
 	_notes(summary, res)

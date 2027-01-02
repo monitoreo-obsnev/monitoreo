@@ -2663,6 +2663,12 @@ def _areas(args, services):
 		print()
 		for region, ha in res['changed_ha'].items():
 			print(f"{region}: changed {ha:.1f} ha, unchanged {res['unchanged_ha'][region]:.1f} ha (by class of the map)")
+		pairs = res.get('by_pair') or []
+		if len({r['year'] for r in pairs}) > 1 or JSON_TABLES is not None and pairs:  # of CORINE: in which pair of maps the change is
+			if JSON_TABLES is None:
+				print('\nHectares that differ between each two consecutive maps:')
+			_table([{k: (f'{v:.1f}' if k in ('ha', 'percent') and isinstance(v, float) and JSON_TABLES is None else v) for k, v in r.items()}
+			        for r in pairs], ['region', 'year', 'other_year', 'ha', 'percent'], name='by_pair')
 		print(f"\n{res['title']} | pixels of {res['scale']:g} m | the broad land covers; every pair of classes in the CSV"
 		      + (f" | CSV {res['csv']}" if res.get('csv') else '') + (f" | Sankey {res['chart']}" if res.get('chart')
 		                                                              else '')
