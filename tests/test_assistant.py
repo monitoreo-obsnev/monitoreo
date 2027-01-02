@@ -2153,7 +2153,7 @@ def test_a_computation_that_fails_in_restricted_mode(monkeypatch, project):
 	for events, message in ((first, sent[0]), (third, sent[2])):  # each failure says why, with what to do here
 		errors = [e['text'] for e in events if e['type'] == 'error']
 		assert len(errors) == 1
-		assert errors[0].endswith('has failed: EEException: Too many concurrent aggregations. ' + told)
+		assert errors[0].endswith('has failed: Too many concurrent aggregations. ' + told)
 		assert message == 'Error: EEException: Too many concurrent aggregations.' + assistant.quota_text(told)
 		assert 'quota_warning' not in [e['type'] for e in events]  # in the error itself, not twice
 	assert ('«Use my Google account»' in told) == (not project)
