@@ -2914,7 +2914,9 @@ Limits:
 - On slopes that the sun barely lights (`IC` near 0), the correction can give too high values in some images, as in
   any SCS+C correction: look at the maps of the steepest shady slopes with care, and prefer a median of several
   images (a map of a period) to a single date.
-- It needs a fit for each image: it takes longer in Earth Engine.
+- It needs a fit for each image: it takes longer in Earth Engine. A long series is asked in blocks of 5 years (12 months, 23
+  periods of 16 days or 50 days), which may take several minutes, as more at once can exceed the capacity of Earth Engine.
+  On common pixels (`common_pixels`) each request needs the whole reference, so a long one can still exceed it.
 
 The results say it: the README and the report have the line **Topographic correction**, and cite Soenen et al.
 (2005) and the SRTM.

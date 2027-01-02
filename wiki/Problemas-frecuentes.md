@@ -88,10 +88,13 @@ account** y tu proyecto en Settings; en QGIS, **Authenticate…** y tu proyecto 
 `mo_init("<tu proyecto>")`; en la línea de comandos, `--project`. Con tu propio proyecto, sube su nivel o espera al mes
 siguiente.
 
-**"Computation timed out", "User memory limit exceeded" o "Too many concurrent aggregations".** El cálculo es
-demasiado grande para una petición interactiva. MonitorEO ya parte las series en trozos y reintenta cuando Earth
-Engine lo pide, pero si persiste:
+**"Computation timed out", "User memory limit exceeded", "Too many concurrent aggregations" o "Earth Engine capacity
+exceeded".** El cálculo es demasiado grande para una petición interactiva. MonitorEO ya parte las series en trozos y
+reintenta cuando Earth Engine lo pide. "Capacity exceeded" también puede ser un momento de sobrecarga: la petición se
+repite una vez tal cual y después por mitades. Si persiste:
 
+- quita la [corrección topográfica](Conceptos#corrección-topográfica) de Landsat, la opción más costosa: hace un ajuste
+  por imagen,
 - usa un paso más largo (mensual o anual en lugar de diario),
 - acorta el periodo o divide la región,
 - usa un píxel mayor (`scale` en las series, `resolution` en los mapas),
