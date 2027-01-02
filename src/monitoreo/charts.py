@@ -16,8 +16,9 @@ SOURCE_SIZE = 7  # points of the line «Data: ...» under a chart
 SOURCE_COLOUR = '#555555'
 
 
-# the words of the charts of the areas by class in Spanish, for the page and the report of the assistant (language)
+# the words of the charts of the areas by class and of the trends in Spanish, for the page and the report of the assistant (language)
 SPANISH = {'Data': 'Datos', 'classes': 'clases', 'regions': 'regiones', ' and ': ' y ', 'in the table': 'en la tabla',
+           '/year': '/año', 'changes about': 'cambia hacia',
            'only part of the region or of the days seen, unlike the other steps: do not compare':
            'solo se ve parte de la región o de los días, no como en los demás pasos: no comparar',
            'only a part of the days or images of the step: do not compare':
@@ -29,8 +30,9 @@ _lang = contextvars.ContextVar('monitoreo_charts_language', default='en')
 
 @contextlib.contextmanager
 def language(lang):
-	"""The charts of the areas by class drawn inside it have their own words and numbers in LANG ('en' or 'es'); their title
-	and the names of their classes are those given (report_es.areas_chart)."""
+	"""The charts of the areas by class and of the trends drawn inside it have their own words and numbers in LANG ('en' or
+	'es'); their title and the names of their classes, parts of the year and axes are those given (report_es.areas_chart,
+	trends_chart)."""
 	token = _lang.set(lang)
 	try:
 		yield
@@ -48,6 +50,21 @@ def _figures(text):
 		return text
 	from .report import number_es
 	return re.sub(r'\d[\d,]*(\.\d+)?', lambda m: number_es(m[0]), text)
+
+
+def _number_axis(axis):
+	"""The numbers of AXIS (of values, not of years) as the language of the chart writes them."""
+	if _lang.get() != 'es':
+		return
+	from matplotlib.ticker import ScalarFormatter
+
+	class Spanish(ScalarFormatter):
+		def __call__(self, x, pos=None):
+			return _figures(super().__call__(x, pos))
+
+		def get_offset(self):
+			return _figures(super().get_offset())
+	axis.set_major_formatter(Spanish())
 
 
 def source_line(source):
@@ -250,11 +267,12 @@ def trends_png(yearly, trends, path=None, title=None, ylabel=None, dpi=120, sour
 					ax.plot([a, b], [at + slope * (x - t['change_year']) for x in (a, b)], '-', color=color, lw=1.6)
 				label = label or t['label']
 				if len(regions) == 1:
-					label += f"  {t['slope']:+.3g}/year, p={t['p_value']:.2g}"
+					label += f"  {_figures(format(t['slope'], '+.3g'))}{_words('/year')}, p={_figures(format(t['p_value'], '.2g'))}"
 					if t.get('change_year') is not None:
-						label += f"; changes about {year_name(t['change_year'], season)}"
+						label += f"; {_words('changes about')} {year_name(t['change_year'], season)}"
 		ax.set_title(label, fontsize=8)
 		_year_axis(ax, season, 5)
+		_number_axis(ax.yaxis)
 		ax.tick_params(labelsize=7)
 		ax.grid(alpha=0.3)
 	if len(regions) > 1 or low:

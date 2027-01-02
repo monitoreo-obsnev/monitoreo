@@ -1536,6 +1536,8 @@ def trend_table(region: dict, variable: Optional[str] = None, sensor: Optional[s
 	summary = {k: res.get(k) for k in ('title', 'unit', 'ylabel', 'scale', 'csv', 'chart')}
 	summary['slope_unit'] = f"{res['unit']} / year" if res.get('unit') else 'per year'  # data without a unit
 	summary['trends'] = res['rows']
+	if services.app() == 'assistant':  # it draws the chart in Spanish too (report_es.trends_chart)
+		summary.update({k: res[k] for k in ('yearly', 'season') if res.get(k)})
 	summary.update({k: res[k] for k in ('zone_differences', 'zones_note', 'small_zones', 'region_differences', 'regions_note',
 	                                    'differences_csv') if k in res})
 	summary.update({k: res[k] for k in ('seasonal', 'regional') if res.get(k)})  # seasonal and regional Kendall

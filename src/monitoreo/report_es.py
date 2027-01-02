@@ -325,6 +325,7 @@ _ONLY_SIGNIFICANT = [
 	(r'\((\S+) of (\S+) pixels\)', r'(\1 de \2 píxeles)'), (r', no significant pixel', ', ningún píxel significativo'),
 	(r'the smallest q that keeps pixels is', 'el menor q que deja píxeles es'),
 	(r'^(\S+) with metrics; recovered \(an RRT\)', r'\1 con métricas; recuperados (con RRT)')]
+_COVERS = {c['en'].lower(): c['es'].lower() for c in landcover.classes()}  # the broad land covers, as landcover.text writes them
 _WHERE = [
 	(r'^only where ', 'solo donde '), (r'\bthe land cover is not ', 'la cubierta del suelo no es '),
 	(r'\bthe land cover is ', 'la cubierta del suelo es '),
@@ -332,10 +333,7 @@ _WHERE = [
 	 lambda m: f'{stat(m[1])} de {EACH[m[2]]}, {stat(m[3])} entre los años'),
 	(STAT + ' of the period', lambda m: f'{stat(m[1])} del periodo'),
 	(r'(?<=\d) and (?=≤)', ' y '), (r'(?<=\d) or (?=≤)', ' o '),
-	*[(rf'\b{en}\b', es) for en, es in (
-		('trees', 'árboles'), ('grassland', 'pastizal'), ('wetland', 'humedales'), ('cropland', 'cultivos'),
-		('shrubland', 'matorral'), ('built-up', 'urbano y artificial'), ('bare ground', 'suelo desnudo'),
-		('bare', 'suelo desnudo'), ('snow and ice', 'nieve y hielo'), ('water', 'agua'))],
+	*[(rf'\b{re.escape(en)}\b', es) for en, es in _COVERS.items()],
 	# (not the or of the name of a class of a map: 121 Industrial or commercial units)
 	(r'(?<=[a-zó\x00]) or (?=(?!commercial units)[a-zá\x00]|\d+ )', ' o '), (r'\) is not ', ') no es '), (r'\) is ', ') es ')]
 _FILTERS = [
@@ -532,10 +530,12 @@ RULES = {
 		(r'^those of the map, each with its broad land cover', 'las del mapa, cada una con su cubierta general'),
 		*[(re.escape(en), es) for en, es in CROSSWALKS.items()],
 		(r'(?<=\d), (?=-?\d)', '; ')],
+	'Data source': [(r'^.+$', lambda m: warnings_es._data(m[0]))],  # «A, B y C (title)»
 	'Zones': [
 		(r': each broad land cover a zone, those with pixels in each feature$', ': cada cubierta general, una zona; las que tienen píxeles en cada entidad'),
 		(r': each class a zone', ': cada clase, una zona'), (r', those with pixels in each feature$', '; las que tienen píxeles en cada entidad'),
-		(r' \(only ', ' (solo '), (r', cut at ', ', cortadas en '), (r'^land covers of ', 'usos del suelo de '),
+		(r' \(only ([^()]+)\)$', lambda m: f" (solo {', '.join(_COVERS.get(k, k) for k in m[1].split(', '))})"),
+		(r', cut at ', ', cortadas en '), (r'^land covers of ', 'usos del suelo de '),
 		(r'^(.+?) bands(?=,)', r'franjas de \1'), (r'^(.+?) classes(?=[:,])', r'clases de \1'), (r'(?<=\d), (?=-?\d)', '; '),
 		(r'\b(mean|median|sum) of (?=\d)', lambda m: f'{stat(m[1])} de ')],
 	'Line': [(r' points; segments of ', ' puntos; segmentos de '), (r' km; segments of ', ' km; segmentos de ')],
@@ -804,6 +804,28 @@ def area_rows(result):
 	names = ('class', 'ha', 'percent', 'coverage', 'by_chance_ha', 'no_data_ha', 'n_images', 'partial', 'low_coverage')
 	return [{**r, **{k: None if r[k] in (None, '') else float(r[k]) for k in names if k in r and k != 'class' or k == 'class' and
 	                 re.fullmatch(r'-?[\d.]+', r.get(k) or '')}} for r in publish._read_csv(result['csv'])]
+
+
+def trends_chart(result, args, title):
+	"""The chart of the trends of RESULT (the answer of trend_table to the call ARGS, with the values of each year: yearly) in
+	Spanish, a PNG (bytes) as that of services.trend_table, with TITLE; None without matplotlib, trends or those values."""
+	from . import charts
+	trends, yearly = result.get('trends') or [], result.get('yearly') or []
+	if not yearly or not any(t.get('slope') is not None for t in trends):
+		return None
+
+	# the zones of each region, as its table: «Doñana: trees», «Doñana: árboles»
+	zones = {t['region']: f"{t['feature']}: {cell(t['zone_label'])}" for t in trends if t.get('zone_label') is not None}
+	source = result.get('data_source')
+	try:
+		with charts.language('es'):
+			return charts.trends_png(
+				[{**r, 'region': zones.get(r['region'], r['region'])} for r in yearly],
+				[{**t, 'region': zones.get(t['region'], t['region']), 'label': cell(t['label'])} for t in trends], None, title,
+				publish._ylabel_text(result.get('ylabel'), args, 'es') or None,
+				source=source and fact('Data source', source, args, result)[1], season=result.get('season'))
+	except ImportError:  # no matplotlib
+		return None
 
 
 def areas_chart(result, args, title):

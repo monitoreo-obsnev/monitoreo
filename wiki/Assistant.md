@@ -13,7 +13,7 @@ gathers the results into a report to print or save as PDF.
 The texts of the window can be in English or in Spanish: choose it in the list of language at the top right
 (**English** / **Español**), which is remembered for the next time (by default, the language of your browser). You can
 write in English or in Spanish: the assistant answers in the language of each question (a Spanish question gets a
-Spanish answer). With the window in Spanish, the titles of the results and their tables are in Spanish too, and the assistant names the buttons as you see them (**Consultar píxel**, **Comparar con**, **Crear informe**: **Query pixel**, **Compare with** and **Create report** in this manual). A report has its own language: see [Report](#report). The examples in this page are in English; they work the same in Spanish.
+Spanish answer). With the window in Spanish, the titles of the results, their tables, **Cómo se calcula** (**How it is computed**) and the charts of the trends and of the areas by class are in Spanish too, and the assistant names the buttons as you see them (**Consultar píxel**, **Comparar con**, **Crear informe**: **Query pixel**, **Compare with** and **Create report** in this manual). A report has its own language: see [Report](#report). The examples in this page are in English; they work the same in Spanish.
 
 **The assistant does not interpret the results.** The figures, charts and maps go straight to your screen and to the
 report. The model only receives an acknowledgement ("computed and shown"), without the values, so it cannot describe
@@ -728,6 +728,11 @@ Above the map is its full title: the full name of the variable, the sensor, the 
 (for example, *Map of Normalized Difference Vegetation Index (NDVI, Sentinel-2), 1 Jun 2024 - 31 Aug 2024 · Doñana
 (Parque Nacional)*).
 
+A map of **two or more regions** (a place and its control, several protected areas, your plots) has beside it the list
+**Go to**: each region, or **All the regions**. When they are far apart (all together are at least 3 times as wide as the first one), the map opens on
+the first one, as no pixel could be told in the view of all; when they are close, it opens with all of them. The colours
+are the same in every region, so they can be compared from one to another. With more than 200 regions there is no list.
+
 The map beside a **series** has its metric, and its title and its legend say it: with a series of annual totals
 (`sum`), the map is the total of its last whole year; with one of monthly totals, the mean of the totals of its
 last 12 whole months.
@@ -947,7 +952,7 @@ sheet (how it was computed), the chart or the map, its table of values (the long
 values are also in the CSV), the link to its section of the manual and the Python call that reproduces it. At the end
 come the references, the credits of the data, the citation of MonitorEO, the funding and the logos. The report has no
 text from the model and no interpretation of the results. A report in Spanish has its texts, methods and tables in
-Spanish and its numbers with a decimal comma; the classes of CORINE have their names in Spanish. The names of the places and of the classes of
+Spanish and its numbers with a decimal comma; the classes of CORINE have their names in Spanish, and the charts of the trends and of the areas by class are in Spanish. The names of the places and of the classes of
 the other land cover maps, the references and the Python code stay as they are in the data.
 
 To leave something out, ask for it in the chat before pressing **Create report**: *"the report only with results 2 and
