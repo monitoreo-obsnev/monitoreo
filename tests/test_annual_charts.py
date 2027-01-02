@@ -161,12 +161,12 @@ def test_an_annual_recovery_has_one_line_of_the_affected_area(figures):
 		a, c, d, event = _recovery(step)
 		charts.recovery_png(a, d, event, names=('burnt', 'control'), control=c, annual=step == 'annual')
 		dates = len(a['_series']['dates'])
-		upper = [line for line in figures[-1].axes[0].lines if len(line.get_xdata()) == dates]
+		upper = [line for line in figures[-1].axes[0].lines if len(line.get_xdata()) == dates + 1]  # the break at the event
 		assert len(upper) == n + 1, step  # and that of the control
 		text = ' '.join(_labels(figures[-1]))
 		assert ('STL' in text) == ('without seasonality' in text) == (step == 'monthly')
 		if step == 'annual':  # the line drawn is the value of each year; tINF and tREF are read on the running median
-			assert list(upper[0].get_ydata()) == list(a['_series']['values']) and 'tINF (of the median of 3 years)' in text
+			assert [y for y in upper[0].get_ydata() if y == y] == list(a['_series']['values']) and 'tINF (of the median of 3 years)' in text
 
 
 # the MCP server and the results viewer -----------------------------------------------------------------------------

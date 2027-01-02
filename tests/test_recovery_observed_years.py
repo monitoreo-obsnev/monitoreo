@@ -244,6 +244,94 @@ def test_the_charts_draw_the_gaps_dashed_and_none_across_the_event(figures):
 	assert charts.FILLED_LABEL not in [t.get_text() for t in figures[-1].legends[0].get_texts()]
 
 
+SUMMERS = {2004: 0.316, 2005: 0.314, 2006: 0.33, 2007: 0.296, 2012: 0.012, **AFTER}  # 2012 is burnt already, on 1 July
+
+
+def _spans(ax):
+	return [(line.get_xdata()[0].year, line.get_xdata()[-1].year) for line in _dashed(ax)]
+
+
+def _joined(line):
+	"""The pairs of dates that LINE joins."""
+	x, y = line.get_xdata(), line.get_ydata()
+	return {(str(x[i]), str(x[i + 1])) for i in range(len(x) - 1) if np.isfinite(y[i]) and np.isfinite(y[i + 1])}
+
+
+def test_no_line_falls_before_the_event_to_the_step_that_holds_it(figures):
+	"""Garajonay: 2007 and 2012 have data, and the dashed line between them read as five years of decline before the fire."""
+	m = _annual(SUMMERS)
+	assert m['_series']['after'] == 8
+	charts.recovery_png(m, m, FIRE, annual=True, control=m)
+	assert not any(_dashed(ax) for ax in figures[-1].axes)
+	charts.recovery_pairs_png([('a - b', m)], FIRE, step='annual')
+	assert not _dashed(figures[-1].axes[0])
+	whole = {y: 0.3 + 0.01 * (y % 3) for y in range(2004, 2012)}
+	charts.recovery_png(_annual({**SUMMERS, **whole}), None, FIRE, annual=True)
+	line = _joined(figures[-1].axes[0].lines[0])
+	assert ('2011-07-01', '2012-07-01') not in line and ('2012-07-01', '2013-07-01') in line and ('2010-07-01', '2011-07-01') in line
+	# a fire after that summer: 2012 is before it, and its lines stay
+	late = dt.date(2012, 11, 4)
+	charts.recovery_png(_annual(SUMMERS, late), None, late, annual=True)
+	assert _spans(figures[-1].axes[0]) == [(2007, 2012)]
+	charts.recovery_png(_annual({**SUMMERS, **whole}, late), None, late, annual=True)
+	assert ('2011-07-01', '2012-07-01') in _joined(figures[-1].axes[0].lines[0])
+	# a fire before 1 July: the line to that summer crosses the event, where it falls
+	early = dt.date(2012, 6, 10)
+	charts.recovery_png(_annual({**SUMMERS, **whole}, early), None, early, annual=True)
+	assert ('2011-07-01', '2012-07-01') in _joined(figures[-1].axes[0].lines[0])
+
+
+def test_the_month_that_holds_the_event_too(figures):
+	gone = ('2012-05', '2012-06', '2012-07')
+	rows = _monthly(2004, 14, lambda i: 0.5 + 0.1 * np.cos(i / 1.9) - 0.3 * (i >= 103))
+	m = recovery.of_series(rows, 'monthly', FIRE, 5)
+	assert m['_series']['dates'][m['_series']['after']] == dt.date(2012, 8, 1)
+	charts.recovery_png(m, None, FIRE)
+	for line in figures[-1].axes[0].lines[:3]:  # the series, without its seasonality and its trend
+		assert ('2012-07-01', '2012-08-01') not in _joined(line) and ('2012-08-01', '2012-09-01') in _joined(line)
+	m = recovery.of_series([dict(r, value=None) if r['date'][:7] in gone else r for r in rows], 'monthly', FIRE, 5)
+	charts.recovery_png(m, None, FIRE)
+	assert not _dashed(figures[-1].axes[0])
+
+
+@node
+@pytest.mark.parametrize('event, full', [('2012-08-04', False), ('2012-08-04', True), ('2012-11-04', False), ('2012-11-04', True),
+                                         ('2012-06-10', True)])
+def test_the_chart_of_the_earth_engine_app_draws_the_same_lines(figures, event, full):
+	values = {**SUMMERS, **({y: 0.3 + 0.01 * (y % 3) for y in range(2004, 2012)} if full else {2014: None})}
+	day = dt.date.fromisoformat(event)
+	m = _annual(values, day)
+	charts.recovery_png(m, None, day, annual=True)
+	ax = figures[-1].axes[0]
+	source = open(os.path.join(GEE, 'ui.js'), encoding='utf-8').read()
+	names = ['dateCell', 'dateAxis', 'stepText', 'stepCell', 'recoveryChart']
+	parts = []
+	for name in names:
+		start = source.index(f'\tfunction {name}(')
+		first = source[start:source.index('\n', start)]
+		parts.append(first if first.endswith('}') else source[start:source.index('\n\t}\n', start) + 4])
+	script = '\n'.join(parts) + """
+var MOST_SEASONS = 12, state = {}, mo = {};
+function t(x) { return x; }
+function axisTitle() { return ''; }
+var ui = {Chart: function (table) { return table; }};
+console.log(JSON.stringify(recoveryChart(%s, null, 'area', {}, 'x', true, null, '%s')));""" % (json.dumps({
+		'_series': {'dates': [str(d) for d in m['_series']['dates']], 'values': list(m['_series']['values']),
+		            'observed': [bool(x) for x in m['_series']['observed']], 'after': m['_series']['after']},
+		'reference': {'interval': [0.29, 0.33]}, 'direction': 'decrease'}), event)
+	run = subprocess.run(['node', '-e', script], capture_output=True, text=True)
+	assert run.returncode == 0, run.stderr
+	table = json.loads(run.stdout)
+	cols = list(zip(*[[c['v'] for c in r['c']] for r in table['rows']]))
+	def joined(col):
+		years = [int(x[5:9]) for x in cols[0]]
+		return {(a, b) for a, b, p, q in zip(years, years[1:], col, col[1:]) if p is not None and q is not None}
+	assert joined(cols[1]) == {(int(a[:4]), int(b[:4])) for a, b in _joined(ax.lines[0])}
+	assert all(None not in c for c in cols[2:4])  # the reference does not break
+	dashed = set().union(*[joined(c) for c, k in zip(cols, table['cols']) if k['label'] == 'recFilled'])
+	assert dashed == {(y, y + 1) for a, b in _spans(ax) for y in range(a, b)}
+
+
 # the Earth Engine app --------------------------------------------------------------------------------------------------
 
 SCRIPT = r"""
@@ -259,7 +347,7 @@ process.stdout.write(JSON.stringify(input.map(function (c) {
 	Object.keys(c.rows).forEach(function (k) {
 		ms[k] = MonitorEO.ofSeries(c.rows[k], c.step, c.event, c.years, 0.05, k !== 'difference', c.season);
 	});
-	return {metrics: ['affected'].map(function (k) { return MonitorEO.recoveryClean(ms[k]); })[0],
+	return {after: ms.affected._series.after, metrics: ['affected'].map(function (k) { return MonitorEO.recoveryClean(ms[k]); })[0],
 		fit: MonitorEO.preFit(c.rows.affected, c.rows.affected.map(function (r, i) {
 			return {date: r.date, value: r.value === null ? null : r.value * (i % 3)}; }), c.step, c.event, c.season),
 		text: MonitorEO.missingReference(ms, c.years, c.parts, ['fire', 'ring'])};
@@ -291,6 +379,7 @@ def test_the_earth_engine_app_gives_the_same():
 	for (r, step, parts), got in zip(cases, json.loads(run.stdout)):
 		ms = {k: recovery.of_series(x, step, FIRE, 8, relative=k != 'difference', season=SUMMER if step == 'annual' else None)
 		      for k, x in r.items()}
+		assert got['after'] == ms['affected']['_series']['after']
 		assert got['text'] == services._missing_reference(ms, 8, parts, ['fire', 'ring'])
 		other = [dict(x, value=None if x['value'] is None else x['value'] * (i % 3)) for i, x in enumerate(r['affected'])]
 		fit = recovery.pre_fit(r['affected'], other, step, FIRE, SUMMER if step == 'annual' else None)['trend']

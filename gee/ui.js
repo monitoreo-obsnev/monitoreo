@@ -5995,7 +5995,8 @@
 	// The chart of the series S (_series of recovery.of_series) of the metrics M, with those of OTHER (the values of
 	// the control) as a thin line: as charts.recovery_png, without the lines of the times (they are in the table);
 	// ANNUAL, a single line of the area, the value of each year. The steps without data, filled by interpolation, are a thin
-	// dashed line without points, never across the event, the day EV (charts._plot_measured)
+	// dashed line without points, never across the event, the day EV (charts._plot_measured). The step that holds the event
+	// counts as after it, whatever its date (after, mo.firstAfter), and if that is before the event the whole lines break there
 	function recoveryChart(m, other, label, e, name, annual, season, ev) {
 		var s = m._series, ref = m.reference ? m.reference.interval : [null, null];
 		var cols = [{id: 'date', label: t('date'), type: 'date'}], series = {};
@@ -6010,16 +6011,18 @@
 			var out = [], at = [];
 			values.forEach(function (v, j) { if (seen(q, j)) at.push(j); });
 			for (var i = 0; i + 1 < at.length; i++) {
-				if (at[i + 1] === at[i] + 1 || (q.dates[at[i]] <= ev && ev <= q.dates[at[i + 1]])) continue;
-				var c = out.length && out[0][at[i]] !== null ? 1 : 0;
+				if (at[i + 1] === at[i] + 1 || (q.dates[at[i]] <= ev && ev <= q.dates[at[i + 1]]) ||
+					(at[i] < q.after && q.after <= at[i + 1])) continue;
+				var c = out.length && (out[0][at[i]] !== null || at[i] && out[0][at[i] - 1] !== null) ? 1 : 0;
 				out[c] = out[c] || values.map(function () { return null; });
 				for (var k = at[i]; k <= at[i + 1]; k++) out[c][k] = values[k];
 			}
 			return out;
 		}
+		var cut = s.after > 0 && s.after < s.dates.length && s.dates[s.after] < ev ? s.after : null;
 		function lone(q, values) {  // the values without another one beside them, which a line does not show
 			var out = values.map(function (v, j) {
-				return seen(q, j) && !(j && seen(q, j - 1)) && !(j + 1 < values.length && seen(q, j + 1)) ? v : null;
+				return seen(q, j) && !(j && j !== cut && seen(q, j - 1)) && !(j + 1 < values.length && j + 1 !== cut && seen(q, j + 1)) ? v : null;
 			});
 			return out.some(function (v) { return v !== null; }) ? out : null;
 		}
@@ -6050,7 +6053,7 @@
 			var beside = {};
 			other._series.dates.forEach(function (d, i) { beside[d] = i; });
 			var same = s.dates.map(function (d) { return beside[d]; });
-			gaps({dates: s.dates, observed: same.map(function (i) { return i !== undefined && seen(other._series, i); })},
+			gaps({dates: s.dates, after: s.after, observed: same.map(function (i) { return i !== undefined && seen(other._series, i); })},
 				same.map(function (i) { return i === undefined ? null : other._series.values[i]; }), '#4f81bd');
 		}
 		lines.forEach(function (l, i) {
@@ -6064,6 +6067,11 @@
 			}))};
 		});
 		var hAxis = dateAxis(s.dates, data, season, annual);  // a series too short may have a single value
+		if (cut !== null) {  // a row without values breaks the lines there, but not those of the reference
+			data.splice(cut, 0, {c: [stepCell(s.dates[cut], season)].concat(lines.map(function (l) {
+				return {v: l[1] === t('recReferenceLow') || l[1] === t('recReferenceHigh') ? data[cut].c[lines.indexOf(l) + 1].v : null};
+			}))});
+		}
 		return ui.Chart({cols: cols, rows: data}, 'LineChart', {title: name, series: series, hAxis: hAxis,
 			pointSize: hAxis.viewWindow ? 6 : 0,
 			vAxis: {title: label === t('recDifference') ? t('recDifference') : axisTitle(e, state.stepMetric, state.stat)},

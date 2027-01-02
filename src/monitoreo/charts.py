@@ -743,20 +743,28 @@ def _plot_measured(ax, s, values, event, dot=2.5, **style):
 	"""Draw in AX the VALUES of the series S (the '_series' of recovery.of_series: dates and observed) with the STYLE of
 	the line: the steps with data as they are, a point of DOT where one has none at its sides, and the steps filled by
 	interpolation as a thin dashed line without points, none across the EVENT (nobody measured what happened between the last
-	value before it and the first one after it). Returns whether it drew any dashed line."""
+	value before it and the first one after it). The step that holds the event counts as after it, whatever its date (S
+	'after', recovery.first_after): the summer of a fire of August is on 1 July and is burnt already. If that date is
+	before the event, the whole line breaks there too: it would fall before the event. Returns whether it drew any dashed line."""
 	import numpy as np
 
 	dates, v = list(s['dates']), np.asarray(values, dtype=float)
 	seen = np.ones(len(v), dtype=bool) if s.get('observed') is None else np.asarray(s['observed'], dtype=bool)
-	line = ax.plot(dates, np.where(seen, v, np.nan), **style)[0]
+	k = s.get('after')  # the first step that is not whole before the event
+	cut = k is not None and 0 < k < len(v) and bool(seen[k - 1] and seen[k]) and dates[k] < event
+	x, y = list(dates), np.where(seen, v, np.nan)
+	if cut:
+		x.insert(k, dates[k])
+		y = np.insert(y, k, np.nan)
+	line = ax.plot(x, y, **style)[0]
 	at = np.flatnonzero(seen)
-	side = np.concatenate([[False], seen, [False]])
-	lone = [i for i in at if not side[i] and not side[i + 2]]
+	tied = {i for i in at[1:] if seen[i - 1] and not (cut and i == k)}  # those with a line from the one before
+	lone = [i for i in at if i not in tied and i + 1 not in tied]
 	if lone and not style.get('marker'):
 		ax.plot([dates[i] for i in lone], v[lone], ls='none', marker='o', ms=dot, color=line.get_color(), alpha=style.get('alpha'))
 	filled = False
 	for i, j in zip(at[:-1], at[1:]):
-		if j > i + 1 and not dates[i] <= event <= dates[j]:
+		if j > i + 1 and not dates[i] <= event <= dates[j] and not (k is not None and i < k <= j):
 			ax.plot(dates[i:j + 1], v[i:j + 1], color=line.get_color(), lw=0.7, ls=(0, (4, 3)), alpha=0.7, zorder=1)
 			filled = True
 	return filled

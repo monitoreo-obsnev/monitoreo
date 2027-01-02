@@ -4401,7 +4401,9 @@ metrics of the post-fire trajectories of [Marcos et al. (2023)](https://doi.org/
   the legend under it. An annual series has no seasonality to take out: a single line, the value of each year. Its tINF
   and tREF are read on the running median of 3 years, as the legend says, so they may not match the lowest point of the
   line. Where there is no data, the line is thin, dashed and without points («no data: filled by interpolation» in the
-  legend), and it never crosses the event, as nobody measured what happened there.
+  legend), and it never crosses the event, as nobody measured what happened there. The step that holds the event counts
+  as after it, whatever its date: the summer of a fire of August is drawn on 1 July and is burnt already. If that date
+  is before the event, no line joins it to the step before, as it would look like a decline before the fire.
 
 Over the fire of Lanjarón (Sierra Nevada, 22 September 2005), the NDVI of Landsat of the burned area against its
 control ring, with a reference of 10 years, gives a drop of 61 % (minimum effect 0.15) and a recovery time of 6.6 years, the same
