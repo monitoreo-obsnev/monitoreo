@@ -4480,6 +4480,23 @@ anillo de control, con una referencia de 10 años, da una caída del 61 % (efect
 6,6 años, las mismas métricas que el caso de estudio de EVEREST. El plugin de QGIS y la app de Earth
 Engine también la tienen.
 
+**Qué índice usar.** El resultado depende de la variable, y cada una mide una parte de la recuperación:
+
+- **Bosque o matorral** quemado o talado: el **NBR** de Landsat (o de Sentinel-2, desde 2017), con paso **anual** en los meses secos. Su
+  infrarrojo de onda corta responde a la humedad y a la estructura del dosel. El NDVI responde a la cubierta verde, también a la hierba y a los
+  rebrotes, y suele volver antes: en los bosques del sureste de Australia, de 3 a 5 años frente a 8 a 10 con el NBR ([Hislop et al. 2018](https://doi.org/10.3390/rs10030460); ver también
+  [Pickell et al. 2015](https://doi.org/10.1080/2150704X.2015.1126375), en los bosques boreales de Norteamérica). No es una regla general: en
+  [un incendio forestal de Corea del Sur](https://doi.org/10.3390/rs10060918) el NDVI tardó más que el NBR, sobre todo donde la severidad fue alta. Por eso conviene mirar los dos.
+- **Pastizal o cultivo**, o una **helada** que quema las hojas: el NDVI, que mide justo lo que se perdió.
+- Ninguno de los dos dice la altura, la especie ni la edad. Un matorral denso puede dar el NBR del bosque que había. Para eso hacen falta LiDAR,
+  el inventario forestal o el campo.
+
+**El paso y la referencia pesan tanto como el índice.** En el incendio de Garajonay (La Gomera, 4 de agosto de 2012; unas 2300 ha del perímetro de EFFIS), la
+diferencia con el control, con un valor por año (junio a septiembre), 8 años de referencia, `min_coverage` 0,5 y los mismos píxeles todos los años,
+no había vuelto a su intervalo en 2026 ni con el NBR (93,9 % recuperado; entre el 55,5 y el 93,9 % en los tres últimos años) ni con el NDVI (89,2 %). Con
+el NDVI **mensual** y 3 años de referencia, la misma diferencia parece recuperada a los 5,8 años: los meses de una serie con huecos varían más, su intervalo es más ancho y se
+entra antes en él. Con el `min_coverage` por defecto solo queda con datos uno de los ocho años de referencia, y con uno no se puede saber nada.
+
 ### La recuperación en cada píxel
 
 `recovery_map` (Python y el servidor MCP; `monitoreo recovery-map` en la línea de comandos; `mo_recovery_map()` en R)

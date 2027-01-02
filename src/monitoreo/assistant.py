@@ -64,7 +64,7 @@ import webbrowser
 import zipfile
 
 from . import __released__, __version__, _gdal_data, about, anomalies, areas, catalog, classes, composite, countries, documents, engine, fire
-from . import logs, manual, placenames, report, coverage, report_es, services, tides, timeseries, trends, warnings_es
+from . import logs, manual, placenames, recovery, report, coverage, report_es, services, tides, timeseries, trends, warnings_es
 from .variable import bands_of, check_rgb, pin_where
 from .publish import MONTHS, MONTHS_ES, STEPS_ES, _stat_es as stat_es, significant_text, stretch_text_es
 from .report_es import region_text_es
@@ -443,7 +443,7 @@ flat land it changes nothing. It costs more in Earth Engine.
 another index in the snow season, or asks for it: it also removes the patches of snow that the QA band misses. Not for \
 the NDSI, SCF, SCD or SMOD, MODIS, nor what measures water.
 - Long series of Landsat: Landsat 5 and 7 are harmonized with 8 and 9 by default (functions fitted by MonitorEO on Collection 2), so that the change of sensor in 2013 is not a trend; "harmonize": false only if the user asks for it. A period between 2012-05-05 and 2013-03-18 needs "landsat7": "gap" (Landsat 7 with its stripes); "fill" adds it to any step with few images. Anomalies, trends, comparisons and recovery leave out the steps that see little of the region (partial_steps): say which. If the images may be few (Landsat 5 in the 1990s, a short season), image_count tells the valid observations of each step.
-- Recovery after a disturbance (a fire, a frost, an avalanche): recovery_metrics, with the date of the event, a monthly series that starts at least 3 years before it and, better, the affected area and a control area as two features of the region: severity, DIT, RRT (recovery time), RET and the share recovered. Without a control area, ring true (the region: the affected area) builds a ring around it matched by elevation and aspect; time_series takes ring too. Say which other fires its warnings left out. A map of the recovery time: recovery_map, with a season (e.g. the summer) over a small area.
+- Recovery after a disturbance (a fire, a frost, an avalanche): recovery_metrics, with the date of the event, a monthly series that starts at least 3 years before it and, better, the affected area and a control area as two features of the region: severity, DIT, RRT (recovery time), RET and the share recovered. Of a burned or felled forest or shrubland: the NBR of Landsat, step "annual", dry season, reference_years 5+, landsat7 "fill"; the NDVI, green with any grass, only after it. Without a control area, ring true (the region: the affected area) builds a ring around it matched by elevation and aspect; time_series takes ring too. Say which other fires its warnings left out. A map of the recovery time: recovery_map, with a season (e.g. the summer) over a small area.
 - A drought, a heat wave, an unusual year or month, or its recovery: anomalies (z), step "annual" with the season, to today: each year, never the mean of the named years; a map of one: compare_map with z true.
 - Burn severity over a large region: with perimeter, seed [lon, lat] (a point in the fire) or largest true keeps only the patch of the fire; offset_region (unburned land near the fire, of the same vegetation) subtracts its median dNBR, the change that is not the fire (the drying of pastures and heath).
 - Snow cover frequency (how often there is snow: % of the clear observations with snow): variable "SCF", sensor \
@@ -602,7 +602,7 @@ sparse one. It is the only index with MODIS (sensor "Modis", pixel of 500 m: Ter
 calibrated one year after the fire: for them, take the period after about one year after the fire, in the same season \
 as the period before. «Unchanged» is not «unburned»: one year after the fire the area was as before it. When the user \
 wants the perimeter or the polygons of the burned area (to study it afterwards, to download it for a GIS), \
-perimeter true: it becomes a study area of the user, for the next analyses inside it (the recovery of the NDVI after \
+perimeter true: it becomes a study area of the user, for the next analyses inside it (the recovery of the NBR after \
 the fire). Burned: from dNBR 0.1 (RdNBR 0.069), or burned_min; the RBR has no classes: ask the user for burned_min. \
 Patches and unburned islands of less than min_ha (1 ha) are left out and filled.
 
@@ -692,6 +692,16 @@ the usual, and hides the event. Answer with the value and the z of each year nam
 average them, nor say that the event caused them. A |z| under the threshold is within the usual variation between years. \
 Whether those years were dry, and when, is another computation: offer the SPEI or the precipitation. After a fire, a frost \
 or an avalanche, with its date: recovery_metrics.
+- Whether a forest or a shrubland has recovered from a fire or a felling («has the burned forest recovered?»): \
+recovery_metrics of the NBR of Landsat (never the NDVI first: it often returns years before, with any green cover: grass, ferns, \
+resprouts), also when they ask how long it took, step "annual" with the dry season of the place (["06-01", "09-30"] in the Mediterranean and the Canary Islands), \
+reference_years 8 if the images allow it and never fewer than 5, start that many whole years before the event or more, end on the last day of \
+the last complete season before today, as the question is whether it is back now (the season of the event is left out by itself: do not \
+shorten the season for it), quality {"landsat7": "fill", "water": "permanent"} and ring true unless the user gives a control. If its reference is left with \
+fewer than 3 years with data, repeat it once with min_coverage 0.5 and common_pixels true, which compares each year with the same \
+pixels, and say so. Then offer the same with the NDVI as a second view, of the green cover. If the user asks for the NDVI, compute it, \
+and the NBR too. The NBR tells the cover and the moisture of the canopy, not its height, its species nor its age: a shrubland where \
+there was a forest can have the same NBR, so never say that the forest is as it was. For grassland, crops or a frost of the leaves, the NDVI is right.
 - How much vegetation a lava flow, a landslide, a flood, a storm or clearing destroyed, and whether it came back: never \
 burn_severity, whose classes and burned area are only for fires, nor its perimeter. (1) The region is the perimeter of the \
 event: a study area of the user, a file that they upload, or its activation of Copernicus EMS ({"ems": "EMSR375"}). If you \
@@ -1950,7 +1960,7 @@ def key_figures(item, lang='en'):
 	'es'): «Sen's slope -0.0043 mg m⁻³ per year, p = 0.49, not significant at 0.05 (2003-2025, 23 years)»; with several rows (regions
 	or parts of the year), each one with its name, at most MAX_FIGURES of them: first how many are significant, and
 	then the significant ones. That of a comparison of periods, in comparison_figures; of an area by class by steps, in
-	area_figures; of a time series, in series_figures. None if it is none of them, or has no values."""
+	area_figures; of a time series, in series_figures; of a recovery, in recovery_figures. None if it is none of them, or has no values."""
 	result, args = item.get('result'), item.get('args') or {}
 	if item.get('tool') == 'compare_series':
 		return comparison_figures(item, lang)
@@ -1958,6 +1968,8 @@ def key_figures(item, lang='en'):
 		return area_figures(item, lang)
 	if item.get('tool') == 'time_series':
 		return series_figures(item, lang)
+	if item.get('tool') == 'recovery_metrics':
+		return recovery_figures(item, lang)
 	if item.get('tool') != 'trend_table' or not isinstance(result, dict):
 		return None
 	rows = [r for r in result.get('trends') or result.get('rows') or [] if isinstance(r, dict)
@@ -2255,6 +2267,149 @@ def series_figures(item, lang='en'):
 	if len(found) > MAX_FIGURES:
 		text += f" {'Y' if es else 'And'} {len(found) - MAX_FIGURES} {'más, en la tabla.' if es else 'more, in the table.'}"
 	return text[0].upper() + text[1:] if len(found) == 1 else text
+
+
+def no_reference(r, asked, es=False):
+	"""Why the reference of the row R of a recovery cannot tell one (see recovery.metrics: fewer than 3 of its ASKED years with data, or
+	a MAD of 0), in Spanish if ES; '' if it can."""
+	n = r.get('n_reference')
+	if n is None and 'reference_median' in r and r['reference_median'] is None:
+		n = 0
+	if n is not None and n < 3:
+		return (f"solo {n} de los {asked} años de referencia {'tiene' if n == 1 else 'tienen'} datos (hacen falta 3)" if es else
+		        f"only {n} of the {asked} reference years {'has' if n == 1 else 'have'} data (it needs 3)")
+	if r.get('reference_mad') == 0:
+		return 'el intervalo de referencia no tiene anchura (MAD 0: un solo año con datos, o valores repetidos)' if es else \
+			'the reference interval has no width (MAD 0: a single year with data, or repeated values)'
+	if r.get('impact') is not None and 'impact_mad' in r and r['impact_mad'] is None:  # recovery.metrics gives none without a reference
+		return 'la referencia no basta para medirlo' if es else 'the reference is not enough to measure it'
+	return ''
+
+
+def recovered_text(item):
+	"""What the model gets after the values of the recovery ITEM: the line that the page writes, and how to answer with it."""
+	line, args = key_figures(item), item.get('args') or {}
+	if not line:
+		return ''
+	rows = [r for r in item['result'].get('rows') or [] if isinstance(r, dict)]
+	rows = [r for r in rows if r.get('series') == 'difference'] or rows
+	if all(no_reference(r, 0) for r in rows):
+		again = (args.get('step') or 'monthly') == 'annual' and args.get('min_coverage') is None and any((r.get('n_reference') or 0) < 3 for r in rows)
+		return NO_REFERENCE.format(line) + (REFERENCE_AGAIN if again else '')
+	return RECOVERED.format(line)
+
+
+def recovery_figures(item, lang='en'):
+	"""The key line of the recovery ITEM (recovery_metrics), written by the program from its table, in LANG ('en' or 'es'): the impact,
+	the recovery time and the share recovered of the difference between the affected area and its control or, without a control,
+	of the affected area: «NBR, difference between the affected area and its control: impact -0.260 (-26.0 MAD); not back in its
+	reference interval in 13.9 years; 92.9 % of the impact recovered in 2026 (54.8 to 92.9 % in its last 3 years).» With
+	pairs, each one with its name, at most MAX_FIGURES. Where the reference cannot tell a recovery (fewer than 3 years with data, or a MAD
+	of 0: recovery.metrics), the reason instead of the time and the share. None without an impact nor a reason."""
+	result, args, es = item.get('result'), item.get('args') or {}, lang == 'es'
+	rows = [r for r in (result.get('rows') if isinstance(result, dict) else None) or [] if isinstance(r, dict)]
+	control = any(r.get('series') == 'difference' for r in rows)
+	rows = [r for r in rows if r.get('series') == ('difference' if control else 'affected')]
+	if not rows:
+		return None
+	metrics = result.get('metrics') if isinstance(result.get('metrics'), dict) else {}
+	unit = report.unit_text(result.get('unit'), lang=lang)
+	annual = (args.get('step') or 'monthly') == 'annual'
+
+	def finite(x):
+		return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
+
+	def number(v, spec):
+		text = f'{v:{spec}}'
+		if not float(text.replace(',', '')):  # not «-0.0»
+			text = text.lstrip('+-')
+		return report_es.number(text) if es else text
+
+	def years(v):
+		text = number(v, '.1f')
+		return f"{text} {('año' if es else 'year') if float(f'{v:.1f}') == 1 else 'años' if es else 'years'}"
+
+	def last_years(m, last):
+		"""The shares recovered in the last 3 years of the annual series of the metrics M, whose last one (LAST) alone can be a good or a
+		bad year: (lowest, highest), or None. Not with filled years, which are no observations."""
+		ref, values = (m.get('reference') or {}).get('median'), m.get('yearly_medians_from_tINF') or []
+		if not annual or m.get('gaps') or not finite(ref) or not finite(m.get('impact')) or not m['impact'] or len(values) < 4:
+			return None
+		shares = [100 * (1 - (v - ref) / m['impact']) for _, v in values[-3:]]
+		return (min(shares), max(shares)) if abs(shares[-1] - last) < 1 else None
+
+	def one(r):
+		impact, mad, pct = r.get('impact'), r.get('impact_mad'), r.get('impact_pct')
+		reason = no_reference(r, result.get('reference_years') or args.get('reference_years') or recovery.REFERENCE_YEARS, es)
+		if not finite(impact) and reason:
+			return (f'no se puede saber si se ha recuperado: {reason}' if es else f'whether it has recovered cannot be known: {reason}')
+		if not finite(impact):
+			return ('sin valores en el primer año tras el evento, así que no hay impacto ni recuperación que medir' if es else
+			        'no values in the first year after the event, so there is no impact nor recovery to measure') \
+				if finite(r.get('reference_median')) else None
+		more = [f"{number(pct, '+.1f')} %"] if finite(pct) else []
+		more += [f"{number(mad, '+.1f')} MAD"] if finite(mad) else []
+		text = f"{'impacto' if es else 'impact'} {number(impact, '+,.0f' if abs(impact) >= 1000 else '+.3g')}{' ' + unit if unit else ''}" + (f" ({', '.join(more)})" if more else '')
+		if reason:
+			return text + (f'; no se puede saber cuánto tardó en recuperarse ni qué parte recuperó: {reason}' if es else
+			               f'; the recovery time and the share recovered cannot be known: {reason}')
+		if finite(mad) and abs(mad) <= 1:
+			return text + ('; está dentro de la variación de los años de referencia: no hay pérdida que recuperar' if es else
+			               '; it is within the variation of the reference years: there is no loss to recover')
+		if finite(mad) and not annual and abs(mad) < 3:  # the extreme of the 12 months (or 23 steps) of a year: about 2.4 MAD by chance alone
+			return text + ('; es pequeño, como el del mes más extremo de un año cualquiera: no hay una pérdida clara que recuperar' if es else
+			               '; it is small, like that of the most extreme month of any year: there is no clear loss to recover')
+		m = metrics.get(r.get('series')) if isinstance(metrics.get(r.get('series')), dict) else {}
+		end = str(m.get('last_year') or '')[:10]  # with pairs the result has no metrics: then no year is said
+		time, share = r.get('RRT_years'), r.get('recovered_pct')
+		year = end[:4]
+		when = (f' en {year}' if es else f' in {year}') if annual and year else (' en el último año' if es else ' in the last year')
+		# the last value against the interval: on the side of the loss, inside it, or past it
+		away = (1 - share / 100) * abs(impact) / r['reference_mad'] if finite(share) and r.get('reference_mad') else None
+		if finite(time):
+			text += (f'; vuelve a su intervalo de referencia {years(time)} después del evento' if es else
+			         f'; back in its reference interval {years(time)} after the event')
+			if away is not None and away > 1:
+				text += f', pero{when} está otra vez fuera' if es else f', but it is out of it again{when}'
+		elif away is not None and away < -1:
+			text += ('; ha pasado de largo su intervalo de referencia: está al otro lado' if es else
+			         '; it has gone past its reference interval, to the other side')
+		elif not finite(r.get('DIT_years')):
+			text += ('; sin tiempo de recuperación: la serie todavía se aleja de la referencia, o es corta' if es else
+			         '; no recovery time: the series still moves away from the reference, or is short')
+		else:
+			since = ''
+			with contextlib.suppress(ValueError):
+				since = years(recovery.years_between(dt.date.fromisoformat(str(result.get('event') or args.get('event'))[:10]), dt.date.fromisoformat(end)))
+			text += (f"; no ha vuelto a su intervalo de referencia{f' en {since}' if since else ''}" if es else
+			         f"; not back in its reference interval{f' in {since}' if since else ''}")
+			if away is not None and away <= 1:
+				text += f', aunque el valor{when.replace(" en el", " del").replace(" en ", " de ")} está dentro' if es else \
+					f', although the value{when.replace(" in ", " of ")} is inside it'
+		if finite(share) and share <= 0:
+			text += f'; nada recuperado{when}: no está más cerca de la referencia que el primer año' if es else \
+				f'; nothing recovered{when}: it is no closer to the reference than in the first year'
+		elif finite(share):
+			text += f"; {number(share, '.1f')} % {'del impacto recuperado' if es else 'of the impact recovered'}{when}"
+			span = last_years(m, share)
+			if span and span[1] - span[0] >= 10:
+				text += (f" (entre el {number(span[0], '.1f')} y el {number(span[1], '.1f')} % en los 3 últimos años)" if es else
+				         f" ({number(span[0], '.1f')} to {number(span[1], '.1f')} % in its last 3 years)")
+			if away is not None and away < -1:
+				text += ', más allá de su valor anterior' if es else ', beyond its value before the event'
+		return text
+
+	what = ('diferencia entre la zona afectada y su control' if es else 'difference between the affected area and its control') if control else \
+		('zona afectada, sin un control que quite el efecto del clima' if es else 'affected area, without a control to take the climate out')
+	head = f"{args['variable']}, {what}: " if args.get('variable') else f'{what}: '
+	said = [(str(r.get('region')), one(r)) for r in rows]
+	said = [(name, text) for name, text in said if text]
+	if not said:
+		return None
+	text = said[0][1] if len(rows) == 1 else '. '.join(f'{name}: {text}' for name, text in said[:MAX_FIGURES])
+	if len(said) > MAX_FIGURES:
+		text += f". {'Y' if es else 'And'} {len(said) - MAX_FIGURES} {'más, en la tabla' if es else 'more, in the table'}"
+	return head[0].upper() + head[1:] + text + '.'
 
 
 def _ha(v, es, spec=',.1f'):
@@ -2673,6 +2828,70 @@ def burn_asked(result):
 YEARS_ASKED = (' If the user asks how much an event of some years (a drought, a heat wave) affected, or whether it recovered, '
                'write in your answer the value and the z of each of those years and of each later one, one by one: they are '
                'figures that you have, not an interpretation; do not only say that they are in the table.')
+# the same of the recovery (recovery_metrics), with the line that the page writes (recovery_figures): it sent the user to the table
+RECOVERED = (' Under your answer, the page writes: «{}» If the user asks whether it has recovered, answer it in your first sentence with those '
+             'figures (rule 2 does not forbid it: they are figures, not an interpretation), those of the difference if there is a control, and never '
+             'send the user to the table for them. A share recovered near 100 % in the last year is not a recovery while the series is not back '
+             'in its reference interval: say both, and the range of its last 3 years if the line has it (a single year can be good or bad).')
+# and when its reference has too few years with data, or no width (no_reference)
+NO_REFERENCE = (' Under your answer, the page writes: «{}» So do not say that it has recovered nor that it has not, and give no recovery time nor share '
+                'recovered of this result.')
+REFERENCE_AGAIN = (' Compute it once more now with min_coverage 0.5 and common_pixels true (each year against the same pixels), and with reference_years 5 '
+                   'or more, and answer with that result: say that it also takes the years whose images see only a part of the area.')
+GREENNESS = ('NDVI', 'EVI', 'MSAVI2', 'TCG', 'CLre', 'CLreB7')  # the indices of the green cover
+STRUCTURE = ('NBR', 'TCW', 'LSWI', 'MSI')  # those with the shortwave infrared, of the moisture and the structure of the canopy
+# what the model gets with the warning of greenness_warning
+NBR_TOO = (' Compute now the same with the NBR too (Landsat, step "annual", the dry season). Answer first with the NBR or, if the user asked for the '
+           '{0} by its name, with the {0}; give both, and say what the {0} cannot tell. If the vegetation is a grassland or a crop, the {0} is right: '
+           'do not compute the NBR.')
+BURNT = re.compile(r'incendi|\bfuegos?\b|quemad|\bquem(?:o|aron)\b|\bard(?:io|ieron|ido|ida)\b|calcinad|\bburn|wildfire|\bfires?\b|\btalas?\b|\btal(?:ad|aron)|'
+                   r'\bcortas? (?:a hecho|del? (?:eucalipt|pin|arbol|bosque))|clear ?cut|\bfelled|\bfelling|\blogg(?:ed|ing)\b|deforest')
+OTHER_LOSS = re.compile(r'\bhelada|\bfrosts?\b|\blava\b|\bsequia|\bdrought|inundaci|\bflood')
+OPEN_LAND = re.compile(r'pastizal|\bprad(?:o|os|era|eras)\b|grassland|\bmeadow|\bcultivo|\bcrops?\b|rastrojo|\bstubble')
+WOODS = re.compile(r'\bbosque|\bforest|\bpinar|\bpinos?\b|encinar|hayedo|robledal|alcornocal|sabinar|eucalipt|eucalypt|laurisilva|matorral|\bdehesa|shrub|\bscrub|'
+                   r'woodland|brezal|\bjaral|heathland|garriga|maquis|maquia|chaparr')
+# what was not the event, and a place that names a fire
+NO_FIRE = re.compile(r'\b(?:no (?:fue|era|es|hubo|por)|sin|not|no|without) (?:(?:un|una|el|la|a|an|any|the|by|from) )*(?:incendios?|fuegos?|wildfires?|fires?|talas?)\b|'
+                     r'tierra del fuego')
+
+
+def woody_loss(args, said):
+	"""Whether the recovery of ARGS is that of a burned or felled forest or shrubland, as far as the last message of the user (SAID,
+	all of them) that tells it says, or else because its region is a fire (EFFIS, or the perimeter of a burn severity). A grassland or a
+	crop without woods in the same message is not, also if it burned; nor is a frost, a drought, lava or a flood without a fire (a late
+	frost takes the leaves of a beech forest: NDVI)."""
+	region = args.get('region')
+	fire = isinstance(region, dict) and (region.get('effis_id') is not None or str(region.get('name') or '').startswith('burned_area')
+	                                     or bool(re.search(r'burned_area|_perimeter\.gpkg$', os.path.basename(str(region.get('file') or '')))))
+	for text in reversed(said):
+		text = NO_FIRE.sub(' ', ' '.join(catalog._words(text)))
+		woods = bool(WOODS.search(text))
+		if OPEN_LAND.search(text) and not woods:
+			return False
+		if BURNT.search(text):
+			return True
+		if OTHER_LOSS.search(text) and not fire:
+			return False
+		if woods:
+			return True
+	return fire
+
+
+def greenness_warning(tool, args, before, said):
+	"""The warning of a recovery (TOOL with ARGS) of a forest or a shrubland (woody_loss) computed with an index of the green cover when no
+	result of BEFORE has that of the same event and area with one of the structure; None otherwise. Hislop et al. (2018): in the
+	sclerophyll forests of Australia the NDVI is back in 3 to 5 years and the NBR in 8 to 10; Pickell et al. (2015), boreal forests."""
+	index = args.get('variable')
+	if tool not in ('recovery_metrics', 'recovery_map') or index not in GREENNESS or not woody_loss(args, said):
+		return None
+	for r in before:
+		a = r.get('args') or {}
+		if r.get('tool') in ('recovery_metrics', 'recovery_map') and a.get('variable') in STRUCTURE and a.get('event') == args.get('event') \
+				and _area_keys(a.get('region')) == _area_keys(args.get('region')):
+			return None
+	return (f'the {index} measures the green cover, and after a fire or a felling it often returns with grass, ferns or shrubs years before the trees: '
+	        'for the recovery of a forest or a shrubland look at the NBR too, which also depends on the moisture and the structure of the canopy '
+	        '(Hislop et al. 2018, https://doi.org/10.3390/rs10030460)')
 
 
 # the line of the card of a result while its map is prepared, by its tool ('pictures': those of the maps of its classes)
@@ -3968,7 +4187,8 @@ class Assistant:
 		        'image': images[0] if images else None, 'title': title, 'title_es': self.titled_es(tool, args),
 		        **(kept or limit)}
 		text = pixels_warning(item, self.results, self.region_name)
-		more = [t for t in (text, unfinished(result, args) if tool == 'anomalies' else None, early_end(args, self.said(), tool)) if t]
+		more = [t for t in (text, unfinished(result, args) if tool == 'anomalies' else None, early_end(args, self.said(), tool),
+		                      greenness_warning(tool, args, self.results, self.said())) if t]
 		if more and isinstance(result.get('warnings') or [], list):  # in its card, the report and what the model gets
 			result['warnings'] = [*(result.get('warnings') or []), *more]
 		if tool in CHARTS_ES and item['image'] and item['title_es']:  # its chart in Spanish, for the page and the report
@@ -3992,7 +4212,7 @@ class Assistant:
 		if area:  # the perimeter of the burned area: a study area for the next analyses
 			yield {'type': 'layers', 'layers': [{'name': k, 'text': layer_text(v)} for k, v in self.layers.items()]}
 			yield {'type': 'notice', 'text': f"The perimeter of the burned area of result {item['id']} is now the study "
-			                                 f"area «{area}»: ask for another analysis inside it (e.g. the NDVI after the "
+			                                 f"area «{area}»: ask for another analysis inside it (e.g. the recovery of its NBR after the "
 			                                 'fire), or download it from the result.'}
 		if name in TOLD:  # its values too, which the model needs to answer (cut as those of ADVICE)
 			text = told(item['id'], item['title']) + (recovery_reading(result, self.advice_limit() // 2)
@@ -4000,12 +4220,15 @@ class Assistant:
 			episodes = episode_steps(result, args) if tool == 'anomalies' else []
 			last = YEARS_ASKED + episodes_text(episodes, result) if tool == 'anomalies' else \
 				AREAS_ASKED if tool == 'area_by_class' and any(s.get('changes') for s in result.get('summary') or []) else \
-				burn_asked(result) + (made_text(area, self.layers[area], area not in before) if area else '') if tool == 'burn_severity' else ''
+				burn_asked(result) + (made_text(area, self.layers[area], area not in before) if area else '') if tool == 'burn_severity' else \
+				recovered_text(item) if tool == 'recovery_metrics' else ''
+			if greenness_warning(tool, args, self.results[:-1], self.said()):
+				last += NBR_TOO.format(args['variable'])
 			mapped = bool(episodes) or tool == 'area_by_class'  # (the card of the anomalies without an episode says it has none)
 			last += MAP_COMING if mapped else ''
 			self._tool_message(name, text + told_values(tool, result, max(0, self.advice_limit() - len(text) - len(last))) +
 			                   partial_text(result) + gaps_text(tool, args, result) + warnings_text(warned) + last)
-			if tool == 'area_by_class':
+			if tool in ('area_by_class', 'recovery_metrics'):
 				self.figures.append(item['id'])
 			if mapped:
 				self.prepare_map(item)
