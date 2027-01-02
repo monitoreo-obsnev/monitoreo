@@ -42,8 +42,9 @@ def _read(name):
 
 
 def _catalogs(files):
-	"""The modules that the app requires, in the order it requires them: core, then the modules of the catalog."""
-	return [n for n in files if n != 'app']
+	"""The modules that the app requires, in the order it requires them: core, the modules of the catalog, and the blocks of
+	core.js (recovery)."""
+	return [n for n in files if n == 'core'] + [n for n in files if n.startswith('catalog_')] + [n for n in files if n == 'recovery']
 
 
 # The files of the repository ------------------------------------------------------------------------------------
@@ -52,15 +53,15 @@ def _catalogs(files):
 def test_every_file_is_ascii_and_under_the_limit_of_earth_engine():
 	files = build.modules()
 	assert build.LIMIT < build.MAX_FILE == 524288  # measured: Earth Engine takes 524288 bytes, not 524289
-	assert list(files) == ['app', 'core'] + [f'catalog_{n}' for n in range(1, len(files) - 1)]
+	assert list(files) == ['app', 'core', 'recovery'] + [f'catalog_{n}' for n in range(1, len(files) - 2)]
 	for name, text in files.items():
 		assert build.MODULE.fullmatch(name)
 		assert len(text.encode('ascii')) <= build.LIMIT, name  # encode fails if a character is not ASCII
-	# the app is ui.js and the module core is core.js, without the lines that are only a comment, with the \u escapes of
-	# monitoreo_app.js
+	# the app is ui.js and the module core is core.js without the block of the module recovery (split_core) nor the lines that
+	# are only a comment, with the \u escapes of monitoreo_app.js
 	assert files['app'].endswith(build.ascii_js(_read('ui.js')))
 	assert build.without_comments("\t// a\n\tb = 'http://c';  // d\n// e\n") == "b = 'http://c';  // d\n"
-	assert files['core'].endswith(build.without_comments(build.ascii_js(_read('core.js'))) + '\nexports.MonitorEO = MonitorEO;\n')
+	assert files['core'].endswith(build.split_core(_read('core.js'))[0] + '\nexports.MonitorEO = MonitorEO;\n')
 	with open(os.path.join(GEE, 'monitoreo_app.js'), encoding='ascii') as f:
 		assert build.ascii_js(_read('core.js')) in f.read()
 	assert build.ascii_js('aá \U0001f600') == 'a\\u00e1\\u2028\\ud83d\\ude00'
@@ -69,9 +70,10 @@ def test_every_file_is_ascii_and_under_the_limit_of_earth_engine():
 def test_the_requires_are_literal_paths_of_the_files_written(tmp_path):
 	for repo in (build.REPO, 'users/someone/test-repo'):
 		files = build.modules(repo)
-		# the app requires the module core, and the module core the modules of the catalog
+		# the app requires the module core, and the module core the modules of the catalog and that of the recovery
 		paths = [re.findall(r"\brequire\(([^)]*)\)", files[n]) for n in ('app', 'core')]
 		assert paths == [[f"'{repo}:core'"], [f"'{repo}:{name}'" for name in _catalogs(files)[1:]]]
+		assert 'require(' not in files['recovery']
 		for n, found in zip(('app', 'core'), paths):
 			assert files[n].count('require(') == len(found)  # core.js and ui.js require nothing
 		assert all(build.MODULE.fullmatch(p.strip("'").split(':')[1]) for found in paths for p in found)
@@ -198,6 +200,79 @@ def test_the_app_of_the_repository_is_the_app_of_its_parts():
 	def items(w):
 		return [i for c in w['children'] for i in items(c)] + (w.get('items') or [])
 	assert {t['key'] for t in catalog.THEMES} <= set(items(out['tree']))  # the menu of the themes
+
+
+CORE = """var MonitorEO = (function () {
+	var LATE_NO = 1;
+	function half(x) { return x / 2; }
+	// gee/build.py: the module recovery begins here, and why
+	// a comment
+	var A = 2, B = [1, 2];
+	function low(x) {
+		var later = half(x);
+		return later + A;
+	}
+	// gee/build.py: the module recovery ends here
+	var later = 5;
+	function all(x) { return [low(x), A, B, later]; }
+	return {all: all};
+})();
+"""
+
+
+def test_a_block_of_the_core_in_a_module_of_its_own():
+	"""split_core: what the block uses of the core and what it declares; a block that uses ee or the catalog, a variable declared
+	after it or one that changes is an error when the files are written, not in the app."""
+	core, parts = build.split_core(CORE)
+	assert list(parts) == ['recovery'] and 'half=core.half;' in parts['recovery'] and 'later=core' not in parts['recovery']
+	assert 'A:A, B:B, low:low' in parts['recovery'] and 'function low' not in core and 'low=recoveryModule.low' in core
+	for old, new, name in (('return later + A', 'return ee.Number(x)', 'ee'), ('return later + A', 'return CATALOG.x', 'CATALOG'),
+	                       ('return later + A', 'return UP', 'UP'), ('half(x);', 'half(x); A = 3;', 'A'),
+	                       ('return later + A', 'return LATE_NO', 'LATE_NO')):
+		text = CORE.replace(old, new).replace('var later = 5;', 'var later = 5;\n\tvar UP = 1;')
+		if name == 'LATE_NO':  # declared above, but it changes
+			text = text.replace('return {all: all}', 'function set() {\n\t\tLATE_NO = 2;\n\t}\n\treturn {all: all}')
+		with pytest.raises(ValueError, match=f'the module recovery of core.js cannot have {name}:'):
+			build.split_core(text)
+	# what would break the module or give it another value: a block variable that the core changes, or one that the core changes
+	# out of a function, and a variable above the block made with one of its functions
+	for old, new, name in (('var later = 5;', 'var later = 5;\n\tfunction put() { A = 9; }', 'A'),
+	                       ('var LATE_NO = 1;', 'var LATE_NO = 1;\n\tvar X = low(4);', 'low'),
+	                       ('var later = 5;', 'var later = 5;\n\tONE = 2;', 'ONE')):
+		text = CORE.replace('var LATE_NO = 1;', 'var LATE_NO = 1;\n\tvar ONE = 1;').replace('return later + A;', 'return later + A + ONE;')
+		text = text.replace(old, new) if name != 'low' else text.replace('var LATE_NO = 1;', new)
+		with pytest.raises(ValueError, match=f'cannot have {name}:'):
+			build.split_core(text)
+	# a name of the core that is a variable in one function of the block and that of the core in another, and a declaration
+	# of several lines
+	text = CORE.replace('var LATE_NO = 1;', 'var LATE_NO = 1, K = 3,\n\t\tL = 4;').replace(
+		'	function low(x) {', '	function own() { var K = 7; return K; }\n	function two() { return K + L; }\n	function low(x) {')
+	assert 'K=core.K, L=core.L' in build.split_core(text)[1]['recovery']
+	assert build.split_core('var a = 1;\n') == ('var a = 1;\n', {})  # without blocks
+
+
+@pytest.mark.skipif(not shutil.which('node'), reason='no Node')
+def test_the_recovery_of_the_modules_is_that_of_core_js():
+	"""The metrics of the recovery, the anomalies and the options of a ring, with the modules and with core.js whole."""
+	files = build.modules()
+	calls = """
+var dates = [], y = [];
+for (var i = 0; i < 180; i++) {
+	dates.push(new Date(Date.UTC(2005, i, 1)).toISOString().slice(0, 10));
+	y.push(0.5 + 0.1 * Math.sin(i / 6 * Math.PI) + 0.01 * Math.cos(i * 1.7) - (i >= 84 ? 0.3 * Math.exp(-(i - 84) / 30) : 0));
+}
+var out = {stl: MonitorEO.stl(y, 12, 13), metrics: MonitorEO.recoveryMetrics(dates, y, '2012-01-15', 12),
+	ring: MonitorEO.checkRing({}), steps: MonitorEO.STEPS_PER_YEAR, round: [0.5, 1.5, 2.675].map(function (v) { return MonitorEO.pyRound(v, 0); }),
+	kinds: Object.keys(MonitorEO).sort().map(function (k) { return k + ' ' + typeof MonitorEO[k]; })};
+process.stdout.write(JSON.stringify(out));
+"""
+	head = "var fs = require('fs'), vm = require('vm'), path = require('path'); var input = JSON.parse(fs.readFileSync(0, 'utf8'));\n"
+	whole = head + ("['catalog.js', 'core.js'].forEach(function (f) {\n"
+	                "\tvm.runInThisContext(fs.readFileSync(path.join(process.argv[process.argv.length - 1], f), 'utf8'));\n});\n") + calls
+	data = {'modules': dict(files, app=f"var MonitorEO = require('{build.REPO}:core').MonitorEO;"), 'repo': build.REPO,
+	        'catalog': _read('catalog.js')}
+	split, expected = _node(head + LOAD + calls, data), _node(whole, {})
+	assert split == expected and split['metrics'] and len(split['kinds']) > 500
 
 
 # push_app, with a git that touches no network ----------------------------------------------------------------------
