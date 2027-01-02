@@ -394,7 +394,7 @@ def test_the_panel_has_the_recovery_in_both_languages():
 	                                   'reference (median − MAD)', 'reference (median + MAD)', 'control',
 	                                   *['no data: filled by interpolation'] * 2]  # March 2017, of the area and the control
 	assert out['lines'][1]['cols'][1:4] == ['difference', 'difference, without seasonality', 'difference, trend (STL)']
-	assert [x['rows'] for x in out['lines']] == [108, 108]
+	assert [x['rows'] for x in out['lines']] == [109, 109]  # the months and the break at that of the event
 	texts = out['result']['texts']
 	assert 'NDVI Sentinel-2 · Map view · recovery after a disturbance · event 2020-07-15' in texts
 	assert any(t.startswith('Metrics of Marcos et al. (2023)') for t in texts)

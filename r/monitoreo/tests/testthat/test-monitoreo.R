@@ -1561,6 +1561,19 @@ test_that("mo_plot of the recovery metrics: the series, the event, the reference
   expect_false(any(burned$x < as.Date("2002-01-01") & burned$xend > as.Date("2002-01-01")))
   expect_equal(sum(!burned$gap), 41)
   expect_equal(measured_segments(s, as.Date("2002-01-01")), parts)  # without the step, that of the dates
+  # the summer of the fire has its effect already and is dated before it: no line to it from the years before
+  summers <- data.frame(region = "burned", date = as.Date(sprintf("%d-05-01", 2006:2015)),
+                        value = c(0.33, 0.30, NA, NA, NA, NA, 0.01, 0.04, NA, 0.10))
+  ends <- function(event, years = c("05-01", "09-30"), s = summers) {
+    p <- measured_segments(s, as.Date(event), "annual", years)
+    paste0(format(p$x, "%Y"), ifelse(p$gap, "..", "-"), format(p$xend, "%Y"))
+  }
+  expect_equal(ends("2012-08-04"), c("2006-2007", "2012-2013", "2013..2015"))
+  expect_equal(ends("2012-11-04"), c("2006-2007", "2007..2012", "2013..2015", "2012-2013")[c(1, 2, 4, 3)])  # after that summer
+  whole <- transform(summers, value = ifelse(is.na(value), 0.3, value))
+  expect_false("2011-2012" %in% ends("2012-08-04", s = whole))
+  expect_true("2012-2013" %in% ends("2012-08-04", s = whole))
+  expect_true("2011-2012" %in% ends("2012-11-04", s = whole))
   q <- mo_plot(gaps)
   dashed <- q$layers[geoms(q) == "GeomSegment"]
   expect_equal(length(dashed), 2)

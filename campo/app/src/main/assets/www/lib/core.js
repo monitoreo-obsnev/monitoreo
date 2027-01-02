@@ -10241,6 +10241,13 @@ var MonitorEO = (function () {
 		return dates.slice(1).concat([iso(addDays(b, Math.round((b - a) / 864e5)))]);
 	}
 
+	// recovery.first_after: the position in DATES of the first step that is not whole before the EVENT (the one that holds
+	// it, which may be dated before it, or the next one)
+	function firstAfter(dates, event, step, season) {
+		var ends = step === 'annual' ? dates.map(function (d) { return yearWindow(Number(d.slice(0, 4)), season)[1]; }) : stepEnds(dates);
+		return ends.filter(function (e) { return e <= event; }).length;
+	}
+
 	// recovery.split_stl: STL of Y on DATES fitted apart before the EVENT (the steps that end on it or before it) and
 	// from the step that holds it: {seasonal, trend, notes}; a part shorter than two years and a step takes the seasonal
 	// component of the other (its mean at each position of the year) and, as its trend, the running median of WINDOW
@@ -10594,6 +10601,7 @@ var MonitorEO = (function () {
 		m._series = m._series || {dates: dates, deseasonalized: y, trend: null, seasonal: null};
 		m._series.values = y;
 		m._series.observed = seen;  // the other steps are filled
+		m._series.after = firstAfter(dates, event, step, season);
 		return m;
 	}
 

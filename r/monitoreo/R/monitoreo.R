@@ -1935,6 +1935,7 @@ mo_recovery_metrics <- function(region, variable = NULL, sensor = NULL, start, e
   attr(df, "pairs") <- res$pairs
   attr(df, "series") <- rows_df(res$series, series_columns)
   attr(df, "event") <- res$event
+  attr(df, "years") <- if (length(res$season)) as.character(unlist(res$season))  # the season of an annual step
   attr(df, "unit") <- res$unit
   attr(df, "title") <- res$title
   attr(df, "csv") <- res$csv
@@ -2324,13 +2325,38 @@ base_title <- function(title, names) {
 # What the thin dashed lines of the chart of the recovery are (FILLED_LABEL of Python)
 filled_label <- "Thin dashed line: no data, filled by interpolation"
 
+# The day after the last of each of the steps that start on DATES (recovery.first_after of Python): of a STEP monthly, 16-day
+# or annual (with the season YEARS, c("05-01", "09-30"), its end), or of DAYS.
+step_days_after <- function(dates, step, days, years = NULL) {
+  step <- if (is.null(step)) "none" else as.character(step)[1]
+  year <- as.integer(format(dates, "%Y"))
+  if (step == "annual" && length(years) == 2) {
+    last <- sub("02-29", "02-28", years[2], fixed = TRUE)
+    return(as.Date(sprintf("%d-%s", year + (years[2] < years[1]), last)) + 1)
+  }
+  if (step == "annual") return(as.Date(sprintf("%d-01-01", year + 1L)))
+  if (step == "monthly") {
+    month <- as.integer(format(dates, "%m"))
+    return(as.Date(sprintf("%d-%02d-01", year + month %/% 12L, month %% 12L + 1L)))
+  }
+  dates + days
+}
+
 # The segments between the steps with a value of S, a series (region, date, value: NA in a step without data) of the STEP
 # given (NULL: the usual distance between its dates): x, y, xend, yend, region and gap (TRUE: there are steps without
-# data between both). None for a gap across the EVENT: nobody measured what happened in it (_plot_measured of Python).
-measured_segments <- function(s, event, step = NULL) {
+# data between both). None for a gap across the EVENT: nobody measured what happened in it (_plot_measured of Python). The
+# step that holds the event counts as after it, whatever its date (the summer of a fire of August, which is burnt already),
+# and if that date is before the event no line goes to it from the step before: it would fall before the event.
+# YEARS: the season of an annual series (NULL: the calendar year).
+measured_segments <- function(s, event, step = NULL, years = NULL) {
   days <- unname(c(monthly = 31, "16-day" = 16, annual = 366)[if (is.null(step)) "none" else as.character(step)[1]])
   apart <- diff(sort(unique(as.numeric(s$date))))
   if (is.na(days)) days <- if (length(apart)) stats::median(apart) else 1
+  event <- if (length(event) == 1) event else as.Date(NA)
+  dates <- sort(unique(s$date))
+  ends <- step_days_after(dates, if (is.null(step) && days > 300) "annual" else step, days, years)
+  after <- dates[which(ends > event)]
+  after <- if (length(after)) after[1] else as.Date(NA)  # the first step not whole before the event
   out <- lapply(unique(s$region), function(g) {
     r <- s[s$region == g & !is.na(s$value), ]
     r <- r[order(r$date), ]
@@ -2339,9 +2365,11 @@ measured_segments <- function(s, event, step = NULL) {
     a <- r[-n, ]
     b <- r[-1, ]
     gap <- as.numeric(b$date) - as.numeric(a$date) > 1.5 * days
-    across <- length(event) == 1 & !is.na(event[1]) & a$date <= event[1] & event[1] <= b$date
+    into <- !is.na(after) & a$date < after & after <= b$date
+    across <- !is.na(event) & (into | (a$date <= event & event <= b$date))
+    early <- into & !is.na(event) & b$date < event  # a line that would end before the event
     data.frame(x = a$date, y = a$value, xend = b$date, yend = b$value, region = g, gap = gap,
-               stringsAsFactors = FALSE)[!(gap & across), ]
+               stringsAsFactors = FALSE)[!(gap & across) & !early, ]
   })
   out <- do.call(rbind, out)
   if (is.null(out)) {
@@ -2360,7 +2388,7 @@ plot_recovery <- function(ts, title, gg, src) {
          call. = FALSE)
   }
   event <- as.Date(attr(ts, "event"))
-  parts <- measured_segments(s, event, attr(ts, "step"))
+  parts <- measured_segments(s, event, attr(ts, "step"), attr(ts, "years"))
   s <- s[!is.na(s$value), ]
   # a value with no line to another one is a point
   tied <- c(paste(parts$region, parts$x), paste(parts$region, parts$xend))[rep(!parts$gap, 2)]

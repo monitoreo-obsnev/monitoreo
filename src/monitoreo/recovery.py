@@ -255,6 +255,14 @@ def step_ends(dates):
 	return np.array(d[1:] + [d[-1] + (d[-1] - d[-2])])
 
 
+def first_after(dates, event, step, season=None):
+	"""The position in DATES (the regular grid of a series of STEP) of the first step that is not whole before the EVENT: the
+	one that holds it, which may be dated before it (a summer, on 1 July) and have its effect already, or the next one. The
+	length of DATES, if all are before. SEASON: that of an annual series (year_window)."""
+	ends = [year_window(x.year, season)[1] for x in dates] if step == 'annual' else step_ends(dates)
+	return sum(bool(e <= event) for e in ends)
+
+
 def _position(dates, per):
 	"""The position in the year of each of DATES of a series of PER steps a year: the month (0 to 11) or the 16 days (0 to
 	22)."""
@@ -616,6 +624,7 @@ def of_series(rows, step, event, reference_years=REFERENCE_YEARS, equilibrium=EQ
 	m.setdefault('_series', {'dates': dates, 'deseasonalized': y, 'trend': None, 'seasonal': None})
 	m['_series']['values'] = y
 	m['_series']['observed'] = seen
+	m['_series']['after'] = first_after(dates, event, step, season)
 	return m
 
 

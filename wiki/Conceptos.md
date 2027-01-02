@@ -4484,7 +4484,9 @@ métricas de las trayectorias posincendio de [Marcos et al. (2023)](https://doi.
   debajo. En una serie anual no hay estacionalidad que quitar: una sola línea, el valor de cada año. Sus tINF y tREF se
   leen en la mediana móvil de 3 años, como dice la leyenda, así que pueden no coincidir con el mínimo de la línea.
   Donde no hay datos, la línea es fina, discontinua y sin puntos («no data: filled by interpolation» en la leyenda), y
-  nunca cruza el evento, porque nadie midió lo que pasó ahí.
+  nunca cruza el evento, porque nadie midió lo que pasó ahí. El paso que contiene el evento cuenta como posterior, sea
+  cual sea su fecha: el verano de un incendio de agosto se dibuja el 1 de julio y ya está quemado. Si esa fecha es
+  anterior al evento, ninguna línea lo une con el paso de antes, porque parecería una caída previa al incendio.
 
 En el incendio de Lanjarón (Sierra Nevada, 22 de septiembre de 2005), el NDVI de Landsat del área quemada frente a su
 anillo de control, con una referencia de 10 años, da una caída del 61 % (efecto mínimo de 0,15) y un tiempo de recuperación de
