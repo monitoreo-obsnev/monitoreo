@@ -747,8 +747,8 @@ const PATTERNS = [
   [/^Significant pixels only \(p < (\S+)\)$/, (m, p) => `Solo píxeles significativos (p < ${p.replace('.', ',')})`],
   [/^The result (\d+) has no preview image \((.*)\): its map is in the panel of the maps, and «Add this view to the report» puts it in the report\.$/,
    'El resultado $1 no tiene imagen de vista previa ($2): su mapa está en el panel de los mapas, y «Añadir esta vista al informe» lo pone en el informe.'],
-  [/^The perimeter of the burned area of result (\d+) is now the study area «(.+)»: ask for another analysis inside it \(e\.g\. the NDVI after the fire\), or download it from the result\.$/,
-   'El perímetro de la zona quemada del resultado $1 es ahora la zona de estudio «$2»: pide otro análisis dentro de ella (p. ej., el NDVI después del incendio) o descárgalo del resultado.'],
+  [/^The perimeter of the burned area of result (\d+) is now the study area «(.+)»: ask for another analysis inside it \(e\.g\. the recovery of its NBR after the fire\), or download it from the result\.$/,
+   'El perímetro de la zona quemada del resultado $1 es ahora la zona de estudio «$2»: pide otro análisis dentro de ella (p. ej., la recuperación de su NBR tras el incendio) o descárgalo del resultado.'],
   [/^(· )?([\d,]+) polygons?, (\S+) ha(?:, names in the field (.+))?$/, (m, dot, n, ha, field) =>  // a study area (layer_text)
     `${dot || ''}${numberEs(n)} ${n === '1' ? 'polígono' : 'polígonos'}, ${numberEs(ha)} ha` + (field ? `, nombres en el campo ${field}` : '')],
   [/^uploaded: (.+ ha.*) \((.+)\)\. You can ask for computations over it now, for example: «Annual series of NDVI in the study area (.+) since 2018»\.$/,
