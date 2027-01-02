@@ -277,6 +277,8 @@ mo.time_series(sn, 'SCD', 'Modis', '2000-10-01', '2023-05-31', step='annual', me
 mo.time_series(sn, 'SMOD', 'Sentinel-2', '2017-01-01', '2023-12-31', step='annual',
                metric='melt')                                  # snow melt-out day of each year (with the metric melt)
 mo.time_series(point, 'NDVI', 'Sentinel-2', '2023-01-01', '2023-12-31', step='daily')  # every image
+mo.time_series({'wdpa_id': 555523129}, 'WAVI', 'Sentinel-2', '2017-07-01', '2026-09-30', step='annual',
+               season=('07-01', '09-30'), tide='m2')  # a salt marsh, without the cycle of the tide (see Concepts, Tides)
 ```
 
 ### By the days of the year

@@ -716,6 +716,14 @@
             <translation>Anomalías, tabla de tendencias, comparación de periodos y recuperación: a cada píxel se le resta su propia media de la referencia antes de promediar la región</translation>
         </message>
         <message>
+            <source>Without the tide (yearly mean)</source>
+            <translation>Sin la marea (media anual)</translation>
+        </message>
+        <message>
+            <source>Without the tide: salt marshes and tidal flats, Sentinel-2 or Landsat, the mean of each year</source>
+            <translation>Sin la marea: marismas y llanos intermareales, Sentinel-2 o Landsat, la media de cada año</translation>
+        </message>
+        <message>
             <source>with a gap of</source>
             <translation>con margen de</translation>
         </message>

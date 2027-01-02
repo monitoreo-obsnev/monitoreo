@@ -167,6 +167,7 @@ que se dan son **orientativos**: dependen del lugar, la época y el sensor. Las 
   a 0,1–0,2); la vegetación densa y sana, altos (por encima de 0,6).
 - **Cuidado**: se satura con vegetación muy densa (deja de subir aunque haya más hojas) y, en vegetación rala, el suelo
   que se ve entre las plantas lo cambia. Las caídas bruscas de una sola fecha suelen ser nubes o nieve sin filtrar.
+  En las marismas y los llanos intermareales, parte de los cambios entre años puede ser de las [mareas](#mareas).
 - **Referencias**: [Tucker (1979)](https://doi.org/10.1016/0034-4257(79)90013-0); para MODIS,
   [Huete et al. (2002)](https://doi.org/10.1016/S0034-4257(02)00096-2).
 
@@ -219,7 +220,7 @@ que se dan son **orientativos**: dependen del lugar, la época y el sensor. Las 
 - **Cómo se lee**: como el SAVI, de −1 a 1; cerca de 0 o negativo en agua libre, roca y nieve; más alto cuanto más
   vegetación.
 - **Cuidado**: el filtro de agua quita los píxeles de agua, donde está la vegetación acuática: como con el NDWI, las
-  herramientas lo desactivan con el WAVI.
+  herramientas lo desactivan con el WAVI. En las marismas y los llanos intermareales, parte de los cambios entre años puede ser de las [mareas](#mareas).
 
 ### MSAVI2: índice de vegetación ajustado al suelo modificado
 
@@ -415,7 +416,7 @@ Hay dos índices con este nombre, y MonitorEO usa uno u otro según el sensor:
   resultados calculados con él. Para valores diarios, mira [el NDWI y el LSWI diarios de
   MODIS](#ndwi-y-lswi-diarios-de-modis).
 - **Cuidado**: con el NDWI de agua libre el filtro de agua está desactivado por defecto, porque quitaría justo lo que se
-  quiere medir. **Con Landsat, desactiva también el de aerosoles** (`{'aerosols': False}`, o `'auto'`): la banda de calidad de Landsat 8 y 9 marca gran parte del agua libre como aerosol alto, y la de
+  quiere medir. En las costas con marea, cada imagen tiene otro nivel de agua: ver [mareas](#mareas). **Con Landsat, desactiva también el de aerosoles** (`{'aerosols': False}`, o `'auto'`): la banda de calidad de Landsat 8 y 9 marca gran parte del agua libre como aerosol alto, y la de
   Landsat 5 y 7 no tiene esa marca, así que una serie cambiaría en 2013. En la laguna de Fuente de Piedra (Málaga) marcó
   hasta el 96 % de los píxeles de agua de una fecha; con él, las hectáreas inundadas cada primavera se separaban de las de
   Sentinel-2 149 ha de media (2018 a 2026), y 18 ha sin él. El complemento de QGIS, la app de Earth Engine y la app de campo
@@ -2767,6 +2768,73 @@ quality={'landsat7': 'fill'}                  # solo en los pasos que los demás
 
 En QGIS son las casillas **Remove pixels with** del grupo **Variable**; el filtro de lo que mide la variable se
 desmarca y sale en gris al elegirla.
+
+## Mareas
+
+En las marismas, los llanos intermareales y los manglares, cada imagen ve el terreno más o menos cubierto de agua. Sentinel-2 y
+Landsat pasan por un sitio casi a la misma hora, así que no ven todas las mareas: la marea lunar principal (M2, cada 12,42
+horas) parece dar una vuelta cada **14,77 días**, la de las mareas vivas y muertas. Es el *aliasing* (solapamiento), como la rueda que en
+una película parece girar despacio. La media de un año depende entonces de **qué mareas captaron sus pocas imágenes
+despejadas**, y parte de los cambios entre años puede ser del agua y no de la vegetación
+([Eleveld et al., 2014](https://doi.org/10.1016/j.rse.2013.12.019);
+[Bishop-Taylor et al., 2019](https://doi.org/10.1016/j.ecss.2019.03.006)).
+
+**El aviso.** Las series, comparaciones, anomalías, tendencias y la recuperación de Sentinel-2 y Landsat avisan cuando el 5 % de la
+región o más es tierra que la marea puede cubrir: los píxeles de 30 m con una probabilidad del 50 % o más en el mapa de llanos
+intermareales, marismas y manglares de 2019 de [Murray et al. (2022)](https://doi.org/10.1126/science.abm9583). Los dos límites
+son de MonitorEO. El mapa no dice cuánto sube el mar: también marca tierra del Mediterráneo casi sin marea (el 20 % de una
+región de la Camarga, el 24 % de una de Doñana, donde la marisma está detrás de un dique). Ahí, no hagas caso del aviso.
+
+**La mediana y el percentil 90 no lo corrigen.** En siete humedales con marea de España, Portugal y Francia (WAVI de
+Sentinel-2, de julio a septiembre, de 2017 a 2026), estimamos cada año con dos mitades separadas de sus imágenes: las dos
+medianas diferían entre sí tanto como las dos medias o más, hasta 1,8 veces.
+
+**Sin la marea** (`tide='m2'` en `time_series` y `trend_table`; `--tide m2`; **Sin la marea** en el plugin de QGIS y en la
+aplicación de Earth Engine) quita ese ciclo de los valores anuales. No necesita datos de la marea:
+
+1. Calcula el valor de cada imagen (cada día), no el del año, así que tarda más.
+2. Se queda con las imágenes que ven al menos el 80 % de lo que la mejor ve de la región, y con los años que tienen 3 o más.
+3. Ajusta a todas ellas un valor por año, una curva de la estación, y un seno y un coseno de 14,77 días.
+4. Quita el seno y el coseno de cada imagen, y el valor del año es la media de sus imágenes.
+
+**Solo lo hace si el ciclo es real.** El ajuste explicaría algo incluso con valores al azar, así que se juzga con imágenes que
+no ha visto: cada imagen se predice con un ajuste hecho sin ella. La marea solo se quita si explica el 10 % o más de la
+varianza de esas imágenes dentro de los años (`tide_r2_out`), con 30 imágenes o más, y si las de cada año se reparten por el
+ciclo; si no, un año con solo mareas vivas no se podría distinguir de un año bueno. Cuando no se quita, los valores son las
+medias de las imágenes, y un aviso dice por qué.
+
+| Región (WAVI de Sentinel-2, de julio a septiembre, de 2017 a 2026) | Varianza explicada en imágenes que no se usaron | Error de un año, respecto al de sin corregir |
+|---|---|---|
+| Siete humedales con marea | del 44 al 92 % | del 29 al 80 % |
+| Ocho sitios sin marea, del interior o detrás de un dique | 0,3 % o menos: no se aplica | (del 100 al 106 % si se aplicara) |
+
+Con estos valores barajados al azar entre las fechas, se aplicó por error del 0 al 4 % de las veces. En Santoña, la tendencia del WAVI pasó de
++0,0031 al año (p = 0,38) a +0,0036 (p = 0,02); en la bahía del Mont-Saint-Michel, una tendencia cerca del límite (p = 0,08) se quedó
+en cero. **Puede mostrar una tendencia o quitarla.**
+
+**Cuidado**:
+
+- Es para `step='annual'`, `metric='mean'` y las variables de Sentinel-2 y Landsat. No se puede combinar con el anillo de
+  control, la cobertura mínima, los píxeles comunes ni los años a partir de sus meses. Sus tendencias no se comparan con las
+  de la mediana, que tiene la marea.
+- **Landsat es menos fiable que Sentinel-2.** Un satélite pasa cada 16 días, y entonces el ciclo parece una onda lenta de medio
+  año, que un verano sin marea puede imitar. La opción le pide un ciclo más claro, el 30 % en vez del 10 % (en series
+  simuladas sin marea, todavía lo pasó hasta un 5 %). Tampoco acepta los años en que la hora de Landsat cambió 15 minutos o más
+  ([por qué](#lst-temperatura-de-la-superficie)), porque a otra hora se ve otra marea: usa los años desde 2013, o de 2005 a 2019.
+- El ciclo es el mismo todos los años. Si la marisma cambia mucho (se pierde, o las plantas ocupan los llanos), queda parte de su marea.
+- **Una subida del mar o del suelo sigue en los valores**: tampoco es la vegetación.
+- Solo quita la marea M2. Las mareas meteorológicas, el caudal de los ríos y las demás mareas quedan como ruido.
+- Donde el filtro de agua está activado por defecto (NDVI, EVI...), la opción quita el agua permanente en vez de la marcada en
+  cada imagen: lo que marca cada imagen es la propia marea. En una marisma muy inundada y sin plantas la señal se puede perder.
+- Estos valores son la media de las imágenes. Sin la opción, el valor es la media de los píxeles, cada uno con sus propias imágenes
+  válidas: los dos pueden diferir un poco. El CSV tiene los dos valores de cada año, `value` y `value_images` (con la marea).
+- Con pocas imágenes al año los valores siguen siendo inciertos. Comprueba el cambio con datos de campo, la serie diaria
+  (`step='daily'`) o un mareógrafo.
+
+Donde hay un mareógrafo o un modelo de la marea, otros métodos eligen o filtran las imágenes por su nivel de agua, como Eleveld et al. (2014) y
+Bishop-Taylor et al. (2019); para las marismas de MODIS y Landsat están además los filtros de
+[O'Connell et al. (2017)](https://doi.org/10.1016/j.rse.2017.08.008) y
+[Narron et al. (2022)](https://doi.org/10.1016/j.ecolind.2022.109045). MonitorEO no los incluye.
 
 ## Corrección topográfica
 

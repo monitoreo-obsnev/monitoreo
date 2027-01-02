@@ -84,6 +84,8 @@ def test_cite():
 	for index, refs in (('CLre', {'gitelson2003', 'gitelson2005'}), ('CLreB7', {'gitelson2005', 'clevers2013'}), ('WAVI', {'villa2014'})):
 		assert refs | {'esa_s2_l2a'} <= set(_ids(references.cite('map_layer', {'variable': index, 'sensor': 'Sentinel-2',
 		                                                                       'start': '2022-06-01', 'end': '2022-09-30'})))
+	tide = references.cite('trend_table', {'variable': 'WAVI', 'sensor': 'Sentinel-2', 'start': '2017-07-01', 'end': '2026-09-30', 'tide': 'm2', '_methods': ['tide']})
+	assert {'eleveld2014', 'bishoptaylor2019', 'mann1945'} <= set(_ids(tide))  # the yearly values without the tide
 	# the new variables of 2026-11-27: their formula or algorithm, and their Earth Engine datasets as their pages say
 	new = [('MSI', 'Sentinel-2', None, {'hunt1989', 'esa_s2_l2a'}), ('MSAVI2', 'Landsat', None, {'qi1994', 'usgs_landsat89'}),
 	       ('NDWI', 'Modis', 'MODIS/061/MOD09A1', {'gao1996', 'mod09a1'}),

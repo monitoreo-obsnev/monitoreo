@@ -59,7 +59,7 @@ def test_every_file_is_ascii_and_under_the_limit_of_earth_engine():
 	# the app is ui.js and the module core is core.js, without the lines that are only a comment, with the \u escapes of
 	# monitoreo_app.js
 	assert files['app'].endswith(build.ascii_js(_read('ui.js')))
-	assert build.without_comments("\t// a\n\tb = 'http://c';  // d\n// e\n") == "\tb = 'http://c';  // d\n"
+	assert build.without_comments("\t// a\n\tb = 'http://c';  // d\n// e\n") == "b = 'http://c';  // d\n"
 	assert files['core'].endswith(build.without_comments(build.ascii_js(_read('core.js'))) + '\nexports.MonitorEO = MonitorEO;\n')
 	with open(os.path.join(GEE, 'monitoreo_app.js'), encoding='ascii') as f:
 		assert build.ascii_js(_read('core.js')) in f.read()

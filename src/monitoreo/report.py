@@ -26,7 +26,7 @@ import os
 import re
 import urllib.request
 
-from . import __version__, about, areas, assets, catalog, composite, coverage, fire, maps, perimeters, references, sensors, services
+from . import __version__, about, areas, assets, catalog, composite, coverage, fire, maps, perimeters, references, sensors, services, tides
 from . import variable as variables
 from .publish import MONTHS, PARTS, SENSORS, STEPS, _colours, _var, burn_index, data_unit, _default_title, filtered, \
 	fire_variable, is_static, period_text, python_call, season_text, slug, unit_text, used_args
@@ -1026,6 +1026,12 @@ def item_facts(tool, args, result=None, names=None):
 	if args.get('deseasonalize') and tool in ('trend_table', 'trend_map', 'download_trend'):
 		facts.append(('Temporal aggregation', 'each year from its monthly anomalies (each month against its mean over '
 		                                      'the years), every month weighing the same'))
+	if args.get('tide') and tool in ('time_series', 'trend_table'):
+		found = (result or {}).get('tide') or []
+		done = sum(1 for i in found if i.get('applied'))
+		facts.append(('Tide', 'the cycle of 14.77 days of the main lunar tide (M2), fitted to the daily values with the year and the season, '
+		                      f'taken out of the yearly values in {done} of the {len(found)} regions; from the images that see at least '
+		                      f'{tides.COVERAGE:g} of what the best one sees, {tides.MIN_IMAGES} a year at least'))
 	if test:
 		facts.append(('Trend test', test))
 	few = result.get('few_years') if isinstance(result, dict) and test else None
@@ -1654,6 +1660,8 @@ def _item(item, n, names, annex, refs=(), es=None):
 		from .trends import regions_note
 		note = regions_note(result, float(args.get('alpha') or 0.05), 'es' if es else 'en')
 		out.append(f'<p class="note">{_e(note)}</p>' if note else '')
+	if isinstance(result, dict) and result.get('tide_note'):  # the tide taken out of the yearly values
+		out.append(f'<p class="note">{_e(tides.note(result.get("tide"), "es" if es else "en") or result["tide_note"])}</p>')
 	differences = differences_table(result) if tool == 'trend_table' and item.get('table', True) else None
 	if differences:  # whether the trend differs between the zones: under the trend of each one
 		caption, labels, rows = differences

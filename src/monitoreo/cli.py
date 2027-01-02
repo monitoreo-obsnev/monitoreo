@@ -52,7 +52,7 @@
                                                      categorical layer (ECOREGION, BIOME), the majority class (mode)
     monitoreo trend VARIABLE --sensor S --region JSON --start D --end D [--step annual|monthly|16-day]
                     [--test mk|mk-ar1|hamed-rao|tfpw] [--deseasonalize] [--no-check-metric]
-                    [--zones JSON] [--csv F]
+                    [--tide m2] [--zones JSON] [--csv F]
                                                      seasonal trends (Mann-Kendall and Sen) of each part of the year;
                                                      with --zones (as stats), of each elevation band or land cover, and
                                                      whether they differ (the trend of their yearly difference)
@@ -265,6 +265,9 @@ SOURCE_OPTIONS = {'image': '--image', 'band': '--band', 'band_reducer': '--band-
                   'band_offset': '--band-offset', 'unit': '--unit', 'terrain': '--terrain',
                   'categorical': '--categorical'}
 TREND_TESTS = ('mk', 'mk-ar1', 'hamed-rao', 'tfpw')  # monitoreo.trends.TESTS (without importing Earth Engine for the help)
+TIDE_HELP = ('m2 takes the tide out of the yearly values (Sentinel-2 and Landsat, --step annual, --metric mean): the cycle of '
+             '14.77 days that it has in images of the same hour, fitted to the daily values of all the years (at least 30 '
+             'images). Where the images do not show it, the values stay as they are, and a warning says why')
 DESEASONALIZE_HELP = ('with --step annual: each year from its monthly anomalies, every month weighing the same (not the '
                       'mean of its images, which weighs more the months with more clear images)')
 MIN_YEARS_HELP = ('the pixels with data in fewer than N years are left out of the map (default: 8, or half of the years of '
@@ -1088,6 +1091,7 @@ def _main(argv):
 	                    'NDSI as VARIABLE), computed as VARIABLE: the same region, period, step, metrics and pixel '
 	                    'filters')
 	p.add_argument('--other-sensor', help='the sensor of --other-variable (default: its only one, else --sensor)')
+	p.add_argument('--tide', choices=('m2',), help=TIDE_HELP)
 	p.add_argument('--other-collection', metavar='ID',
 	               help='the collection of --other-variable, when several have it (e.g. MODIS/061/MYD09A1, the NDWI of '
 	                    'MODIS of Aqua; default: the one of the catalog without collection)')
@@ -1353,6 +1357,7 @@ def _main(argv):
 		if name == 'trend':
 			p.add_argument('--test', default='mk', choices=TREND_TESTS, help=TEST_HELP)
 			p.add_argument('--deseasonalize', action='store_true', help=DESEASONALIZE_HELP)
+			p.add_argument('--tide', choices=('m2',), help=TIDE_HELP)
 			p.add_argument('--check-metric', action=argparse.BooleanOptionalAction, default=None,
 			               help='with the step annual and the metric mean or median, compute the trend with the other of the two too, and '
 			                    'warn if its sign or its significance changes (default: for the satellite variables of the catalog)')
@@ -2233,7 +2238,7 @@ def _compute(args, services):
 		                           progress=progress, where=_where(args), doy=args.doy, interannual=args.interannual,
 		                           other_variable=args.other_variable, other_sensor=args.other_sensor, ylim=args.ylim,
 		                           other_ylim=args.other_ylim, min_coverage=args.min_coverage, ring=_ring(args),
-		                           other_metric=args.other_metric, other_collection=args.other_collection,
+		                           other_metric=args.other_metric, other_collection=args.other_collection, tide=args.tide,
 		                           **args.source)
 	except ValueError as e:  # e.g. an image given as a collection, a unit that is not UDUNITS
 		sys.exit(_error(e, args))
@@ -2242,11 +2247,12 @@ def _compute(args, services):
 		_profile(res, services, files)
 		return
 	rows, ended = _without_the_end(res['rows'])
-	_table(_fmt(rows), ['region', 'date', 'value', 'n_pixels', 'n_images', 'coverage']
+	_table(_fmt(rows), ['region', 'date', 'value'] + (['value_images'] if args.tide else []) + ['n_pixels', 'n_images', 'coverage']
 	       + [k for k in ('partial', 'low_coverage') if any(r.get(k) for r in rows)])
 	if ended:
 		print(f"No images from {ended[0]['date']} on: {len(ended)} rows without data left out of this table"
 		      + (' (they are in the CSV)' if res['csv'] else ''))
+	_tide_note(res)
 	print(f"\n{res['title']} | scale {res['scale']:g} m" + (f" | unit {res['unit']}" if res['unit'] else '')  # none given
 	      + files
 	      + _documented(res))
@@ -2694,6 +2700,14 @@ def _fmt(rows, digits=4):
 	return [{k: (f'{v:.{digits}g}' if isinstance(v, float) else v) for k, v in r.items()} for r in rows]
 
 
+def _tide_note(res):
+	"""What was done with the tide (option --tide) in the answer RES, in words, and with --json its numbers too."""
+	if JSON_TABLES is not None:
+		JSON_TABLES.update({k: res[k] for k in ('tide', 'tide_note') if res.get(k)})
+	elif res.get('tide_note'):
+		print(f"\n{res['tide_note']}")
+
+
 def _trend_or_compare(args, services):
 	progress = lambda d, t: print(f'  {d}/{t} steps', file=sys.stderr)  # noqa: E731
 	try:
@@ -2703,7 +2717,7 @@ def _trend_or_compare(args, services):
 		            min_coverage=args.min_coverage, common_pixels=args.common_pixels)
 		if args.cmd == 'trend':
 			res = services.trend_table(region, test=args.test, deseasonalize=args.deseasonalize,
-			                           zones=json.loads(args.zones) if args.zones else None, check_metric=args.check_metric, **same)
+			                           zones=json.loads(args.zones) if args.zones else None, check_metric=args.check_metric, tide=args.tide, **same)
 		else:
 			res = services.compare_series(region, other_start=args.other_start, other_end=args.other_end, **same)
 	except ValueError as e:  # e.g. an image given as a collection, a unit that is not UDUNITS
@@ -2753,6 +2767,7 @@ def _trend_or_compare(args, services):
 		if any(r['change_year'] is not None for r in res['rows']):
 			print('p_change: whether the slope changes within the period; change_year: about when; slope_until, slope_since: the trend '
 			      'up to that year and after it')
+		_tide_note(res)
 	else:
 		_table(_fmt(res['profile']), ['region', 'key', 'label', 'reference', 'other', 'difference', 'std_reference',
 		                              'std_other', 'n_reference', 'n_other', 'coverage_reference', 'coverage_other'])

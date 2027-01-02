@@ -451,6 +451,13 @@ HELP = {
 		'one (e.g. a summer seen only on two days of June) keeps its value in every analysis, with a hollow point and a '
 		'warning with its dates: it may look like a change.</p>'
 		+ manual('Concepts#per-pixel-filters'),
+	'tide':
+		'<p>For salt marshes and tidal flats, in the time series (step Annual) and the trend table (Year), with the metric mean of a '
+		'variable of Sentinel-2 or Landsat. These satellites pass at about the same hour, so the tide of their images goes round every 14.8 '
+		'days, and the mean of a year depends on the tides that its clear images caught. Checked, that cycle is fitted to the '
+		'daily values of all the years and taken out of them before the mean of each year. It is only done where the cycle also '
+		'predicts images left out of the fit, with at least 30 images: a warning says where not, and why. It needs no tide data.</p>'
+		+ manual('Concepts#tides'),
 	'common_pixels':
 		'<p>For the anomalies, the trend table, the comparison of periods and the recovery. Checked, each pixel is taken '
 		'minus its own mean of the reference (in the trends, of all the years) before the region is averaged, and the mean '

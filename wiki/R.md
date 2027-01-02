@@ -261,6 +261,9 @@ Más ejemplos:
 
 ```r
 mo_time_series(sn, "LST", "Landsat", "2015-01-01", "2023-12-31", step = "annual", metric = "max")
+# una marisma, sin el ciclo de la marea (ver Conceptos, Mareas)
+mo_time_series(mo_wdpa(555523129), "WAVI", "Sentinel-2", "2017-07-01", "2026-09-30", step = "annual", season = c("07-01", "09-30"),
+               tide = "m2")
 mo_time_series(zonas, "NDVI", "Sentinel-2", "2023-01-01", "2023-12-31", season = c("06-01", "09-30"))
 mo_time_series(sn, "NDSI", "Modis", "2022-10-01", "2023-06-30", step = "16-day", quality = list(snow = FALSE))
 ```

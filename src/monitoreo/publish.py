@@ -826,11 +826,11 @@ def _title_es(tool, args):
 		        + season + f': {_stat_es(_interannual(args))} de los años')
 	if tool == 'time_series':
 		return f'Serie temporal {STEPS_ES.get(step, step)} de {var}, {period}{season}' + (
-			', por día del año' if args.get('doy') else '')
+			', por día del año' if args.get('doy') else '') + (', con la opción de la marea (M2)' if args.get('tide') else '')
 	if tool == 'trend_table':
 		what = 'Tendencia anual' if step == 'annual' else f'Tendencia {PARTS_ES.get(step, step)}'
 		by = f" por {_zone_name_es(args['zones'])}" if isinstance(args.get('zones'), dict) else ''
-		return f'{what} de {var}{by}, {period}{season}'
+		return f'{what} de {var}{by}, {period}{season}' + (', con la opción de la marea (M2)' if args.get('tide') else '')
 	if tool == 'download_trend':
 		part = args.get('part')
 		if step == 'annual' or not part:
@@ -938,13 +938,13 @@ def _default_title(tool, args, lang='en'):
 		return profile_title(args)
 	if tool == 'time_series':
 		return f'{STEPS.get(step, step).capitalize()} time series of {var}, {period}{season}' + (
-			', by day of the year' if args.get('doy') else '')
+			', by day of the year' if args.get('doy') else '') + (', with the tide option (M2)' if args.get('tide') else '')
 	if tool == 'trend_table':
 		what = 'Annual trend' if step == 'annual' else f'Trend {PARTS.get(step, step)}'
 		if isinstance(args.get('zones'), dict):
 			from .services import zone_name
-			return f"{what} of {var} by {zone_name(args['zones'])}, {period}{season}"
-		return f'{what} of {var}, {period}{season}'
+			return f"{what} of {var} by {zone_name(args['zones'])}, {period}{season}" + (', with the tide option (M2)' if args.get('tide') else '')
+		return f'{what} of {var}, {period}{season}' + (', with the tide option (M2)' if args.get('tide') else '')
 	if tool == 'download_trend':
 		part = args.get('part')
 		if step == 'annual' or not part:

@@ -600,6 +600,15 @@
    "zhang2016",
    "qiu2021"
   ],
+  "tide": [
+   "eleveld2014",
+   "bishoptaylor2019"
+  ],
+  "tidal_land": [
+   "murray2022",
+   "eleveld2014",
+   "bishoptaylor2019"
+  ],
   "control_ring": [
    "austin2009",
    "stuart2010"
@@ -691,6 +700,18 @@
   "roy2016": {
    "citation": "Roy, D. P., Kovalskyy, V., Zhang, H. K., Vermote, E. F., Yan, L., Kumar, S. S., & Egorov, A. (2016). Characterization of Landsat-7 to Landsat-8 reflective wavelength and normalized difference vegetation index continuity. Remote Sensing of Environment, 185, 57–70.",
    "doi": "10.1016/j.rse.2015.12.024"
+  },
+  "eleveld2014": {
+   "citation": "Eleveld, M. A., van der Wal, D., & van Kessel, T. (2014). Estuarine suspended particulate matter concentrations from sun-synchronous satellite remote sensing: Tidal and meteorological effects and biases. Remote Sensing of Environment, 143, 204–215.",
+   "doi": "10.1016/j.rse.2013.12.019"
+  },
+  "bishoptaylor2019": {
+   "citation": "Bishop-Taylor, R., Sagar, S., Lymburner, L., & Beaman, R. J. (2019). Between the tides: Modelling the elevation of Australia's exposed intertidal zone at continental scale. Estuarine, Coastal and Shelf Science, 223, 115–128.",
+   "doi": "10.1016/j.ecss.2019.03.006"
+  },
+  "murray2022": {
+   "citation": "Murray, N. J., Worthington, T. A., Bunting, P., Duce, S., Hagger, V., Lovelock, C. E., Lucas, R., Saunders, M. I., Sheaves, M., Spalding, M., Waltham, N. J., & Lyons, M. B. (2022). High-resolution mapping of losses and gains of Earth's tidal wetlands. Science, 376(6594), 744–749.",
+   "doi": "10.1126/science.abm9583"
   },
   "jones1994": {
    "citation": "Jones, P. D. (1994). Hemispheric surface air temperature variations: A reanalysis and an update to 1993. Journal of Climate, 7(11), 1794–1802.",

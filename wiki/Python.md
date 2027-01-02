@@ -278,6 +278,8 @@ mo.time_series(sn, 'SCD', 'Modis', '2000-10-01', '2023-05-31', step='annual', me
 mo.time_series(sn, 'SMOD', 'Sentinel-2', '2017-01-01', '2023-12-31', step='annual',
                metric='melt')                                  # día de deshielo de cada año (con la métrica melt)
 mo.time_series(punto, 'NDVI', 'Sentinel-2', '2023-01-01', '2023-12-31', step='daily')  # cada imagen
+mo.time_series({'wdpa_id': 555523129}, 'WAVI', 'Sentinel-2', '2017-07-01', '2026-09-30', step='annual',
+               season=('07-01', '09-30'), tide='m2')  # una marisma, sin el ciclo de la marea (ver Conceptos, Mareas)
 ```
 
 ### Por los días del año

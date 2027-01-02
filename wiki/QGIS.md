@@ -445,6 +445,10 @@ Con **Parts of the year** `The year`, **Deseasonalize** (desestacionalizar) calc
 mensuales, todos los meses con el mismo peso, en la tabla y en cada píxel del mapa, para que un año con huecos en
 invierno o en verano no quede sesgado (`deseasonalize` en los parámetros).
 
+**Without the tide (yearly mean)** (sin la marea), en la serie temporal (paso anual) y la tabla de tendencias de Sentinel-2 y Landsat,
+quita el ciclo de la marea de los valores anuales de una marisma o un llano intermareal, si las imágenes lo muestran (`tide` en los
+parámetros; ver [Conceptos](Conceptos#mareas)).
+
 **Table by zones** (Tabla por zonas: **by the bands of Gradients**) da la tendencia de cada franja de altitud, clase o uso del
 suelo elegido en **Bands of**, en el grupo **Gradients**, y una segunda tabla con la tendencia de la diferencia entre cada par
 (**Save differences...** la guarda). Solo esa tabla dice si las zonas son distintas, no cuáles son significativas: ver

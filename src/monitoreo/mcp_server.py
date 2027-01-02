@@ -826,36 +826,37 @@ def time_series(region: dict, variable: Optional[str] = None, sensor: Optional[s
                 other_sensor: Optional[str] = None, ylim: Optional[List[float]] = None,
                 other_ylim: Optional[List[float]] = None, min_coverage: Optional[float] = None,
                 ring: Optional[Union[bool, dict]] = None, other_metric: Optional[str] = None,
-                other_collection: Optional[str] = None):
+                other_collection: Optional[str] = None, tide: Optional[str] = None):
 	"""Time series of a variable over a region: one value per step ('daily', '16-day', 'monthly', 'annual') and
 	feature of the region, reduced in time with METRIC (mean, median, min, max, std, cv, pN) and over the region with
 	STAT (the same), with the number
 	of images and of valid pixels of each value. CSV and PNG chart. Required: region, start and end, and variable
 	and sensor or collection and band. quality: pixel filters, e.g. {"snow": false} or {"cloud_score": null} (SCL
-	clouds), or {"water": "permanent"} (the permanent water of the JRC instead of that flagged in each image, which takes
-	burned land for water: for a burned area); scale: pixel size of the statistics in metres. doy: a line per year over the days of the year (not with
-	step annual); with interannual (the metric between the years of each step, default median) or other_variable (and
+	clouds), or {"water": "permanent"} (that of the JRC, not that flagged in each image, which takes burned land for
+	water); scale: pixel size in metres. doy: a line per year over the days of the year (not with step annual); with interannual (the metric between the years of each step, default median) or other_variable (and
 	other_sensor, other_collection, other_metric: default its only metric, else metric; right axis), a line per
 	variable. ylim, other_ylim: [min, max] of the y axes (default: the data's).
 	min_coverage: e.g. 0.5, no value in the steps with valid pixels in less than that fraction of the region. ring: true
 	(or {"gap": 150, "width": 1500, "exclude": region, "within": region}) when the region is an affected area (a burned
 	perimeter): also the series of a control ring around it, its pixels matched by elevation and aspect, and
-	of their difference (BACI; see control_ring)."""
+	of their difference (BACI). tide 'm2' (marshes, tidal flats; annual mean, Sentinel-2 or Landsat): without the cycle of
+	the tide, if found; tell tide_note."""
 	source = _source(variable, sensor, collection, image, band, band_scale, band_offset, unit,
 	                 band_reducer=band_reducer)
 	_dates(variable, sensor, source, 'time series', start=start, end=end)
 	_ready()
 	profiled = bool(doy and (interannual or other_variable))  # the seasonal profile (report.is_profile)
 	other = f'{other_variable}_{other_sensor or sensor}' if profiled and other_variable else None
-	stem = _stem('profile' if profiled else None, _data(variable, sensor, source), other, step, metric, start, end)
+	stem = _stem('profile' if profiled else None, _data(variable, sensor, source), other, step, metric, start, end, 'tide' if tide else None)
 	res = services.time_series(region, variable, sensor, start, end, step, metric, stat, season=season,
 	                           quality=quality, scale=scale, csv=_out(stem, 'csv'), chart=_out(stem, 'png'),
 	                           where=where, doy=doy, interannual=interannual, other_variable=other_variable,
 	                           other_sensor=other_sensor, ylim=ylim, other_ylim=other_ylim, min_coverage=min_coverage, ring=ring,
-	                           other_metric=other_metric, other_collection=other_collection, **source)
+	                           other_metric=other_metric, other_collection=other_collection, tide=tide, **source)
 	rows = res['rows']
 	summary = {k: res.get(k) for k in ('title', 'unit', 'ylabel', 'scale', 'n_steps', 'regions', 'csv', 'chart', 'readme', 'parameters',
 	                                    'references', 'credits', 'manual', 'ring')}
+	summary.update({k: res[k] for k in ('tide', 'tide_note') if res.get(k)})
 	_notes(summary, res)
 	if doy:
 		summary['ylim'] = res.get('ylim')
@@ -1514,24 +1515,24 @@ def trend_table(region: dict, variable: Optional[str] = None, sensor: Optional[s
                 band_scale: Optional[float] = None, band_offset: Optional[float] = None, unit: Optional[str] = None,
                 where: Optional[list] = None, min_coverage: Optional[float] = None,
                 common_pixels: Optional[bool] = None, deseasonalize: bool = False, zones: Optional[dict] = None,
-                check_metric: Optional[bool] = None):
+                tide: Optional[str] = None, check_metric: Optional[bool] = None):
 	"""Trends of a variable over each feature of a region: of the spatial STAT of the METRIC of each part of the year
 	(step 'monthly', '16-day' or 'annual'), Mann-Kendall (significant if p < alpha) and Sen's slope. Use 8 or more years.
 	test: 'mk', 'mk-ar1' (autocorrelated years), 'hamed-rao' or 'tfpw'. With 20 years or more, change_year: when the
 	slope changes, if so; slope_since, p_since: since then. slope_other, p_other (annual): with the other of mean/median.
 	deseasonalize (annual): each year from its monthly anomalies.
 	zones (as region_stats): by elevation band or land cover, and zone_differences. With 2 to 4 features,
-	region_differences too. Required: region, start and end, and variable and sensor or collection and band."""
+	region_differences too. tide: as time_series. Required: region, start and end, and variable and sensor or collection and band."""
 	source = _source(variable, sensor, collection, image, band, band_scale, band_offset, unit,
 	                 band_reducer=band_reducer)
 	_dates(variable, sensor, source, 'trends', start=start, end=end)
 	_ready()
 	stem = _stem('trend', _data(variable, sensor, source), step, start, end, _test_stem(test),
-	             'deseasonalized' if deseasonalize else None, 'zones' if zones else None)
+	             'deseasonalized' if deseasonalize else None, 'zones' if zones else None, 'tide' if tide else None)
 	res = services.trend_table(region, variable, sensor, start, end, step, metric, stat, season=season,
 	                           quality=quality, scale=scale, alpha=alpha, test=test, csv=_out(stem, 'csv'),
 	                           chart=_out(stem, 'png'), where=where, min_coverage=min_coverage, common_pixels=common_pixels,
-	                           deseasonalize=deseasonalize, zones=zones, check_metric=check_metric,
+	                           deseasonalize=deseasonalize, zones=zones, check_metric=check_metric, tide=tide,
 	                           **source)
 	summary = {k: res.get(k) for k in ('title', 'unit', 'ylabel', 'scale', 'csv', 'chart')}
 	summary['slope_unit'] = f"{res['unit']} / year" if res.get('unit') else 'per year'  # data without a unit
@@ -1539,7 +1540,7 @@ def trend_table(region: dict, variable: Optional[str] = None, sensor: Optional[s
 	if services.app() == 'assistant':  # it draws the chart in Spanish too (report_es.trends_chart)
 		summary.update({k: res[k] for k in ('yearly', 'season') if res.get(k)})
 	summary.update({k: res[k] for k in ('zone_differences', 'zones_note', 'small_zones', 'region_differences', 'regions_note',
-	                                    'differences_csv') if k in res})
+	                                    'differences_csv', 'tide', 'tide_note') if res.get(k) is not None})
 	summary.update({k: res[k] for k in ('seasonal', 'regional') if res.get(k)})  # seasonal and regional Kendall
 	summary.update({k: res.get(k) for k in ('readme', 'parameters', 'references', 'credits', 'manual')})
 	_notes(summary, res)
