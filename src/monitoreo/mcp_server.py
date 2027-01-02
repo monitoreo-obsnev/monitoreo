@@ -207,7 +207,10 @@ between a place and its control: both in one trend_table, read in region_differe
 of alpha (with many pixels, about alpha of those without a trend come out significant). By day of the year: time_series with doy, a line per year (phenology, snow seasons), or the seasonal profile of
 one or two variables on two y axes with interannual (the metric between the years of each month, 16 days or day,
 default median) and other_variable (and other_sensor), e.g. the median NDSI and NDVI of each month of 2018-2024; each
-y axis goes from the minimum to the maximum of its own variable, or as ylim and other_ylim say. Comparison of a
+y axis goes from the minimum to the maximum of its own variable, or as ylim and other_ylim say. Recovery of a
+burned or felled forest or shrubland: recovery_metrics with the NBR of Landsat, step "annual", the dry season, reference_years 5
+or more and a control (or ring true); the NDVI, which often returns years before with any green cover, as a second view
+(Hislop et al. 2018, doi:10.3390/rs10030460). Comparison of a
 reference period with another: compare_series, compare_map and download_comparison. Hectares and %
 of each class of a land cover map of a year, of the map of a variable cut at some values, or of the trend on each
 pixel (significant decrease, no trend, increase): area_by_class. Gradients: the statistics of a map by elevation band
@@ -1434,7 +1437,7 @@ def recovery_metrics(region: dict, variable: Optional[str] = None, sensor: Optio
                      direction: Optional[str] = None):
 	"""Severity and recovery after a disturbance (fire, frost, pest) on the date event: the
 	metrics of Marcos et al. (2023): the time series over the region from
-	start to end (step "monthly" is best; start reference_years before the event; annual: whole years or seasons), robust STL, and for the affected area: the reference (median ± MAD before), S95 = impact
+	start to end (step "monthly" is best, "annual" in the dry season for a burned forest; start reference_years before the event; annual: whole years or seasons), robust STL, and for the affected area: the reference (median ± MAD before), S95 = impact
 	(year 1 extreme − median), minimum_effect (its mildest), DIT (years to the trend's inflection), RRT (years back to the reference; empty if
 	not), RET (years to a new equilibrium), share of loss recovered, anomalies after the event, yearly trends.
 	The region
@@ -1743,7 +1746,7 @@ def burn_severity(region: dict, start: str, end: str, other_start: str, other_en
 	to 3), dnbr, nbr_before and nbr_after. collection: only for index "RdNBR" with sensor "Modis".
 	perimeter true (when the user wants the perimeter, outline or polygons of the burned area): also a GeoPackage (perimeter) with a MultiPolygon of the burned pixels of each feature of the region
 	(perimeter_ha, perimeter_patches), to give as the region of the next analyses: {"file": <perimeter>, "name_field":
-	"region"} (e.g. the NDVI after the fire inside it). Burned: index >= burned_min, by default dNBR 0.1 or RdNBR 0.069
+	"region"} (e.g. the NBR after the fire inside it). Burned: index >= burned_min, by default dNBR 0.1 or RdNBR 0.069
 	(the RBR has no classes: ask the user for burned_min, e.g. 0.1); burned patches of less than min_ha hectares
 	(default 1) are left out, and unburned islands of less than min_ha inside them filled (0: every pixel). With
 	perimeter, seed [lon, lat] (a point in the fire) or largest true keep only the burned patch nearest to the point or

@@ -1015,6 +1015,11 @@ RULES = [  # (the English text whole, a regular expression; the Spanish one, a t
 	 r'(?P<c>\S+) are not in it',
 	 r'este resultado termina el \g<a>, pero sus datos llegan hasta el último año (o temporada) completo, que acabó el \g<b>: los años '
 	 r'posteriores al \g<c> no están en él'),
+	# monitoreo.assistant.greenness_warning: the recovery of a forest with an index of the green cover
+	(r'the (?P<i>\S+) measures the green cover, and after a fire or a felling it often returns .+',
+	 r'el \g<i> mide la cubierta verde, y tras un incendio o una corta suele volver con la hierba, los helechos o los matorrales años antes que '
+	 'los árboles: para la recuperación de un bosque o un matorral mira también el NBR, que depende además de la humedad y la estructura del '
+	 'dosel (Hislop et al. 2018, https://doi.org/10.3390/rs10030460)'),
 	# LandTrendr and the sample of the accuracy
 	(r'LandTrendr on (?P<n>\d+) years: .+ fewer than (?P<m>\d+) its F test .+',
 	 r'LandTrendr con \g<n> años: se diseñó y se probó con series de 20 años o más, y con menos de \g<m> su prueba F rechaza muchos '

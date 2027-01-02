@@ -351,7 +351,7 @@ Type in the box at the bottom (Enter to send, Shift+Enter for another line) or c
 - *"Burn severity of the August 2023 fire in Teide National Park with the Sentinel-2 RdNBR and the classes of Miller
   and Thode"* (one year after the fire, in the same season; see
   [Concepts](Concepts#rdnbr-relative-dnbr-miller-and-thode-2007))
-- *"Burn severity of the August 2023 fire in Teide and its perimeter; then, the NDVI of the next two years inside
+- *"Burn severity of the August 2023 fire in Teide and its perimeter; then, the NBR of the next two years inside
   what burned"* (the perimeter stays as the study area `burned_area_<n>`, in **Study areas**, and its GeoPackage in
   the card of the result; see [Concepts](Concepts#perimeter-of-the-burned-area))
 - *"Replicate the analysis of the 2023 monitoring report in the study area parcelas"* (with the report uploaded with
@@ -404,6 +404,13 @@ with it.
 
 **And with the median?** The yearly trend is computed with the mean of the images of each year and also with the median. If the result changes, the key
 line says so: *"... and it changes its sign with the median of each year (-0.000542 per year, p = 0.86)"*, and the assistant gets the warning (see [Concepts](Concepts#does-the-trend-depend-on-the-metric-of-each-year)).
+
+**Has it recovered?** Below a recovery after a fire or another disturbance, the key line gives the drop, the recovery time and the share recovered
+of the difference between the affected area and its control: *"Result 1: NBR, difference between the affected area and its control:
+impact -0.25 (-28.7 MAD); not back in its reference interval in 13.9 years; 93.9 % of the impact recovered in 2026 (55.5 to
+93.9 % in its last 3 years)"*. The share is that of a single year, and it can change much from one year to the next: that is why, in an
+annual series whose last three years differ by 10 points or more, the line also gives their range. 90 % is not a recovery while the series stays out of its interval. When the reference has fewer than
+3 years with data, or does not vary, the line says that it cannot be known. See [Concepts](Concepts#recovery-after-a-disturbance).
 
 **Does the trend depend on the elevation, or on the land cover?** Ask it in those words: the assistant computes the trend of
 each band and the trend of the yearly difference between them, and the page writes under the answer whether they differ. That
@@ -979,12 +986,19 @@ meanwhile. In its own window, closing it closes the assistant (if it is computin
 
 ### Recovery after a disturbance
 
-Ask about the severity and the recovery after a fire, a frost or an avalanche: «How long did the NDVI take to recover
-after the Lanjarón fire of September 2005? Compare it with a control ring around it». The assistant computes the
+Ask about the severity and the recovery after a fire, a frost or an avalanche: «Has the pine forest that
+burned in Lanjarón in September 2005 recovered? Compare it with a control ring around it». The assistant computes the
 series of the affected area, that of its control and their difference, with the metrics of Marcos et al. (2023): the
 drop, the impact and the times to the inflection, the recovery and the new equilibrium (`recovery_metrics`); and, if
 you ask for them, the map of the recovery on each pixel (`recovery_map`) or the control ring as a file
 (`control_ring`). When the region is a fire of EFFIS, it leaves the other fires of EFFIS out of the ring and says which.
+
+For a burned or felled **forest or shrubland**, the assistant uses the **NBR** of Landsat, one value per year in the dry months, and then
+offers the NDVI as a second view. The NDVI rises with any green cover, grass too, and often comes back before the canopy. If you ask for
+the NDVI, it computes it, and warns that on its own it does not tell whether the forest has recovered. In a grassland or a crop, or after
+a frost, the NDVI is the right index. The reasons, with their references, are in
+[Concepts](Concepts#recovery-after-a-disturbance).
+
 Before choosing a period, «how many Landsat images are there each summer of the 1990s in the park?»
 makes it count the images and the valid observations (`image_count`). See
 [Concepts](Concepts#recovery-after-a-disturbance).

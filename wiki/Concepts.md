@@ -4373,6 +4373,23 @@ control ring, with a reference of 10 years, gives a drop of 61 % (minimum effect
 metrics as the EVEREST case study.
 The QGIS plugin does not have it yet.
 
+**Which index to use.** The result depends on the variable, and each one measures a part of the recovery:
+
+- A burned or felled **forest or shrubland**: the **NBR** of Landsat (or of Sentinel-2, from 2017), with an **annual** step in the dry months. Its
+  shortwave infrared responds to the moisture and the structure of the canopy. The NDVI responds to the green cover, also to grass and
+  resprouts, and often comes back earlier: in the forests of south-eastern Australia, 3 to 5 years against 8 to 10 with the NBR ([Hislop et al. 2018](https://doi.org/10.3390/rs10030460); see also
+  [Pickell et al. 2015](https://doi.org/10.1080/2150704X.2015.1126375), in the boreal forests of North America). It is not a general rule: in
+  [a forest fire in South Korea](https://doi.org/10.3390/rs10060918) the NDVI took longer than the NBR, above all where the severity was high. So look at both.
+- A **grassland or a crop**, or a **frost** that burns the leaves: the NDVI, which measures just what was lost.
+- Neither tells the height, the species or the age. A dense shrubland can give the NBR of the forest that was there. That needs LiDAR, the
+  forest inventory or field work.
+
+**The step and the reference weigh as much as the index.** In the fire of Garajonay (La Gomera, 4 August 2012; about 2300 ha of the EFFIS perimeter), the
+difference from the control, with one value per year (June to September), 8 reference years, `min_coverage` 0.5 and the same pixels every year,
+was not back in its interval in 2026 with the NBR (93.9 % recovered; between 55.5 and 93.9 % in the last three years) nor with the NDVI (89.2 %). With the
+**monthly** NDVI and 3 reference years, the same difference looks recovered after 5.8 years: the months of a series with gaps vary more, their interval is
+wider and the series enters it sooner. With the default `min_coverage`, only one of the eight reference years has data, and with one nothing can be known.
+
 ### The recovery on each pixel
 
 `recovery_map` (Python and the MCP server; `monitoreo recovery-map` in the command line; `mo_recovery_map()` in R) maps
