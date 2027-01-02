@@ -173,7 +173,7 @@ def area_by_class(region, csv=None, **opts):
 		steps = [(f'{y}-09-01', f'{y}-10-01') for y in (2021, 2022, 2023)]
 		water = (30.0, 10.0, 20.0)
 		rows = classes.step_rows(steps, [[('extent', {0: 100 - w, 1: w})] for w in water], legend,
-		                         {a: 6 for a, _ in steps})
+		                         [{a: 6 for a, _ in steps}])
 		with open(csv, 'w') as f:
 			f.write('region,date,class,label,ha\n')
 		return {'rows': rows, 'mode': 'breaks', 'step': opts['step'], 'season': opts.get('season'), 'scale': 10.0, 'unit': '',

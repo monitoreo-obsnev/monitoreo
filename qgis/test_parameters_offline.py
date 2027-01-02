@@ -401,6 +401,11 @@ assert call[1]['reference'] == ['2018-01-01', '2020-12-31'] and call[1]['thresho
 dock.recovery_event.setText('2021-08-15')
 pick(dock.recovery_step, '16-day')
 dock.recovery_years.setValue(2)
+dock.recovery_ring.setChecked(False)  # the same control ring as in Time series, both ways
+assert not dock.ring_on.isChecked() and dock.recovery_ring.text() == 'off'
+dock.ring_on.setChecked(True)
+assert dock.recovery_ring.isChecked()
+assert dock.recovery_ring.text() == f'on, {dock.ring_gap.value():.0f} m + {dock.ring_width.value():.0f} m'
 call = roundtrip('recovery', lambda: (dock.recovery_event.setText('2020-06-01'), dock.ring_on.setChecked(False)))
 assert (call[1]['event'], call[1]['step'], call[1]['reference_years']) == ('2021-08-15', '16-day', 2)
 assert call[1]['ring'] == {'gap': 200.0, 'width': 1500.0}
