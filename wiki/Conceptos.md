@@ -4390,6 +4390,17 @@ métricas de las trayectorias posincendio de [Marcos et al. (2023)](https://doi.
   la misma dirección, y el p-valor del impacto sigue siendo bilateral. `recovery_map` mantiene la dirección del primer
   año de cada píxel. La tabla de `recovery_metrics` tiene las columnas `S95`, `minimum_effect`, `impact`,
   `impact_pct` e `impact_mad`; el GeoTIFF de `recovery_map`, `S95`, `impact`, `impact_pct` e `impact_mad`.
+- **Años de la referencia con datos** (desde el paquete posterior al 0.3.176): los huecos de la serie se rellenan por
+  interpolación lineal, y un año rellenado no es una medida. `n_reference` cuenta los años de la referencia que tienen datos: un
+  valor anual o, con pasos más finos, al menos una cuarta parte de los pasos del año (3 meses, 6 periodos de 16 días; una
+  elección de MonitorEO). Con menos de 3, o con una MAD de 0 (la mitad de los valores o más son iguales), el intervalo no tiene una
+  anchura útil: con un solo año no tiene ninguna, y ninguna serie estaría nunca «recuperada». Entonces `impact_mad`, `RRT_years` y
+  `recovered_pct` quedan vacíos (en la diferencia también `RET_years`, que se lee en MAD), `reference_reason` en las métricas
+  dice por qué, y un aviso cuenta los años y da la salida: «solo 1 de los 8 años de la referencia tiene datos (7 fuera por
+  su cobertura): baja la cobertura mínima (min_coverage) o usa otro sensor». `S95`, `impact`, `impact_pct`, DIT y el RET
+  de un área se mantienen, frente a la mediana de los años que hay: léelos con la misma cautela. Un RRT vacío tiene, por tanto, dos
+  significados, «aún no se ha recuperado» y «no se sabe»; la línea de comandos y las notas de las métricas dicen cuál. Tres años es lo
+  mínimo para calcular una MAD, no lo suficiente para un intervalo fiable (ver «Una referencia corta»).
 - **Tiempos, en años desde el evento**: DIT, hasta la inflexión de la tendencia (el punto más profundo); RRT, hasta que
   la tendencia y la mediana móvil de un año vuelven al intervalo de referencia (el **tiempo de recuperación**; vacío si
   aún no se ha recuperado); RET, hasta que dos medianas anuales seguidas cambian menos de `equilibrium` (5 %): un nuevo
@@ -4398,7 +4409,9 @@ métricas de las trayectorias posincendio de [Marcos et al. (2023)](https://doi.
   no pasa de 1 MAD de la mediana de referencia, porque un porcentaje de una pérdida casi nula no significa nada: un
   control que apenas cambió daba un 1.030 %; esa regla quita solo los casos más claros, ver «Una referencia corta»), las anomalías estandarizadas (z) tras el evento
   frente al mismo mes de los años anteriores, el test de Mann-Kendall y la pendiente de Sen de las medias anuales antes
-  y después del evento, y la amplitud estacional antes y después (un cambio de fenología, p. ej. de pinar a un dosel
+  y después del evento (solo de los años con datos, y ninguna con menos de 4: hasta el paquete 0.3.176 contaban los años
+  rellenados, y una serie plana vista en 2000, 2002 y 2007 tenía una tendencia «significativa», p = 0,006; en un año con
+  algunos pasos sin datos, la media es la de los demás sin su estacionalidad, para que los meses que faltan no la muevan), y la amplitud estacional antes y después (un cambio de fenología, p. ej. de pinar a un dosel
   caducifolio).
 - **Con un área de control** (`control`: terreno sin quemar cerca, de la misma vegetación, p. ej. un anillo alrededor
   del incendio, como segundo polígono de la región): lo mismo para el control y para la diferencia afectada − control
@@ -4457,10 +4470,13 @@ métricas de las trayectorias posincendio de [Marcos et al. (2023)](https://doi.
   intervalo de referencia, el evento y los tiempos (tINF, el de DIT; tREF, el de RRT; tEQ, el de RET), con la leyenda
   debajo. En una serie anual no hay estacionalidad que quitar: una sola línea, el valor de cada año. Sus tINF y tREF se
   leen en la mediana móvil de 3 años, como dice la leyenda, así que pueden no coincidir con el mínimo de la línea.
+  Donde no hay datos, la línea es fina, discontinua y sin puntos («no data: filled by interpolation» en la leyenda), y
+  nunca cruza el evento, porque nadie midió lo que pasó ahí.
 
 En el incendio de Lanjarón (Sierra Nevada, 22 de septiembre de 2005), el NDVI de Landsat del área quemada frente a su
 anillo de control, con una referencia de 10 años, da una caída del 61 % (efecto mínimo de 0,15) y un tiempo de recuperación de
-6,6 años, las mismas métricas que el caso de estudio de EVEREST. El plugin de QGIS aún no lo tiene.
+6,6 años, las mismas métricas que el caso de estudio de EVEREST. El plugin de QGIS y la app de Earth
+Engine también la tienen.
 
 **Qué índice usar.** El resultado depende de la variable, y cada una mide una parte de la recuperación:
 
@@ -4488,7 +4504,9 @@ estacionalidad: sin STL, la tendencia es una mediana móvil de 3 años), las mis
 `annual` (en los píxeles con al menos 3 años con valor). Una estación que cruza el año nuevo se rechaza. Escribe un GeoTIFF con una banda cada una: `reference_median`, `reference_mad`, `S95` e `impact` (el
 valor del año siguiente menos la mediana de referencia: negativo, una pérdida; las dos tienen el mismo valor),
 `impact_pct` e `impact_mad` (negativos, una bajada), `direction`, `DIT_years`, `RRT_years` (el tiempo de recuperación; sin valor donde no se ha recuperado),
-`RET_years`, `recovered_pct` y `n_years`; y otro con una banda por año. Descarga todos los años, así que es para áreas
+`RET_years`, `recovered_pct`, `n_years` y `n_reference` (los años de la referencia con datos: con menos de 3, o una MAD
+de 0, `impact_mad`, `RRT_years` y `recovered_pct` no tienen valor; `without_reference` en el resumen es la parte de estos
+píxeles, y `recovered_share`, la de los demás); y otro con una banda por año. Descarga todos los años, así que es para áreas
 pequeñas (un incendio, un canal de aludes). En el área quemada de Lanjarón (2005), el NDVI de Landsat de los veranos de
 1999 a 2025 (del 1 de julio al 30 de septiembre) a 60 m da un 41 % de los píxeles de vuelta en su referencia
 (2002-2004), en una mediana de 5,8 años; con los veranos hasta el 15 de septiembre, la referencia es 2003-2005 y vuelve

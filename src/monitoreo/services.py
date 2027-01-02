@@ -2431,6 +2431,7 @@ def _write_bands(path, bands, geotransform, projection, metadata=None, nodata=NO
 
 YEARS_PER_REQUEST = 4  # yearly composites in each request of recovery_map
 RECOVERY_MAP_PIXELS = 1_000_000  # pixels of its grid at most: bigger pixels beyond (the download of every year)
+BLIND_SHARE = 0.05  # recovery_map warns of this share of its pixels without a reference that tells a recovery
 RECOVERY_FEW_YEARS = 5  # recovery_map and recovery_metrics warn of a reference of fewer years
 # the share of the years of a pixel without any change inside the median ± MAD of its reference of n years (independent
 # normal values; 200 000 series simulated): with so few, the RRT of a pixel is partly chance
@@ -2443,6 +2444,9 @@ def _short_reference(years, step=None, control=False, placebo=False):
 	many values, but of few years (the simulated shares are not theirs). CONTROL and PLACEBO: whether the analysis has them
 	already: not proposed."""
 	head = f"a reference of {years} year{'s' if years != 1 else ''}: "
+	if years < recovery.LEAST_REFERENCE:
+		return (head + f'fewer than {recovery.LEAST_REFERENCE} cannot tell how much the years vary, so impact_mad, RRT and the '
+		        'share recovered are left empty; give reference_years 5 or more if the images allow it')
 	if step not in (None, 'annual'):
 		return (head + 'its values are many, but of so few years that they hardly have the variability between them (a '
 		        'drought, a wet year), so that the interval median ± MAD is unsure, and with it impact_mad, RRT and the '
@@ -2454,6 +2458,53 @@ def _short_reference(years, step=None, control=False, placebo=False):
 	        'RRT is partly chance; ' + ('' if step is None else 'a MAD near 0, also by chance, makes impact_mad huge; ')
 	        + 'give reference_years 5 or more if the images allow it'
 	        + ('' if control else ', and ring to see the metrics of the pixels without the disturbance'))
+
+
+def _missing_reference(metrics, reference_years, parts, areas_of, pair=None):
+	"""The text of the warning of a reference of the recovery whose years are not all with data, from METRICS ({'affected',
+	'control', 'difference'}: recovery.of_series), or None: of fewer than RECOVERY_FEW_YEARS years with data, of the
+	REFERENCE_YEARS asked for, in the affected area or in both areas (the difference), or of a MAD of 0. PARTS: the
+	partial_steps, those left out for their coverage; AREAS_OF: the names of the affected area and its control; PAIR: how
+	the warning names them when there are several."""
+	def years(k):
+		return (metrics.get(k) or {}).get('_reference_years') or []
+
+	def count(k):
+		return sum(x[2] for x in years(k))
+	least = min((k for k in ('affected', 'difference') if years(k)), key=count, default=None)
+	if least is None:
+		return None
+	n, both = count(least), least == 'difference' and count('difference') < count('affected')
+	where = (f' ({pair})' if pair else '') + (' in both the affected area and its control' if both else '')
+	if n >= reference_years or n >= RECOVERY_FEW_YEARS:
+		reason = {k: m.get('reference_reason') for k, m in metrics.items() if k != 'control'}
+		zero = [k for k, r in reason.items() if r and n >= recovery.LEAST_REFERENCE]
+		return None if not zero else (
+			f"the MAD of the reference of {'the difference' if zero == ['difference'] else 'the affected area'}"
+			f"{f' ({pair})' if pair else ''} is 0 (half of its values or more are the same): impact_mad, RRT and the share "
+			'recovered are left empty; give more reference_years')
+	lost = [(a, b, lacks) for a, b, has, lacks in years(least) if not has]
+	names = areas_of if both else areas_of[:1]
+	days = {str(p['step'])[:10] for p in parts or [] if p.get('left_out') and p.get('coverage') and p['region'] in names}
+	low = sum(sum(a.isoformat() <= x < b.isoformat() for x in days) >= lacks for a, b, lacks in lost)  # enough with them
+	rest = len(lost) - low
+	why = [f'{low} left out for {"its" if low == 1 else "their"} coverage'] if low else []
+	why += [f'{rest} without enough images'] if rest else []
+	flat = n >= recovery.LEAST_REFERENCE and (metrics.get(least) or {}).get('reference_reason')
+	return (f"{recovery.years_with_data(n, reference_years)}{where} ({', '.join(why)}): "
+	        + ('lower the minimum coverage (min_coverage) ' if low else 'give more reference_years ') + 'or use another sensor. '
+	        + (f'With fewer than {recovery.LEAST_REFERENCE}, impact_mad, RRT and the share recovered are left empty'
+	           if n < recovery.LEAST_REFERENCE else 'The MAD of those years is 0: impact_mad, RRT and the share recovered are '
+	           'left empty' if flat else 'The interval median ± MAD of so few years is unsure, and with it '
+	           'impact_mad, RRT and the share recovered'))
+
+
+def _warn_reference(metrics, reference_years, parts, areas_of, short, pair=None):
+	"""The RecoveryReferenceWarning of the METRICS of a recovery: that of the years with data (_missing_reference) or, when all
+	those asked for have them, SHORT (the text of _short_reference, or None)."""
+	text = _missing_reference(metrics, reference_years, parts, areas_of, pair) or short
+	if text:
+		coverage._warn(text, coverage.RecoveryReferenceWarning)
 
 
 def season_used(variable, sensor, season, ref=None):
@@ -2483,7 +2534,8 @@ def recovery_map(region, variable=None, sensor=None, start=None, end=None, event
 	share recovered in the last year. Writes them to the GeoTIFF PATH (float32, NoData -9999), a band each
 	(recovery.PIXEL_BANDS: S95, impact, impact_pct and impact_mad as the columns of the table of recovery_metrics, S95 with the value of
 	impact; no band of the minimum effect: with one value a year it is the size of S95). Returns {'file', 'yearly', 'bands', 'years', 'event', 'grid', 'resolution',
-	'native_resolution', 'summary': {pixels (with metrics), recovered_share (with an RRT), RRT_median, impact_pct_median,
+	'native_resolution', 'summary': {pixels (with metrics), recovered_share (with an RRT, of those whose reference can tell it),
+	without_reference (the share of the pixels whose reference cannot: fewer than 3 years with data, or a MAD of 0), RRT_median, impact_pct_median,
 	recovered_pct_median}, 'name', 'unit'}. A grid of more than MAX_PIXELS (RECOVERY_MAP_PIXELS) gets bigger pixels (see
 	download_image): every year is downloaded and the metrics run on each pixel. A SEASON across the new year (e.g.
 	11-01 to 03-31) is refused: its windows would not be one per calendar year. PROGRESS(done, total, what) for the
@@ -2606,7 +2658,15 @@ def recovery_map(region, variable=None, sensor=None, start=None, end=None, event
 	def median(band):
 		v = got[band][have & np.isfinite(got[band])]
 		return float(np.median(v)) if len(v) else None
-	summary = {'pixels': n, 'recovered_share': float(np.isfinite(got['RRT_years'][have]).mean()) if n else None,
+	able = have & np.isfinite(got['impact_mad'])  # with a reference that can tell a recovery (recovery.reference_reason)
+	blind = n - int(able.sum())
+	if blind and blind >= BLIND_SHARE * n and reference_years >= recovery.LEAST_REFERENCE:
+		coverage._warn(f'{100 * blind / n:.0f} % of the pixels with an impact have data in fewer than '
+		               f'{recovery.LEAST_REFERENCE} reference years (band n_reference), or a MAD of 0: impact_mad, RRT_years and '
+		               'recovered_pct have no value there, which does not mean that they have not recovered, and the share '
+		               'recovered of the summary leaves them out; give more reference_years', coverage.RecoveryReferenceWarning)
+	summary = {'pixels': n, 'recovered_share': float(np.isfinite(got['RRT_years'][able]).mean()) if able.any() else None,
+	           'without_reference': blind / n if n else None,
 	           'RRT_median': median('RRT_years'), 'impact_pct_median': median('impact_pct'),
 	           'recovered_pct_median': median('recovered_pct')}
 	if null is not None:
@@ -2922,7 +2982,7 @@ def calibrate_severity(plots_path, index_field, cbi_field='CBI', index='dNBR', b
 
 
 # the columns of the table of the recovery metrics (a row for the affected area, the control and their difference)
-RECOVERY_COLUMNS = ['series', 'region', 'direction', 'reference_median', 'reference_mad', 'S95', 'minimum_effect',
+RECOVERY_COLUMNS = ['series', 'region', 'direction', 'n_reference', 'reference_median', 'reference_mad', 'S95', 'minimum_effect',
                     'impact', 'impact_pct', 'impact_mad', 'tINF', 'DIT_years', 'tREF', 'RRT_years', 'tEQ', 'RET_years', 'recovered_pct',
                     'z_min_first_year', 'z_max_first_year', 'steps_abs_z_over_2_after', 'sen_before', 'p_before',
                     'sen_after', 'p_after', 'amplitude_before', 'amplitude_after', 'gaps']
@@ -2935,7 +2995,8 @@ def _recovery_row(series, region, m):
 	tr = m.get('trends') or {}
 	amp = m.get('seasonal_amplitude') or {}
 	before, after = tr.get('before') or {}, tr.get('after') or {}
-	return {'series': series, 'region': region, 'direction': m.get('direction'), 'reference_median': ref.get('median'),
+	return {'series': series, 'region': region, 'direction': m.get('direction'),
+	        'n_reference': sum(x[2] for x in m.get('_reference_years') or []), 'reference_median': ref.get('median'),
 	        'reference_mad': ref.get('mad'), 'S95': m.get('S95'), 'minimum_effect': m.get('minimum_effect'),
 	        'impact': m.get('impact'),
 	        'impact_pct': m.get('impact_pct'),
@@ -2960,7 +3021,9 @@ def recovery_metrics(region, variable=None, sensor=None, start=None, end=None, e
 	of the feature AFFECTED of the region (its name; the only one if the region has one) and, with CONTROL (the name of
 	another feature: unburned land near it, of the same vegetation), of the control and of the difference affected -
 	control (BACI), which separates the effect of the disturbance from the climate of the region: see monitoreo.recovery.
-	REFERENCE_YEARS: the years before the event of the reference (median ± MAD); EQUILIBRIUM: the relative change of the
+	REFERENCE_YEARS: the years before the event of the reference (median ± MAD): with data in fewer than 3 of them
+	(n_reference, in the table), or with a MAD of 0, impact_mad, RRT and the share recovered are empty, the metrics say why
+	(reference_reason) and a RecoveryReferenceWarning counts them; EQUILIBRIUM: the relative change of the
 	yearly medians below which the series is in equilibrium (RET). Writes the table of the metrics to CSV and the chart
 	of the trajectories to CHART (PNG). Returns {'metrics': {'affected', 'control', 'difference'} (those of
 	monitoreo.recovery, without the last two without a control), 'rows': the table (RECOVERY_COLUMNS), 'series': the
@@ -2999,9 +3062,8 @@ def recovery_metrics(region, variable=None, sensor=None, start=None, end=None, e
 	coverage.check_least(min_coverage)
 	common_pixels = timeseries.check_common(common_pixels, stat, metric, step)
 	pairs = _check_pairs(pairs, affected, control, ring)
-	if reference_years < RECOVERY_FEW_YEARS:
-		coverage._warn(_short_reference(reference_years, step, bool(ring or pairs or control is not None),
-		                                bool(placebo)), coverage.RecoveryReferenceWarning)
+	short = _short_reference(reference_years, step, bool(ring or pairs or control is not None),
+	                         bool(placebo)) if reference_years < RECOVERY_FEW_YEARS else None
 	ring_info = None
 	if ring:
 		if affected is not None or control is not None:
@@ -3036,7 +3098,7 @@ def recovery_metrics(region, variable=None, sensor=None, start=None, end=None, e
 		_check_ring(ring_info, ring, burnt, rows, spec, own_where, (start, end), step, metric, used_scale)
 	if pairs:
 		out = _recovery_pairs(rows, names, pairs, spec, step, ev, reference_years, equilibrium, used_scale, variable,
-		                      sensor, metric, stat, source, csv, chart, placebo, direction)
+		                      sensor, metric, stat, source, csv, chart, placebo, direction, partial_steps, short)
 		return dict(out, partial_steps=partial_steps) if partial_steps else out
 	if affected is None and len(names) == 1:
 		affected = names[0]
@@ -3057,9 +3119,10 @@ def recovery_metrics(region, variable=None, sensor=None, start=None, end=None, e
 		series['difference'] = recovery.difference(of[affected], of[control], step)
 	out_metrics = {k: recovery.of_series(v, step, ev, reference_years, equilibrium, relative=k != 'difference',
 	                                     season=spec.get('season'), direction=direction) for k, v in series.items()}
+	_warn_reference(out_metrics, reference_years, partial_steps, [affected, control], short)
 	table = [_recovery_row(k, affected if k == 'affected' else control if k == 'control' else
 	                        f'{affected} - {control}', m) for k, m in out_metrics.items()]
-	fit = recovery.pre_fit(of[affected], of[control], step, ev) if control else None
+	fit = recovery.pre_fit(of[affected], of[control], step, ev, season) if control else None
 	text = recovery.pre_fit_warning(fit, affected, control)
 	if text:
 		coverage._warn(text, coverage.ControlFitWarning)
@@ -3242,7 +3305,7 @@ def _check_pairs(pairs, affected, control, ring):
 
 
 def _recovery_pairs(rows, names, pairs, spec, step, ev, reference_years, equilibrium, used_scale, variable, sensor,
-                    metric, stat, source, csv, chart, placebo=False, direction=None):
+                    metric, stat, source, csv, chart, placebo=False, direction=None, partial_steps=None, short=None):
 	"""recovery_metrics of each pair of PAIRS (see its docstring) from the time series ROWS of the features NAMES."""
 	missing = sorted({x for p in pairs for x in p} - set(names))
 	if missing:
@@ -3259,12 +3322,17 @@ def _recovery_pairs(rows, names, pairs, spec, step, ev, reference_years, equilib
 		                 'own name (name_field)')
 	of = {name: [r for r in rows if r['region'] == name] for name in names}
 	table, metrics, raw, fits, gaps, nulls, changes = [], {}, [], {}, {}, {}, {}
+	general = False  # whether the warning of the years asked for, the same for every pair, was given
 	for a, c in pairs:
 		season = spec.get('season')
 		series = {'affected': of[a], 'control': recovery.common(of[a], of[c], step),
 		          'difference': recovery.difference(of[a], of[c], step)}
 		m = {k: recovery.of_series(v, step, ev, reference_years, equilibrium, relative=k != 'difference', season=season,
 		                           direction=direction) for k, v in series.items()}
+		text = _missing_reference(m, reference_years, partial_steps, [a, c], f'{a} - {c}')
+		if text or not general:
+			_warn_reference(m, reference_years, partial_steps, [a, c], short, f'{a} - {c}')
+			general |= not text
 		if placebo:
 			nulls[f'{a} | {c}'] = _placebos(series, m, step, ev, reference_years, equilibrium, season, f'{a} - {c}',
 			                                direction, spec['period'][0])

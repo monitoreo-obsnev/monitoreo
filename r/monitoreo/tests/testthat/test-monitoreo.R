@@ -1548,6 +1548,31 @@ test_that("mo_plot of the recovery metrics: the series, the event, the reference
   expect_s3_class(base_plot(x), "mo_result")
   # without the columns of the reference: the chart without its interval
   expect_false("GeomRect" %in% geoms(mo_plot(x[, c("series", "S95")])))
+  # the steps without data: a dashed line between those measured, none across the event, and the line that says it
+  expect_false(any(grepl("dashed", p$labels$caption)))
+  gaps <- x
+  s <- attr(gaps, "series")
+  s$value[s$region == "burned" & s$date %in% as.Date(c("2000-05-01", "2000-06-01", "2001-12-01", "2002-01-01"))] <- NA
+  attr(gaps, "series") <- s
+  parts <- measured_segments(s, as.Date("2002-01-01"), "monthly")
+  burned <- parts[parts$region == "burned", ]
+  expect_equal(burned$x[burned$gap], as.Date("2000-04-01"))
+  expect_equal(burned$xend[burned$gap], as.Date("2000-07-01"))
+  expect_false(any(burned$x < as.Date("2002-01-01") & burned$xend > as.Date("2002-01-01")))
+  expect_equal(sum(!burned$gap), 41)
+  expect_equal(measured_segments(s, as.Date("2002-01-01")), parts)  # without the step, that of the dates
+  q <- mo_plot(gaps)
+  dashed <- q$layers[geoms(q) == "GeomSegment"]
+  expect_equal(length(dashed), 2)
+  expect_equal(nrow(dashed[[2]]$data), 1)
+  expect_match(gsub("\n", " ", q$labels$caption), "Thin dashed line: no data, filled by interpolation")
+  expect_s3_class(base_plot(gaps), "mo_result")
+  # a value with no line to another one is a point
+  s$value[s$region == "burned"] <- NA
+  s$value[s$region == "burned" & s$date == as.Date("2001-03-01")] <- 0.5
+  attr(gaps, "series") <- s
+  q <- mo_plot(gaps)
+  expect_equal(nrow(q$layers[[which(geoms(q) == "GeomPoint")]]$data), 1)
   # a result without its series: a clear error
   expect_error(mo_plot(structure(data.frame(series = "affected", S95 = 1, RRT_years = 1),
                                  analysis = "recovery_metrics")), "no time series")
