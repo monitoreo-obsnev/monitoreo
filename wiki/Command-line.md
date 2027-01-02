@@ -509,6 +509,9 @@ The table also gives `p_ar1`, the p-value corrected if each year depends on the 
 warning says which trends stop being significant. `--test mk-ar1` (also in `areas --trend`) makes that correction the test.
 `--test hamed-rao` and `--test tfpw` (columns `n_ratio` or `r1`) give more false trends with few years (see [Concepts](Concepts#autocorrelated-yearly-values-mk-ar1-hamed-rao-and-tfpw)).
 
+With the annual step, it also gives the trend with the other metric of each year, the median if you asked for the mean or the reverse (`slope_other`,
+`p_other`), and a warning if the sign or the significance changes. `--no-check-metric` does not compute it; `--check-metric` also does for the climate and the data given by their ID (see [Concepts](Concepts#does-the-trend-depend-on-the-metric-of-each-year)).
+
 With 20 years with data or more, the table also says whether the trend changes within the period, e.g. a rise that stopped years ago:
 `change_year`, and the slope and its p-value until then and since then (`slope_since`, `p_since`), with a warning in words (see [Concepts](Concepts#does-the-trend-change-within-the-period)).
 

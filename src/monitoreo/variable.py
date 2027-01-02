@@ -65,7 +65,6 @@ import json
 import math
 import numbers
 import re
-import warnings
 
 import ee
 
@@ -969,8 +968,7 @@ def filled(spec, region, steps=None, step=None):
 	key = json.dumps([regions.serialize(), steps, alone, bare], default=str, sort_keys=True)
 	if key not in _filled:
 		found = {}
-		with coverage.collect() as notes, warnings.catch_warnings():  # the call gives the warnings of its own result
-			warnings.simplefilter('ignore')
+		with coverage.collect() as notes, coverage.silent():  # the call gives the warnings of its own result
 
 			def seen(s, of):
 				"""({first day: [coverage of each feature]}, {first day: images}, {first day: [coverage.days_share of each feature

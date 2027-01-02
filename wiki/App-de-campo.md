@@ -98,7 +98,7 @@ En **Ajustes → Cuenta de Earth Engine**:
     (la marcada en cada imagen, el agua permanente del JRC o ninguna), como los demás análisis; con otra que la de
     cada imagen, es una ficha aparte, que lo dice.
   - **Valor del periodo**, **serie temporal** (mensual, 16 días o anual) y **tendencia anual** (Mann-Kendall, MK-AR1,
-    Hamed-Rao o TFPW, con la p corregida si cada año depende del anterior, con la pendiente de Sen y la temporada opcional; con 20 años o más, dice si la tendencia cambia dentro del periodo y su pendiente desde entonces), como en las demás herramientas (ver
+    Hamed-Rao o TFPW, con la p corregida si cada año depende del anterior y la tendencia [con la otra métrica](Conceptos#depende-la-tendencia-de-la-métrica-de-cada-año), la media o la mediana de cada año, con la pendiente de Sen y la temporada opcional; con 20 años o más, dice si la tendencia cambia dentro del periodo y su pendiente desde entonces), como en las demás herramientas (ver
     [Conceptos](Conceptos)).
   - **Capa en el mapa**: la variable en un círculo de 3 km, guardada como imagen. Se ve también sin cobertura, y su
     leyenda permite cambiar la opacidad u ocultarla.

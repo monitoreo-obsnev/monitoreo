@@ -3533,6 +3533,63 @@ simulaciones encuentra un «cambio» en medio del 98 al 100 % de las tendencias 
 - **Supone un cambio como mucho**, y no sabe su causa: un cambio de satélite o del número de imágenes puede imitarlo.
 - No se calcula en cada píxel de los mapas de tendencia ni en las [diferencias entre zonas](#tendencias-por-zonas-depende-la-tendencia-de-la-altitud).
 
+### ¿Depende la tendencia de la métrica de cada año?
+
+El valor de un año resume todas sus imágenes, y se puede resumir con la **media** o con la **mediana**. Las dos son razonables, y a
+veces no cuentan lo mismo. Ejemplo: la vegetación (WAVI de Sentinel-2) de los humedales de CORINE en las Marismas de Santoña, del 1 de julio al 30 de
+septiembre, 2017 a 2026:
+
+| Métrica de cada año | Pendiente de Sen por año | p (Mann-Kendall) |
+|---|---|---|
+| media | +0,0022 | 0,032 |
+| mediana | −0,0005 | 0,86 |
+
+Con la media hay una tendencia «significativa»; con la mediana, ninguna. Por eso, con el paso **anual** y la métrica media o mediana, toda tabla
+de tendencias calcula también la de la otra, con los mismos años, y un **aviso** lo dice si el resultado cambia:
+
+> el signo de la pendiente depende de cómo se resumen las imágenes de cada año: media +0,0022 por año (p = 0,032), mediana −0,00054 por año
+> (p = 0,86). Una pendiente con p >= 0,05 no es una tendencia en sentido contrario, pero la significativa depende de esa elección (...)
+
+| Columna | Qué es |
+|---|---|
+| `other_metric` | la otra métrica: `median` si pediste la media, `mean` si pediste la mediana |
+| `slope_other`, `p_other` | la pendiente de Sen y el valor p con ella |
+
+| Qué pasa | Cómo leerlo |
+|---|---|
+| Las dos dicen lo mismo (sin aviso) | la tendencia no depende de esta elección. No prueba que sea real: puede fallar por otras causas |
+| Solo una es significativa, con el mismo signo | **indicio débil**, no una contradicción: 0,04 y 0,06 son casi la misma evidencia ([Gelman y Stern, 2006](https://doi.org/10.1198/000313006X152649)). Da las dos |
+| Cambia el signo y al menos una es significativa | no la des como un cambio del lugar. Mira los valores de cada año y de cada día: suele haber pocas imágenes que pesan mucho (nubes sin filtrar, bruma, la marea, una inundación) o años con imágenes de otras fechas |
+
+**No elijas la métrica por su valor p.** Probar las dos y dar solo la que sale significativa aumenta las tendencias falsas. Decide antes cuál
+usas, y da la otra como comprobación.
+
+**Qué métrica usa cada herramienta por defecto, y por qué.**
+
+- **Las series, las tendencias (tabla y mapa) y `compare_series` usan la media.** Usa todas las imágenes, así que con pocas al año y errores sin valores
+  extremos varía menos que la mediana (con errores normales y muchas imágenes, la varianza de la mediana es π/2, 1,57 veces la de la media). Y los promedios se
+  encadenan: la media de los píxeles de la media de cada píxel es fácil de interpretar. A cambio, una sola imagen mala la mueve.
+- **Los mapas de un periodo y `compare_map` usan la mediana.** En un mapa cada píxel se ve, y una nube sin filtrar en una imagen deja una mancha en la media. La
+  mediana la ignora mientras las imágenes malas de ese píxel sean menos de la mitad; por eso es habitual en las composiciones de imágenes
+  ([Flood, 2013](https://doi.org/10.3390/rs5126481)).
+- Por eso la tabla de una comparación y su mapa pueden no coincidir. Para compararlos, pide la misma `metric` en los dos.
+
+**Con qué frecuencia cambia el resultado.** En 30 series reales (10 lugares de España; NDVI de Sentinel-2, y NDVI y albedo de Landsat; julio a septiembre),
+28 dijeron lo mismo con las dos, en 2 solo una fue significativa y en ninguna cambió el signo. En series simuladas con la misma tendencia en las dos
+métricas (10 y 30 años, 4 y 15 imágenes al año, un 10 % de imágenes con valores demasiado bajos), solo una fue significativa en el 0 a 26 % de las series, sobre todo si la
+tendencia es débil para los años que hay; el signo cambió, con alguna significativa, en menos del 0,2 %. Así que un cambio de signo es raro por azar y merece mirarse; un
+cruce de p = 0,05, no.
+
+**Límites.**
+
+- Solo compara la media y la mediana de cada año, no el estadístico de los píxeles de la región (`stat`), los filtros, las fechas ni el tamaño del píxel.
+- Que las dos coincidan no descarta que las dos fallen: si más de la mitad de las imágenes de un año tienen el mismo problema, la mediana también lo tiene.
+- El aviso no prueba que las dos tendencias sean distintas. En Santoña, la tendencia de la diferencia de cada año entre la media y la mediana tampoco es
+  significativa (p = 0,21): diez años no bastan para saberlo.
+- No se calcula con los pasos mensual y de 16 días, ni con otras métricas (máximo, suma, percentiles), ni con las variables de una imagen o una métrica al año (GPP, nieve).
+  Tampoco, salvo que lo pidas con `check_metric=True`, con el clima, que no tiene huecos por nubes, ni con los datos dados por su ID, que pueden ser totales.
+- Cuesta: Earth Engine calcula los valores de cada año dos veces, a la vez. `check_metric=False` (`--no-check-metric`) lo quita. QGIS y las apps lo hacen siempre.
+
 ### Tendencias por zonas: ¿depende la tendencia de la altitud?
 
 Que una tendencia sea significativa por debajo de 2400 m y no por encima **no demuestra** que solo cambien las zonas bajas: un

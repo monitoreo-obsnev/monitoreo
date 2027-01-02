@@ -402,6 +402,9 @@ changes within the period: it rose until about 2000 (+0.0066 per year) and has n
 [Concepts](Concepts#does-the-trend-change-within-the-period)). Asked *"has it kept rising?"*, the assistant also computes the trend of the second half of the period, and answers about now
 with it.
 
+**And with the median?** The yearly trend is computed with the mean of the images of each year and also with the median. If the result changes, the key
+line says so: *"... and it changes its sign with the median of each year (-0.000542 per year, p = 0.86)"*, and the assistant gets the warning (see [Concepts](Concepts#does-the-trend-depend-on-the-metric-of-each-year)).
+
 **Does the trend depend on the elevation, or on the land cover?** Ask it in those words: the assistant computes the trend of
 each band and the trend of the yearly difference between them, and the page writes under the answer whether they differ. That
 one band is significant and another is not does not show it, and the page also says so under the trends of several areas (see

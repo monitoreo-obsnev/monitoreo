@@ -135,7 +135,7 @@ def test_trend_rows_with_a_test():
 		trends.trend_rows(yearly, 'annual', test='yue')
 	with pytest.raises(ValueError, match='unknown trend test'):  # before computing anything in Earth Engine
 		services.trend_table({'wdpa_id': 1}, 'NDVI', 'Modis', '2001-01-01', '2020-12-31', test='hamed_rao')
-	assert set(services.TREND_COLUMNS) <= set(mk) | {'region', 'key', 'label'}
+	assert set(services.TREND_COLUMNS) <= set(mk) | {'region', 'key', 'label', *trends.METRIC_COLUMNS}
 
 
 def test_every_tool_takes_the_test():

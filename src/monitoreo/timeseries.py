@@ -19,7 +19,6 @@ import datetime as dt
 import math
 import re
 import time
-import warnings
 
 import ee
 
@@ -446,10 +445,9 @@ def days_seen(spec, regions, steps, scale=None):
 	if not _coverage.sees_days(spec, steps):
 		return {}
 	steps = _coverage.long_steps(steps)
-	apart = _coverage._notes.set(_coverage.Notes())  # the images again: their own warnings are already given
+	apart = _coverage._notes.set(_coverage.apart())  # the images again: their own warnings are already given
 	try:
-		with warnings.catch_warnings():
-			warnings.simplefilter('ignore')
+		with _coverage.silent():
 			geom = regions.geometry()
 			native = float(variable.native_scale(spec))
 			col = variable.collection(dict(spec, metric='mean'), geom, native)
