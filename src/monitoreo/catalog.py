@@ -950,7 +950,10 @@ def sensors_text(index, listed, collection=None):
 	index = _named(index) or index
 	found = dict.fromkeys(e['sensor'] for e in variables() if name_key(e['index']) == name_key(index))
 	near = [] if found else closest(index)
-	no = f' (the catalog has no {index} of the collection {collection})' if collection and found else ''
+	no = ''
+	if collection and found:
+		ids = ', '.join(dict.fromkeys(e['col'] for e in variables() if name_key(e['index']) == name_key(index)))
+		no = f' (the catalog has no {index} of the collection {collection}; it has {ids})'
 	return ', '.join(found) + no or (f"it is not in the catalog; the closest ones: {'; '.join(near)}" if near else
 	                            f'it is not in the catalog ({listed} gives its variables)')
 

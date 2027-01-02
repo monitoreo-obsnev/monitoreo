@@ -1091,7 +1091,8 @@ def _main(argv):
 	               help='with --doy: a second variable of the catalog on a right y axis of the profile (e.g. NDVI, with '
 	                    'NDSI as VARIABLE), computed as VARIABLE: the same region, period, step, metrics and pixel '
 	                    'filters')
-	p.add_argument('--other-sensor', help='the sensor of --other-variable (default: its only one, else --sensor)')
+	p.add_argument('--other-sensor', help='the sensor of --other-variable (default: that of --other-collection or its '
+	                                       'only one, else --sensor)')
 	p.add_argument('--tide', choices=('m2',), help=TIDE_HELP)
 	p.add_argument('--other-collection', metavar='ID',
 	               help='the collection of --other-variable, when several have it (e.g. MODIS/061/MYD09A1, the NDWI of '
@@ -2061,13 +2062,14 @@ def _accuracy(args, services):
 
 def _not_contained(rows, text, what, hint=None, more=None):
 	"""Say, on the standard error, that no name of WHAT (the areas searched) contains TEXT, when ROWS, those found, are
-	only the closest names (a typo?) or none; with HINT, where it is (services.level_hint), instead of another spelling. MORE: what to add when there is none."""
+	only the closest names (a typo?) or none; with HINT, where it is (services.level_hint), instead of another spelling. MORE: what to add without HINT (services.island_hint)."""
 	if rows and not rows[0].get('closest'):
 		return
 	sys.stdout.flush()
+	more = f'. {more}' if more and not hint else ''
 	print(f'No {what} has {text!r} in its name' + (f'. {hint}' if hint else '') + (
 		': the closest names' if rows and not hint else '. The closest names of this level:' if rows else
-		'' if hint else ', nor a similar one: try another spelling' + (f'. {more}' if more else '')), file=sys.stderr)
+		'' if hint else ', nor a similar one: try another spelling') + more, file=sys.stderr)
 
 
 def _compute(args, services):
@@ -2087,7 +2089,6 @@ def _compute(args, services):
 			      'use one that follows the shore.', file=sys.stderr)
 		return
 	if args.cmd == 'units':
-		from . import municipalities
 		code = 'ADMIN3_CODE' if args.level == 3 else f'GAUL{args.level}_CODE'
 		try:
 			units = services.find_admin_units(args.text, args.level, args.country, args.limit)
@@ -2095,7 +2096,8 @@ def _compute(args, services):
 			sys.exit(f'ERROR: {e}')
 		_not_contained(units, args.text, 'municipality of Spain' if args.level == 3 else
 		               f'administrative unit of level {args.level}' + (f' of {args.country.upper()}' if args.country else ''),
-		               services.level_hint(units, args.text, args.level, args.country), municipalities.island_hint())
+		               services.level_hint(units, args.text, args.level, args.country),
+		               services.island_hint(units, args.text))
 		_table(_fmt(units), [code, 'DISP_EN', 'ISO3_CODE'])
 		return
 	if args.cmd == 'burnt':

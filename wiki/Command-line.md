@@ -65,8 +65,8 @@ now also be `--collection` or `--terrain`, and the command stops with `ambiguous
 An error is two lines: what is wrong, and the command that gives its options (`see monitoreo series --help`).
 
 A variable with a single sensor does not need `--sensor` (`monitoreo series SPEI12`, of SPEIbase; also `NDCI`, `LAI`, `ET` or
-`GPP`): the title of the result says which one it is. Nor does one whose `--collection` is given, because a collection is
-of a single sensor (`monitoreo trend CF --collection MODIS/061/MYD09GA`, of Modis). Otherwise, one with several asks for it, and
+`GPP`): the title of the result says which one it is. Nor does one with one of its collections in `--collection`,
+which is of a single sensor (`monitoreo trend CF --collection MODIS/061/MYD09GA`, of Modis). Otherwise, one with several asks for it, and
 gives them.
 
 ## Find variables and areas

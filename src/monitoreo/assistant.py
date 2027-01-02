@@ -1579,19 +1579,23 @@ def units_text(units):
 	if units[0].get('closest'):  # no name contains the text: the closest names, suggestions
 		what = 'municipality of Spain' if source.startswith('mun') else 'administrative unit'
 		return (f'No {what} contains that name; the {len(units)} closest names ({source}), which the '
-		        'user sees in a list: ask the user which one (a typo?) before using any of them:\n' + '\n'.join(lines))
+		        'user sees in a list: ask the user which one (a typo?) before using any of them. A whole island is another '
+		        'region, {"island_at": [lon, lat]}:\n' + '\n'.join(lines))
 	return (f'{len(units)} administrative units ({source}); the user sees this list and can choose one in it:\n'
 	        + '\n'.join(lines))
 
 
 def units_note(text):
-	"""The note of an answer TEXT of find_admin_units without the name searched ({'units', 'note'}: there is a
-	municipality of Spain with it, at level 3), or None."""
+	"""(note, answer) of an answer TEXT of find_admin_units: without the name searched it is {'units', 'note'}. The note,
+	that there is a municipality of Spain with it, at level 3, or None; and the answer as the list of its units (none, or
+	the closest names), whose text has what the other note says, that a whole island is another region (units_text)."""
 	try:
 		found = json.loads(text)
 	except ValueError:
-		return None
-	return found.get('note') if isinstance(found, dict) else None
+		return None, text
+	if not isinstance(found, dict) or 'note' not in found:
+		return None, text
+	return (found['note'] if 'use level 3' in found['note'] else None), json.dumps(found.get('units') or [])
 
 
 def units_must_choose(units, text, last=''):
@@ -3916,7 +3920,7 @@ class Assistant:
 						self.waiting = True
 						text += ASK_AND_WAIT
 			if name == 'find_admin_units':
-				note = units_note(text)
+				note, text = units_note(text)
 				found = None if note else self._remember_units(text)  # with a note, the model searches again, at level 3
 				if note:
 					or_island = ', or use that region if it is the whole island' if 'island_at' in note else ''

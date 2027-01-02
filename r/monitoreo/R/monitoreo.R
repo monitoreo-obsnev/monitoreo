@@ -484,7 +484,8 @@ check_data <- function(variable, sensor, collection = NULL, image = NULL, band =
 other_python <- function(wanted = Sys.getenv("RETICULATE_PYTHON"), used = reticulate::py_config()$python,
                          micromamba = Sys.getenv("MAMBA_EXE")) {
   if (!nzchar(wanted) || wanted == "managed" || is.null(used) || identical(python_id(wanted), python_id(used))) return(NULL)
-  paste0("RETICULATE_PYTHON is ", wanted, ", but reticulate could not start it and uses ", used, ". ",
+  paste0("RETICULATE_PYTHON is ", wanted, ", but reticulate did not start it and uses ", used,
+         ". Set it in a new session of R, before library(monitoreo), to the path of the program python, not of its folder. ",
          micromamba_hint(micromamba))
 }
 
@@ -1004,25 +1005,32 @@ mo_find_datasets <- function(text = NULL, start = NULL, end = NULL, bbox = NULL,
 # The sensor of VARIABLE when the catalog has only one (catalog.only_sensor: SPEI12 is of SPEIbase) or COLLECTION is of one
 # (CF of MODIS/061/MYD09GA is of Modis), or NULL
 only_sensor <- function(variable, collection = NULL) {
-  tryCatch(reticulate::import("monitoreo.catalog", convert = TRUE)$only_sensor(variable, collection),
-           error = function(e) NULL)
+  # without a collection, as a Python package older than this one takes it
+  only <- function(...) reticulate::import("monitoreo.catalog", convert = TRUE)$only_sensor(...)
+  tryCatch(if (is.null(collection)) only(variable) else only(variable, collection), error = function(e) NULL)
 }
 
 # The sensors of VARIABLE (or the closest variables), for the error of a call without its sensor (catalog.sensors_text)
 sensors_text <- function(variable, collection = NULL) {
-  tryCatch(reticulate::import("monitoreo.catalog", convert = TRUE)$sensors_text(variable, "mo_variables()", collection),
+  sensors <- function(...) reticulate::import("monitoreo.catalog", convert = TRUE)$sensors_text(...)
+  tryCatch(if (is.null(collection)) sensors(variable, "mo_variables()") else sensors(variable, "mo_variables()", collection),
            error = function(e) "mo_variables() gives those of each variable")
 }
 
+# The HINT of services.level_hint with the region of a whole island as R writes it
+island_text <- function(hint) {
+  if (!is.null(hint)) sub('{"island_at": [lon, lat]}', "mo_island(lon, lat)", hint, fixed = TRUE)
+}
+
 # Tell that no name of WHAT (the areas searched) contains TEXT, when ROWS, those found, are only the closest names (a
-# typo) or none; with HINT, where the name is (services.level_hint), instead of another spelling; MORE: what to add when
-# there is none
+# typo) or none; with HINT, where the name is (services.level_hint), instead of another spelling; MORE: what to add
+# without HINT
 not_contained <- function(rows, text, what, hint = NULL, more = NULL) {
   if (length(rows) > 0 && !isTRUE(rows[[1]]$closest)) return(invisible())
   message("No ", what, " has \"", text, "\" in its name",
           if (!is.null(hint)) paste0(". ", hint, if (length(rows) > 0) ". The closest names of this level:") else
-            if (length(rows) > 0) ": the closest names" else
-              paste0(", nor a similar one: try another spelling", if (!is.null(more)) paste0(". ", more)))
+            if (length(rows) > 0) ": the closest names" else ", nor a similar one: try another spelling",
+          if (is.null(hint) && !is.null(more)) paste0(". ", more))
 }
 
 #' Protected areas of the World Database on Protected Areas (WDPA)
@@ -1075,8 +1083,8 @@ mo_admin_units <- function(text, level = 1, country = NULL, limit = 20) {
   rows <- services()$find_admin_units(text, as.integer(level), country, as.integer(limit))
   not_contained(rows, text, if (as.integer(level) == 3L) "municipality of Spain" else
     paste("administrative unit of level", as.integer(level)), 
-    services()$level_hint(rows, text, as.integer(level), country, island = "mo_island(lon, lat), a point in it"),
-    more = "For a whole island, use the region mo_island(lon, lat), a point in it")
+    island_text(services()$level_hint(rows, text, as.integer(level), country)),
+    more = if (!grepl("^\\s*[0-9]+\\s*$", text)) "For a whole island, use the region mo_island(lon, lat) (a point in it)")
   rows_df(rows)
 }
 

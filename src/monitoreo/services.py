@@ -1268,6 +1268,16 @@ def level_hint(rows, text, level=1, country=None, island=None):
 	return municipalities.level_hint(text, level, country, island or municipalities.ISLAND)
 
 
+def island_hint(rows, text, island=None):
+	"""What to add to a search of find_admin_units whose answer, ROWS, has no unit with TEXT in its name, at any level: that
+	a whole island (Lanzarote, which no municipality names) is the region {"island_at": [lon, lat]}, or ISLAND, how a tool
+	writes it. None if ROWS have TEXT, or if it is a code. level_hint says it too, with the municipality."""
+	if (rows and not rows[0].get('closest')) or str(text).strip().isdigit():
+		return None
+	from . import municipalities
+	return municipalities.island_hint(island or municipalities.ISLAND)
+
+
 def find_burnt_areas(region=None, country=None, start=None, end=None, min_area_ha=None, limit=50):
 	"""The burnt areas of the European Forest Fire Information System (EFFIS) that touch REGION (any region, see
 	areas.region: its bounding box is asked to EFFIS, then the burnt areas that touch it are kept; from 2016, the first

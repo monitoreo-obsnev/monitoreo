@@ -240,7 +240,7 @@ mo_plot(nieve)
 
 Con `doy = TRUE` e `interannual` (la métrica entre años de cada paso del año: `"mean"`, `"median"`, `"min"`, `"max"`,
 `"std"`, `"cv"` o `"pN"`) u `other_variable` (una segunda variable del catálogo, en el eje derecho, con
-`other_sensor`, por defecto `sensor`, y `other_metric`, por defecto su única métrica o la del eje izquierdo), el resultado es en cambio el **perfil estacional**, una línea por variable (ver
+`other_sensor`, por defecto el de `other_collection` o el único que tenga, y si no `sensor`, y `other_metric`, por defecto su única métrica o la del eje izquierdo), el resultado es en cambio el **perfil estacional**, una línea por variable (ver
 [Conceptos](Conceptos#perfil-estacional-de-una-o-dos-variables)): un `data.frame` con una fila por región, variable y
 paso del año (region, variable, part, doy, label, value y n_years). `ylim` y `other_ylim` (`c(min, max)`) fijan el eje
 izquierdo y el derecho cuando los quieras; por defecto, cada eje va del mínimo al máximo de su variable:

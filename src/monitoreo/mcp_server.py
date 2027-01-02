@@ -771,7 +771,8 @@ def find_admin_units(text: str, level: int = 1, country: Optional[str] = None, l
 	if int(level) != 3:  # the municipalities of Spain are found without Earth Engine
 		_ready()
 	units = services.find_admin_units(text, level, country, limit)
-	hint = services.level_hint(units, text, level, country)  # a municipality of Spain, searched at level 1 or 2
+	# a municipality of Spain, searched at level 1 or 2; or that a whole island is another region
+	hint = services.level_hint(units, text, level, country) or services.island_hint(units, text)
 	return _text({'units': units, 'note': hint} if hint else units)
 
 

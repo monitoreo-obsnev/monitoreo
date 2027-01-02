@@ -62,7 +62,7 @@ def test_the_services_take_the_sensor_of_the_collection():
 	assert _call(services.trend_table, REGION, 'CF', 'Landsat', collection=aqua)['sensor'] == 'Landsat'  # an error, not changed
 	assert _call(mcp.trend_table, REGION, 'CF', collection=aqua)['sensor'] == 'Modis'
 	assert mcp._source('CF', None, aqua) == {'collection': aqua}
-	with pytest.raises(ValueError, match='the catalog has no CF of the collection MODIS/061/MOD13Q1'):
+	with pytest.raises(ValueError, match='the catalog has no CF of the collection MODIS/061/MOD13Q1; it has MODIS/061/MOD09GA, MODIS/061/MYD09GA'):
 		mcp._source('CF', None, 'MODIS/061/MOD13Q1')
 
 

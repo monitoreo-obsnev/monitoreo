@@ -748,17 +748,19 @@ def counted(n, one, many):
 ISLAND_REGION = '«Island at the center of the map»'  # the region of a whole island, as the list Region names it
 
 
-def found_text(rows, text, one, many, add='', hint=None, none=''):
+def found_text(rows, text, one, many, add='', hint=None, island=None):
 	"""The message (text, level, seconds) of a search of the name TEXT that found ROWS, areas or units (ONE, MANY), with
 	ADD at its end: how many, that they are only the closest names (closest: a typo?), or that there is none; with HINT,
-	where the name is (services.level_hint), instead of these two. NONE: what to add when there is none."""
+	where the name is (services.level_hint), instead of these two. ISLAND: what to add without HINT, for the name of an
+	island (services.island_hint)."""
+	island = f'. {island}' if island else ''
 	if hint:
 		return f'No {one} of this level has "{text}" in its name. {hint}', 'Warning', 12
 	if not rows:
-		return f'No {one} with "{text}"; try another spelling{none}', 'Warning', 8
+		return f'No {one} with "{text}"; try another spelling{island}', 'Warning', 8
 	if rows[0].get('closest'):
 		near = 'the closest name' if len(rows) == 1 else f'the {len(rows)} closest names'
-		return f'No {one} has "{text}" in its name: {near}, check the one chosen{add}', 'Warning', 8
+		return f'No {one} has "{text}" in its name: {near}, check the one chosen{add}{island}', 'Warning', 8
 	return f'{counted(len(rows), one, many)} with "{text}"{add}', 'Info', 6 if add else 4
 
 
@@ -5210,7 +5212,7 @@ class MonitorEODock(QDockWidget):
 					': the region is still that of the units added, of another level; press Clear to change it'
 			self.message(*found_text(units, text, *what, add if units else '',
 			                         services.level_hint(units, text, level, country, ISLAND_REGION),
-			                         '. ' + municipalities.island_hint(ISLAND_REGION)))
+			                         services.island_hint(units, text, ISLAND_REGION)))
 
 		if spain:  # no Earth Engine: no task, and the country is Spain
 			try:

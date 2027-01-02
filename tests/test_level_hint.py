@@ -58,6 +58,16 @@ def test_an_island_without_a_municipality_of_its_name(nothing, capsys):
 	cli.main(['units', 'Lanzarote'])
 	assert f"'Lanzarote' in its name, nor a similar one: try another spelling{WHOLE}\n" in capsys.readouterr().err
 	assert 'island_at' in assistant.units_text([])
+	with pytest.MonkeyPatch.context() as m:  # only the closest names: suggestions, and the island
+		near = {'ADMIN3_CODE': '43081', 'NAME': 'Masllorenç', 'DISP_EN': 'Masllorenç (Tarragona)', 'level': 3, 'closest': True}
+		m.setattr(services, 'find_admin_units', lambda *args: [near])
+		cli.main(['units', 'Mallorca', '--level', '3'])
+		assert f"'Mallorca' in its name: the closest names{WHOLE}\n" in capsys.readouterr().err
+		answer = mcp_server.find_admin_units('Mallorca', level=3)
+		assert json.loads(answer) == {'units': [near], 'note': WHOLE[2:]}
+		note, units = assistant.units_note(answer)
+		assert note is None and json.loads(units) == [near] and 'island_at' in assistant.units_text([near])
+	assert services.island_hint([{'GAUL1_CODE': 1}], 'Lanzarote') is None and services.island_hint([], '99999') is None
 
 
 def test_only_when_no_unit_has_the_name():
@@ -81,8 +91,10 @@ def test_the_command_line(nothing, capsys, monkeypatch):
 
 def test_the_mcp_server(nothing):
 	assert json.loads(mcp_server.find_admin_units('Isla Mayor')) == {'units': [], 'note': ISLA}
-	assert json.loads(mcp_server.find_admin_units('zzzz')) == []  # as before
-	assert json.loads(mcp_server.find_admin_units('Isla Mayor', country='PRT')) == []
+	island = WHOLE[2:]
+	assert json.loads(mcp_server.find_admin_units('Lanzarote')) == {'units': [], 'note': island}
+	assert json.loads(mcp_server.find_admin_units('Isla Mayor', country='PRT')) == {'units': [], 'note': island}
+	assert json.loads(mcp_server.find_admin_units('99999')) == []  # a code
 
 
 def test_the_assistant(nothing, monkeypatch):
