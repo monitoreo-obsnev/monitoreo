@@ -219,8 +219,11 @@ class Elem {
 const dom = {};
 ['mapsel', 'mapstep', 'steplabel', 'steptitle', 'layerlabel', 'layer', 'maptitle', 'mapbox', 'pixel', 'siglabel',
  'significant', 'maplegend', 'maphint', 'mapload', 'query', 'map', 'stepslider', 'play', 'swipebar', 'swipesel', 'swipe',
- 'swipenote', 'basemap', 'opacity', 'snapshot', 'rangelabel', 'plo', 'phi', 'cmin', 'cmax', 'applyrange']
+ 'swipenote', 'basemap', 'opacity', 'snapshot', 'rangelabel', 'plo', 'phi', 'cmin', 'cmax', 'applyrange',
+ 'golabel', 'goto']
   .forEach(id => { dom[id] = new Elem('x', {id}); });
+dom.goto.dataset = {};
+const both = en => ({text: en});
 dom.basemap.value = 'osm'; dom.opacity.value = '0.8'; dom.swipe.value = '50';
 const $ = id => dom[id] || null;
 const window = {addEventListener() {}};

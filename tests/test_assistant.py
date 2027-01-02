@@ -3690,7 +3690,8 @@ def test_the_page_in_spanish_does_not_mix_languages():
 	assert 'learnTitles(event);' in page and 'learnTitles(data);' in page
 	# the values (e.g. the names of the user's areas) are never translated, and the lists of maps start in English
 	# (but the words of MonitorEO among them, words_es: tests/test_named_regions.py)
-	assert "el('dd', {text: v, translate: 'no'})" in page
+	# (how a result is computed comes in both languages, facts_es: tests/test_assistant_regions_spanish.py)
+	assert "both(v, (spanish || [])[i] ?? v)" in page and "translate: 'no', 'data-en': en, 'data-es': es" in page
 	assert "el('td', word ? {text: v} : {text: v ?? '–', translate: 'no'})" in page
 	assert "text: o.textContent" not in page
 
