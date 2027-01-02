@@ -105,6 +105,7 @@ Python and R packages installed from `main` have it too. It goes away with the n
 Earth Engine app, which gives it its version and date.
 
 ### Unreleased
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Results viewer**: The change map (LandTrendr) says which changes start at the first year with data of their pixels. LandTrendr always puts a vertex there, so their date is not reliable: they may be older, or come from a low first year. The legend writes that year as «≤ 1986» when its changes are of this kind, the table has their hectares (**Start not seen (ha)**, `from_first`), and above 20 % of the area with a change a warning gives the years to keep instead (`change_years`, **Started between the years**). In the pastures of Somiedo, most of the area whose NDVI rose was dated in 1986, the second year of the series.
 - **Assistant** (fix): The topographic correction is used only if you ask for it, compare slopes of different aspect or ask about winter dates: the model added it on its own, and a trend of 41 years of Landsat failed.
 - **Assistant** (fix): A computation that is too large for Earth Engine is not sent again as it is: the assistant tries a lighter one or proposes it, and the result says what it has different. The error says what happened and what comes next, also in Spanish.
 - **Assistant** (fix): A question without any year («since when are the pastures closing?») covers up to the last complete season in the results by years: asked in January 2027, it lost the summer of 2026.

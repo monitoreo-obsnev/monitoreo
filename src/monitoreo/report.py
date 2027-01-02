@@ -274,7 +274,8 @@ TABLES = {
 	'area_by_class_transitions': (('rows',), [('region', 'Region'), ('from_label', 'From'), ('to_label', 'To'),
 	                                          ('ha', 'Hectares'), ('percent', '% of the area with classes')]),
 	'breaks_map': (('starts',), [('years', 'First year of the change'), ('ha', 'Hectares'), ('pixels', 'Pixels'),
-	                             ('abrupt_ha', 'Abrupt, 3 years at most (ha)'), ('gradual_ha', 'Gradual, more than 3 years (ha)')]),
+	                             ('abrupt_ha', 'Abrupt, 3 years at most (ha)'), ('gradual_ha', 'Gradual, more than 3 years (ha)'),
+	                             ('from_first_ha', 'Start not seen (ha)')]),
 	'burn_severity': (('classes', 'stats'), [('region', 'Region'), ('label', 'Severity class'), ('dnbr_min', 'dNBR from'),
 	                                          ('dnbr_max', 'dNBR to'), ('rdnbr_min', 'RdNBR from'),
 	                                          ('rdnbr_max', 'RdNBR to'), ('mean', 'RBR mean'), ('median', 'RBR median'),
@@ -1830,6 +1831,7 @@ def _pixel(lon, lat, zoom):
 NONE_SIGNIFICANT = 'No significant pixel'  # the legend of a map with only its significant pixels that has none
 NO_CHANGE = 'No pixel has such a change'  # the legend of a map of breaks_map without any
 FIRST_YEAR = 'first year of the change of each pixel (band year); without colour, no change'
+FIRST_YEAR_OPEN = FIRST_YEAR + '; ≤: that year or before, the start of the change was not seen'  # breaks.open_start
 RECOVERED_PALETTE = ['d7191c', 'fdae61', 'ffffbf', 'a6d96a', '1a9641']  # 0 to 100 % of the loss recovered
 
 
@@ -1848,7 +1850,8 @@ def map_style(tool, args, result):
 	monitoreo.categorical.legend); {'band', 'min', 'max', 'palette'} for the RBR (its band rbr, with the
 	reversed diverging ramp of the Earth Engine app) and the other results with colours (their first band); the map of
 	the recovery (recovery_map), its band recovered_pct from 0 to 100 % with 'unit' and 'stretch'; that of the changes of
-	LandTrendr (breaks_map), its band year, with 'years' true: its values are written without a comma; {'band'
+	LandTrendr (breaks_map), its band year, with 'years' true: its values are written without a comma, and with 'open_start' true the
+	first one as «≤ 1986» (breaks.open_start); {'band'
 	([1, 2, 3]: red, green and blue), 'min', 'max', 'text' (its legend)} for the true colour of the images (rgb_map,
 	download_rgb: the three bands stretched together from min to max, without a palette); {'text'} for a map without
 	any significant pixel, or without values; None for those without them."""
@@ -1867,8 +1870,12 @@ def map_style(tool, args, result):
 		if not years:
 			return {'text': NO_CHANGE}
 		low, high = years[0], years[-1]
-		return {'band': bands.index('year') + 1, 'min': low, 'max': high if high > low else low + 1, 'palette': YEARS,
-		        'unit': '', 'years': True, 'stretch': {'text': FIRST_YEAR}}
+		from . import breaks
+		style = {'band': bands.index('year') + 1, 'min': low, 'max': high if high > low else low + 1, 'palette': YEARS,
+		         'unit': '', 'years': True, 'stretch': {'text': FIRST_YEAR}}
+		if breaks.open_start(result.get('summary')):  # «≤ 1986»: the start of those changes was not seen
+			style.update(open_start=True, stretch={'text': FIRST_YEAR_OPEN})
+		return style
 	if _map_classes(result):  # a categorical layer: the colour of each class, as the burn severity
 		return {'band': 1, 'classes': result['classes']}
 	if result.get('none_significant'):  # a trend or a z with only its significant pixels, of which it has none
@@ -1975,7 +1982,7 @@ def _legend(result, es=None):
 	unit = unit_text(result.get('unit'))
 	low, high, middle = _num(result.get('min')), _num(result.get('max')), _num(middle) if middle else ''
 	if result.get('years'):  # 1986, not 1,986
-		low, high = f"{result['min']:.0f}", f"{result['max']:.0f}"
+		low, high = ('≤ ' if result.get('open_start') else '') + f"{result['min']:.0f}", f"{result['max']:.0f}"
 	elif es:
 		unit, low, high, middle = es.unit(unit or ''), es.number(low), es.number(high), es.number(middle)
 	high += f' {_e(unit)}' if unit else ''

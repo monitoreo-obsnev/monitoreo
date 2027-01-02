@@ -536,16 +536,17 @@ def python(c):
 		means = bands.reduceRegion(ee.Reducer.mean(), geom, **args).getInfo()
 		area = ee.Image.pixelArea().divide(1e4)
 		abrupt = img.select('shortest').lte(breaks.ABRUPT_YEARS)
-		groups = area.addBands([area.multiply(abrupt), img.select('year'), img.select('year_latest')]).updateMask(
-			kept).reduceRegion(ee.Reducer.sum().repeat(2).group(2, 'year').group(3, 'latest'), geom, **args).getInfo()
+		groups = area.addBands([area.multiply(abrupt), area.multiply(img.select('from_first')), img.select('year'),
+		                        img.select('year_latest')]).updateMask(
+			kept).reduceRegion(ee.Reducer.sum().repeat(3).group(3, 'year').group(4, 'latest'), geom, **args).getInfo()
 		starts = sorted((g['year'], late['latest'], *g['sum']) for late in groups['groups'] for g in late['groups'])
 		one = img.select('n_segments').eq(1)
 		total = area.updateMask(img.select('kept').mask()).addBands(area.updateMask(one)).rename(['all', 'one']).reduceRegion(
 			ee.Reducer.sum(), geom, **args).getInfo()
 		return {'bands': means, 'ha': sum(s[2] for s in starts), 'no_vertex_ha': total['one'] or 0,
-		        'modelled_ha': total['all'],
-		        'starts': [{'years': breaks.years_label(a, b), 'ha': ha, 'abrupt_ha': fast, 'gradual_ha': ha - fast}
-		                   for a, b, ha, fast in starts]}
+		        'modelled_ha': total['all'], 'from_first_ha': sum(s[4] for s in starts),
+		        'starts': [{'years': breaks.years_label(a, b), 'ha': ha, 'abrupt_ha': fast, 'gradual_ha': ha - fast,
+		                    'from_first_ha': first} for a, b, ha, fast, first in starts]}
 	if c['kind'] == 'rgb_percentiles':
 		img = variables.image(spec, geom, native, rgb=True).clipToCollection(regions)
 		return img.reduceRegion(ee.Reducer.percentile(list(maps.RGB_STRETCH), ['lo', 'hi']), geom, native,

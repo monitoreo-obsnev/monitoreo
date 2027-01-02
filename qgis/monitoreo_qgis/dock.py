@@ -241,15 +241,17 @@ def level(name):
 	return getattr(enum, name) if enum is not None and hasattr(enum, name) else getattr(Qgis, name)
 
 
-def pseudocolor(layer, vmin, vmax, palette, band=1, years=False):
+def pseudocolor(layer, vmin, vmax, palette, band=1, years=False, open_start=False):
 	"""Colour the band BAND of LAYER (default: the first) with the colours PALETTE (hex) spread from VMIN to VMAX; with
-	YEARS, its values are years: the legend has them whole."""
+	YEARS, its values are years: the legend has them whole, and with OPEN_START the first one as «≤ 1986»."""
 	if vmax <= vmin:
 		vmax = vmin + 1e-6
 	n = len(palette)
 	items = [QgsColorRampShader.ColorRampItem(vmin + (vmax - vmin) * i / max(n - 1, 1), QColor('#' + c.lstrip('#')),
 	                                          f'{vmin + (vmax - vmin) * i / max(n - 1, 1):{".0f" if years else ".4g"}}')
 	         for i, c in enumerate(palette)]
+	if open_start:
+		items[0].label = f'≤ {items[0].label}'
 	ramp = QgsColorRampShader(vmin, vmax)
 	ramp.setColorRampItemList(items)
 	shader = QgsRasterShader()
@@ -5932,7 +5934,8 @@ class MonitorEODock(QDockWidget):
 		layer = QgsRasterLayer(res['file'], res['title'])
 		if not layer.isValid():
 			raise RuntimeError(f"QGIS could not open {res['file']}")
-		pseudocolor(layer, style['min'], style['max'], style['palette'], band=style['band'], years=True)
+		pseudocolor(layer, style['min'], style['max'], style['palette'], band=style['band'], years=True,
+		            open_start=style.get('open_start', False))
 		layer.setAbstract(f"MonitorEO: {res['title']}, pixels of {res['resolution']:g} m, bands {', '.join(res['bands'])}. "
 		                  f"Colours: {style['stretch']['text']}. Temporary GeoTIFF: {res['file']}" + references_text(res))
 		add_layer(layer)

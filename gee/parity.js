@@ -292,7 +292,7 @@ var CASES = {
 				.evaluate(function (fc, err) {
 					if (err) return done(err);
 					var f = mo.changeSummary(fc.features);
-					done(null, {bands: st, ha: f.ha, no_vertex_ha: f.no_vertex_ha, modelled_ha: f.modelled_ha,
+					done(null, {bands: st, ha: f.ha, no_vertex_ha: f.no_vertex_ha, modelled_ha: f.modelled_ha, from_first_ha: f.from_first_ha,
 						starts: f.starts});
 				});
 		});

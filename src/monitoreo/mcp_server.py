@@ -1347,7 +1347,8 @@ def breaks_map(region: dict, variable: Optional[str] = None, sensor: Optional[st
 	variable) keeps only the bigger ones; give it with fastest, newest or max_duration.
 	recovery_threshold: LandTrendr refuses a recovery faster than 1/recovery_threshold years (0.25: 4 years; give 1 for
 	a fast recovery, a shrubland after a fire); pval_threshold: it refuses the models whose F test has a greater p-value
-	(0.05; e.g. 0.1 with few years). A warning says when many pixels have no vertex."""
+	(0.05; e.g. 0.1 with few years). from_first: changes from the first year with data, whose start was not seen: never
+	give their year as the date ("1986 or before")."""
 	source = _source(variable, sensor, collection, None, band, None, None, None)
 	_dates(variable, sensor, source, 'breaks maps', start=start, end=end)
 	_ready()

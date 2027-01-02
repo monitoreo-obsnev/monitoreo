@@ -216,8 +216,8 @@ class ControlFiresWarning(DataDatesWarning):
 
 
 class BreaksWarning(DataDatesWarning):
-	"""The breaks of LandTrendr (services.breaks_map) are unsure: a short series, or many pixels whose model has no
-	vertex (see monitoreo.breaks): a DataDatesWarning, so that the tools show it with the warnings of the periods."""
+	"""The breaks of LandTrendr (services.breaks_map) are unsure: a short series, many pixels whose model has no
+	vertex, or whose change starts at the first year with data (see monitoreo.breaks): a DataDatesWarning, so that the tools show it with the warnings of the periods."""
 
 
 class NothingSignificantWarning(DataDatesWarning):

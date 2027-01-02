@@ -731,7 +731,9 @@ monitoreo breaks-map LSWI --sensor Landsat --region '{"file": "bosque.gpkg"}' --
 
 Escribe las hectáreas, los años con más (como `2011-2013` donde las imágenes tienen un hueco) y los cambios bruscos
 aparte de los graduales. `--sort fastest` (el más rápido) o `newest` (el último) toma otro cambio de los píxeles con
-varios, `--change-years 2012 2020` solo los que empiezan en esos años, y `--direction increase` las ganancias.
+varios, `--change-years 2012 2020` solo los que empiezan en esos años, y `--direction increase` las ganancias. Un año como
+`≤ 1986` solo tiene cambios que salen del primer año con datos: nadie vio su inicio, y un aviso lo dice cuando son más
+del 20 % de la superficie con cambio (ver [Conceptos](Conceptos#el-mayor-cambio-de-cada-píxel-landtrendr)).
 
 ## Otros datos de Earth Engine, por su ID
 

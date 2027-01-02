@@ -64,7 +64,8 @@ sobre la ortofoto (`basemap: pnoa`) es su primer mapa sobre la ortofoto del PNOA
   [Conceptos](Conceptos#el-mayor-cambio-de-cada-píxel-landtrendr)): los años son números enteros, con colores del primero
   (claro) al último con un cambio (oscuro), y los píxeles con modelo pero sin cambio están en gris, **Sin cambio
   detectado** en la leyenda y al pulsarlos (con `min_magnitude`, *Sin cambio de al menos 0,1 detectado*: los menores
-  tampoco tienen valor). En cualquier mapa, un píxel sin valor en la capa que se ve no se pinta, p. ej. el tiempo de
+  tampoco tienen valor). El primer año lleva **≤** delante (≤ 1986) cuando sus cambios salen del primer año con datos: su
+  inicio no se vio. En cualquier mapa, un píxel sin valor en la capa que se ve no se pinta, p. ej. el tiempo de
   recuperación de un píxel que no se ha recuperado.
 - **Líneas en el tiempo para una superficie por clase por pasos** (`area_by_class` con `breaks` y `step`): las hectáreas de cada
   clase en cada paso, un panel por clase (las 8 primeras; la tabla las tiene todas), con puntos huecos en los pasos que no se

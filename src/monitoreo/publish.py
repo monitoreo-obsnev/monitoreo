@@ -96,7 +96,7 @@ import warnings
 
 from . import __version__
 from . import about as about_
-from . import anomalies as anomaly, assets, catalog, categorical, composite, coverage, figures, fire, maps, references
+from . import anomalies as anomaly, assets, breaks, catalog, categorical, composite, coverage, figures, fire, maps, references
 from . import sensors, timeseries, trends
 from . import variable as variables
 
@@ -1422,8 +1422,12 @@ def _bands(tool, args, result, arrays, palette, unit, lang='en'):
 			legend = _continuous(st['min'] if st else 0, st['max'] if st else 10, trends.YEARS)
 		elif name in YEAR_BANDS and st:  # all the years, not their percentiles: from the oldest (light) to the newest (dark)
 			first, last = (int(round(y)) for y in years)
+			opens = name == 'year' and breaks.open_start(result.get('summary'))  # «≤ 1986»: their start was not seen
 			legend = _continuous(first, last, trends.YEARS) if first < last else {
-				'type': 'categories', 'classes': [{'value': first, 'label': str(first), 'color': '#' + trends.YEARS[-1]}]}
+				'type': 'categories', 'classes': [{'value': first, 'label': f"{'≤ ' if opens else ''}{first}",
+				                                   'color': '#' + trends.YEARS[-1]}]}
+			if opens and first < last:
+				legend['open_start'] = True
 		elif name in DIVERGING_BANDS:
 			# the range of the result as it is (the service made it symmetric, unless the user gave its ends), or that
 			# of the band, symmetric around 0
@@ -1452,6 +1456,9 @@ def _bands(tool, args, result, arrays, palette, unit, lang='en'):
 			lo_p, hi_p = _numtext(pct[0], lang), _numtext(pct[1], lang)
 			if name in YEAR_BANDS:
 				how = 'del primer al último año con un cambio' if es else 'from the first to the last year with a change'
+				if legend.get('open_start'):
+					how += '; ≤: ese año o antes, no se vio el inicio del cambio' if es else \
+						'; ≤: that year or before, the start of the change was not seen'
 			elif main and result.get('min') is not None and result.get('max') is not None:  # that of the result
 				said = dict(chosen, log=bool(legend.get('log')))  # the scale is that of the colours drawn
 				how = stretch_text_es(said) if es else stretch_text_en(said) or chosen.get('text')
