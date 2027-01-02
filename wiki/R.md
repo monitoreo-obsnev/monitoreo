@@ -32,7 +32,8 @@ son reales y usan el Parque Nacional de Sierra Nevada (ID de WDPA 389011).
    ```
 
    Si el entorno es de **micromamba**, que no tiene la orden `conda`, dale también a R su programa; sin él, reticulate dice
-   *"Unable to find conda binary"* y usa otro Python:
+   *"Unable to find conda binary"* y usa otro Python. Si ese otro también tiene monitoreo, `mo_init()` avisa de cuál calcula y con
+   qué versión:
 
    ```r
    Sys.setenv(RETICULATE_CONDA = "/Users/ana/.local/bin/micromamba")   # en una terminal, echo $MAMBA_EXE lo da
@@ -239,7 +240,7 @@ mo_plot(nieve)
 
 Con `doy = TRUE` e `interannual` (la métrica entre años de cada paso del año: `"mean"`, `"median"`, `"min"`, `"max"`,
 `"std"`, `"cv"` o `"pN"`) u `other_variable` (una segunda variable del catálogo, en el eje derecho, con
-`other_sensor`, por defecto `sensor`, y `other_metric`, por defecto su única métrica o la del eje izquierdo), el resultado es en cambio el **perfil estacional**, una línea por variable (ver
+`other_sensor`, por defecto el de `other_collection` o el único que tenga, y si no `sensor`, y `other_metric`, por defecto su única métrica o la del eje izquierdo), el resultado es en cambio el **perfil estacional**, una línea por variable (ver
 [Conceptos](Conceptos#perfil-estacional-de-una-o-dos-variables)): un `data.frame` con una fila por región, variable y
 paso del año (region, variable, part, doy, label, value y n_years). `ylim` y `other_ylim` (`c(min, max)`) fijan el eje
 izquierdo y el derecho cuando los quieras; por defecto, cada eje va del mínimo al máximo de su variable:

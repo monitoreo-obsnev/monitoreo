@@ -43,6 +43,8 @@ ORDER = 'https://inspire.ec.europa.eu/codelist/AdministrativeHierarchyLevel/{}Or
 CITATION = ('Instituto Geográfico Nacional (IGN). Unidades administrativas (INSPIRE), servicio WFS: '
             f'{WFS}. CC BY 4.0 ign.es')  # the attribution the conditions of use of the IGN ask for
 SOURCE = 'https://www.ign.es/'  # the original data, and their current versions (Centro de Descargas del CNIG)
+ISLAND = '{"island_at": [lon, lat]} (a point in it)'  # the region of a whole island, which no administrative unit may be
+ISLAND_PROVINCES = ('07', '35', '38')  # Illes Balears, Las Palmas and Santa Cruz de Tenerife
 PAGE = 250  # features of each request of the WFS
 USER_AGENT = 'MonitorEO (monitoreo.municipalities)'
 
@@ -217,12 +219,19 @@ def closest(text, province=None, limit=5, cutoff=0.75):
 	        for n in near for code, name, pname, region in names[n]][:min(int(limit), 5)]
 
 
-def level_hint(text, level, country=None):
+def island_hint(island=ISLAND):
+	"""What to add to a search of an administrative unit that finds no name: islands are seldom units of their own."""
+	return f'For a whole island, use the region {island}'
+
+
+def level_hint(text, level, country=None, island=ISLAND):
 	"""For a search of TEXT among the administrative units of LEVEL (1 or 2, FAO GAUL), of COUNTRY (ISO3) if given, that
 	found none with it: where the municipalities of Spain that have it are, 'There is a municipality of Spain with that
 	name: use level 3 (Isla Mayor, 41902)', from the index of the package (without Earth Engine); those of that very
-	name or, if none, those that contain it (or the one of that code of the INE). None if there are none, at level 3 or
-	in another country."""
+	name or, if none, those that contain it (or the one of that code of the INE). It adds the region of a whole ISLAND
+	when the name can be that of one: «La Gomera» is only in that of a municipality, San Sebastián de la Gomera, and
+	Eivissa is a municipality of the island of its name; not for the very name of one of another province (Monachil), nor
+	for a code. None if there are none, at level 3 or in another country."""
 	if int(level) == LEVEL or (country and str(country).strip().upper() != COUNTRY):
 		return None
 	t = _plain(text)
@@ -234,11 +243,14 @@ def level_hint(text, level, country=None):
 	if not found:
 		return None
 	what = 'code' if t.isdigit() else 'name' if same else 'text in its name' if len(found) == 1 else 'text in their names'
+	whole = '' if t.isdigit() or (same and not any(r[0].startswith(ISLAND_PROVINCES) for r in same)) else \
+		'. ' + island_hint(island)
 	if len(found) == 1:
-		return f'There is a municipality of Spain with that {what}: use level {LEVEL} ({found[0][1]}, {found[0][0]})'
+		return (f'There is a municipality of Spain with that {what}: use level {LEVEL} ({found[0][1]}, {found[0][0]})'
+		        + whole)
 	shown = '; '.join(f'{r[1]} ({r[2]}), {r[0]}' for r in found[:3])
 	return (f'There are {len(found)} municipalities of Spain with that {what}: use level {LEVEL} ({shown}'
-	        + ('...)' if len(found) > 3 else ')'))
+	        + ('...)' if len(found) > 3 else ')') + whole)
 
 
 def name_of(code):

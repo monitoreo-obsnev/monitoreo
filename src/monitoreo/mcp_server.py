@@ -490,8 +490,8 @@ def _source(variable, sensor, collection=None, image=None, band=None, band_scale
 		if '/' in str(variable):
 			raise ValueError(f'{variable} is not a variable of the catalog (list_variables): give an ID of Earth Engine '
 			                 'as collection or image (describe_asset says which), with band, instead of variable')
-		if not sensor:
-			raise ValueError(f'give the sensor of {variable}: ' + catalog.sensors_text(variable, 'list_variables'))
+		if not (sensor or catalog.only_sensor(variable, collection)):  # services.with_sensor takes it
+			raise ValueError(f'give the sensor of {variable}: ' + catalog.sensors_text(variable, 'list_variables', collection))
 		if custom:
 			raise ValueError(f"{', '.join(custom)}: only for the data of Earth Engine given by its ID (collection or "
 			                 f'image instead of variable and sensor); {variable} is a variable of the catalog, with its '
@@ -774,7 +774,8 @@ def find_admin_units(text: str, level: int = 1, country: Optional[str] = None, l
 	if int(level) != 3:  # the municipalities of Spain are found without Earth Engine
 		_ready()
 	units = services.find_admin_units(text, level, country, limit)
-	hint = services.level_hint(units, text, level, country)  # a municipality of Spain, searched at level 1 or 2
+	# a municipality of Spain, searched at level 1 or 2; or that a whole island is another region
+	hint = services.level_hint(units, text, level, country) or services.island_hint(units, text)
 	return _text({'units': units, 'note': hint} if hint else units)
 
 
