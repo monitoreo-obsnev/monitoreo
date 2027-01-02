@@ -65,7 +65,7 @@ COLUMNS = {
 	'tide_r2_out': 'fraction of the variance of the images within the years (without the season) that the cycle of the tide predicts '
 	               'in images left out of the fit (0 or less: none)',
 	'tide_amplitude': 'amplitude of the cycle of the tide in the values{u}',
-	'tide': 'the tide taken out of the yearly values: m2, the main lunar tide, a cycle of 14.77 days in images of the same hour',
+	'tide': 'the tide that was asked to be taken out of the yearly values (see tide_applied): m2, the main lunar tide, a cycle of 14.77 days in images of the same hour',
 	'min_coverage': 'the smallest coverage of a step with a value (the others have none)',
 	'series': 'which series: affected (the affected area), control (the control area) or difference (affected - control)',
 	'direction': 'the change of the variable after the event: decrease or increase (given, column direction_given, or '

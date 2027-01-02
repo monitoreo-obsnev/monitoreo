@@ -6460,6 +6460,8 @@ class MonitorEODock(QDockWidget):
 		"""The export of the time series to Google Drive ('time_series_to_drive', its arguments: the options of the
 		group Time series; the Drive folder is its output); ValueError if the fields are not valid."""
 		region, var = self.region(), self.variable_args()
+		if self.tide.isChecked():
+			raise ValueError('Without the tide is not for the export to Google Drive: uncheck it, or compute the time series here')
 		return 'time_series_to_drive', dict(region=region, **var, step=self.step.currentData(),
 		                                    metric=self.ts_metric.currentData(), stat=self.stat.currentData(),
 		                                    **self.coverage_args())

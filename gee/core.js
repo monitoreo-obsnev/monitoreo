@@ -5398,10 +5398,11 @@ var MonitorEO = (function () {
 	// monitoreo.tides: the yearly values of Sentinel-2 and Landsat without the cycle of 14.77 days of the main lunar tide (M2) in images of
 	// the same hour (see there what it does, its limits and how it was checked). Its constants
 	var TIDE = {sensors: ['Sentinel-2', 'Landsat'], period: 1 / Math.abs(24 / 12.4206012 - 2), coverage: 0.8, minImages: 3, minTotal: 30,
-		minR2: 0.1, minSpread: 0.3, halfYear: 184};
+		minR2: {'Sentinel-2': 0.1, Landsat: 0.3}, minSpread: 0.3, halfYear: 184};
 
-	// services.check_tide: an error if the yearly values without the tide are not for ENTRY, STEP, METRIC or the options GIVEN ({name: value})
-	function checkTide(entry, step, metric, given) {
+	// services.check_tide: an error if the yearly values without the tide are not for ENTRY, STEP, METRIC or the options GIVEN ({name: value}), nor
+	// for the years of PERIOD (with SEASON and QUALITY) in which Landsat changed its hour
+	function checkTide(entry, step, metric, given, period, season, quality) {
 		if (!entry || entry.custom || TIDE.sensors.indexOf(entry.sensor) < 0) {
 			throw new Error('tide: only for the variables of ' + TIDE.sensors.join(' and ') + ' of the catalog, which pass at the same hour');
 		}
@@ -5412,6 +5413,13 @@ var MonitorEO = (function () {
 			return given[k] !== null && given[k] !== undefined && given[k] !== false;
 		});
 		if (with_.length) throw new Error('tide cannot be combined with ' + with_.join(', '));
+		if (entry.sensor !== 'Landsat' || !period) return;
+		var hours = landsatHours(entry, period, season, quality).map(function (h) { return h[1]; });  // tides.check_hours
+		var moved = hours.length ? pyRound(Math.max.apply(null, hours) - Math.min.apply(null, hours), 0) : 0;
+		if (moved >= HOUR_OF_PERIODS) {
+			throw new Error('tide: Landsat passed at hours up to ' + moved + ' minutes apart in the years of the period, so its images do not ' +
+				'see the same cycle of the tide: use the years from 2013 (or from 2005, until 2019)');
+		}
 	}
 
 	// services.with_tide: the QUALITY of ENTRY with the permanent water, one mask, where its filter of the water is on and in its
@@ -5458,8 +5466,8 @@ var MonitorEO = (function () {
 		return ok ? [b, out, res] : null;
 	}
 
-	// tides.fit: the tide in IMAGES [[day (YYYY-MM-DD), year, value]] of a region; LONG: a season of more than half a year
-	function tideFit(images, long) {
+	// tides.fit: the tide in IMAGES [[day (YYYY-MM-DD), year, value]] of a region; LONG: a season of more than half a year; LEAST: the r2_out it needs
+	function tideFit(images, long, least) {
 		var n = {};
 		images.forEach(function (x) { n[x[1]] = (n[x[1]] || 0) + 1; });
 		var kept = images.filter(function (x) { return n[x[1]] >= TIDE.minImages; });
@@ -5496,15 +5504,17 @@ var MonitorEO = (function () {
 		var b = whole[0].slice(-2);
 		info = copied(info, {r2: 1 - tideDot(whole[2], whole[2]) / e0, r2_out: 1 - tideDot(whole[1], whole[1]) / tideDot(base[1], base[1]),
 			amplitude: Math.sqrt(b[0] * b[0] + b[1] * b[1]), spread: spread, cos: b[0], sin: b[1]});
-		var reason = spread < TIDE.minSpread ? 'spread' : info.r2_out < TIDE.minR2 ? 'no_cycle' : null;
+		var reason = spread < TIDE.minSpread ? 'spread' : info.r2_out < (least || TIDE.minR2['Sentinel-2']) ? 'no_cycle' : null;
 		return copied(info, reason ? {reason: reason} : {applied: true});
 	}
 
-	// tides.years: {rows, tide}: the yearly values of the daily ROWS (with coverage) of S without the tide where it is applied
-	function tideYears(rows, wins) {
+	// tides.years: {rows, tide}: the yearly values of the daily ROWS (with coverage) of S without the tide where it is applied; LEAST: see tideFit;
+	// KNOWN: the names of the regions, when no image sees them
+	function tideYears(rows, wins, least, known) {
 		var names = namesOf(rows), regions = {}, out = [], found = [], long = wins.some(function (w) {
 			return dayCount(iso(w[1]), iso(w[2])) > TIDE.halfYear;
 		});
+		(known || []).forEach(function (n) { regions[n] = []; });
 		rows.forEach(function (r, i) { (regions[names[i]] = regions[names[i]] || []).push(r); });
 		function mean(xs) { return xs.reduce(function (a, x) { return a + x; }, 0) / xs.length; }
 		Object.keys(regions).sort().forEach(function (name) {
@@ -5513,7 +5523,7 @@ var MonitorEO = (function () {
 				var day = String(r.date).slice(0, 10), w = wins.filter(function (x) { return iso(x[1]) <= day && day < iso(x[2]); })[0];
 				if (w && r.value !== null && r.value !== undefined && (r.coverage || 0) >= TIDE.coverage * best) used.push([day, w[0], r]);
 			});
-			var info = tideFit(used.map(function (x) { return [x[0], x[1], x[2].value]; }), long);
+			var info = tideFit(used.map(function (x) { return [x[0], x[1], x[2].value]; }), long, least);
 			found.push(copied(info, {region: name}));
 			wins.forEach(function (w) {
 				var of = used.filter(function (x) { return x[1] === w[0]; });
@@ -5540,7 +5550,7 @@ var MonitorEO = (function () {
 	// services._tide_rows: {rows, tide}: tideYears of the daily ROWS of S, with its warnings; LEFT: the first days of the years and seasons
 	// cut by the period or not over, without their value (LEFT_OUT: the trends) or partial
 	function tideRows(s, rows, left, leftOut) {
-		var wins = windows(s.period, s.season), got = tideYears(rows, wins);
+		var wins = windows(s.period, s.season), got = tideYears(rows, wins, TIDE.minR2[entryOf(s).sensor]);
 		var steps = wins.map(function (w) { return [iso(w[1]), iso(w[2])]; });
 		var long = seesDays(s, steps) ? longSteps(steps).map(function (st) { return st[0]; }) : [];
 		rows = got.rows.map(function (r) {

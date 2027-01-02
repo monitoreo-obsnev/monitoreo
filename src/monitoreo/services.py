@@ -407,7 +407,8 @@ def _tide_rows(spec, regions, stat, scale, progress, left_out=False):
 	steps = [(a.isoformat(), b.isoformat()) for _, a, b in wins]
 	daily, used = timeseries.series(spec, regions, 'daily', 'mean', stat, scale, progress, coverage=True)
 	names = coverage._names_of(daily)
-	rows, found = tides.years([dict(r, region=names[id(r)]) for r in daily], wins)
+	rows, found = tides.years([dict(r, region=names[id(r)]) for r in daily], wins, tides.MIN_R2[variables.entry_of(spec)['sensor']],
+	                          () if daily else regions.aggregate_array('name').getInfo())
 	named = []
 	left = {a for a, _ in coverage.partial_sums(spec, steps, 'mean', step='annual', **({'left_out': True} if left_out else {'named': named}))}
 	left |= {a for a, _ in named}
@@ -1483,14 +1484,18 @@ def _slug(text):
 DOY_OPTIONS = ('interannual', 'other_variable', 'other_sensor', 'other_metric', 'ylim', 'other_ylim', 'other_collection')
 
 
-def check_tide(tide, variable, sensor, step, metric, source, **others):
-	"""TIDE of a call ('m2' or None; tides.check_call), or ValueError when the rest of the call does not allow it, before Earth Engine."""
+def check_tide(tide, variable, sensor, step, metric, source, period=None, season=None, quality=None, **others):
+	"""TIDE of a call ('m2' or None; tides.check_call), or ValueError when the rest of the call does not allow it, before Earth Engine
+	(with Landsat, also when its hour changed in PERIOD, with SEASON and QUALITY: tides.check_hours)."""
 	if not tides.check(tide):
 		return None
 	entry = references._entry(variable, sensor, source.get('collection'), source.get('ref')) if variable or source.get('ref') else None
 	if entry and not coverage.tide_counts(entry) and entry['sensor'] in tides.SENSORS:
 		raise ValueError(f"tide: not for {entry['index']}, whose values are not of the land that the tide covers")
-	return tides.check_call(tide, entry and entry['sensor'], step, metric, **others)
+	tide = tides.check_call(tide, entry and entry['sensor'], step, metric, **others)
+	if entry['sensor'] == 'Landsat' and period and all(period):
+		tides.check_hours(coverage.landsat_hours(coverage.LANDSAT, [str(d) for d in period], season, quality), coverage.HOUR_OF_PERIODS)
+	return tide
 
 
 def check_stat(stat):
@@ -1696,7 +1701,7 @@ def time_series(region, variable=None, sensor=None, start=None, end=None, step='
 	value_images (the mean of the same images with their tide) and the n_images used, and the answer has 'tide' ([{region, n,
 	years, r2, r2_out (in images left out of the fit), amplitude, spread, applied, reason}]) and 'tide_note' (in words)."""
 	check_stat(stat)  # before Earth Engine
-	tide = check_tide(tide, variable, sensor, step, metric, source, doy=doy, ring=ring, min_coverage=min_coverage)
+	tide = check_tide(tide, variable, sensor, step, metric, source, (start, end), season, quality, doy=doy, ring=ring, min_coverage=min_coverage)
 	given = [k for k, v in zip(DOY_OPTIONS, (interannual, other_variable, other_sensor, other_metric, ylim, other_ylim,
 	                                         other_collection))
 	         if v is not None and v != '' and v != [] and v != ()]
@@ -4921,7 +4926,7 @@ def trend_table(region, variable=None, sensor=None, start=None, end=None, step='
 	trends.check_deseasonalize(deseasonalize, step)
 	coverage.check_least(min_coverage)
 	common_pixels = timeseries.check_common(common_pixels, stat, metric, step)
-	tide = check_tide(tide, variable, sensor, step, metric, source, deseasonalize=deseasonalize, common_pixels=common_pixels,
+	tide = check_tide(tide, variable, sensor, step, metric, source, (start, end), season, quality, deseasonalize=deseasonalize, common_pixels=common_pixels,
 	                  min_coverage=min_coverage)
 	tidal = []
 	spec = make_spec(variable, sensor, start, end, metric=metric, season=season, quality=quality, **source)
@@ -5036,7 +5041,8 @@ def trend_table(region, variable=None, sensor=None, start=None, end=None, step='
 		        'slope_unit': catalog.udunits(unit, per_year=True),
 		        'scale_m': used, **({'deseasonalize': 'yes (the year from its monthly anomalies)'} if deseasonalize else {}),
 		        **({'tide': tide} if tide else {})}
-		out['csv'] = timeseries.write_csv(rows, csv, meta, TREND_ZONE_COLUMNS if zone_cuts else TREND_COLUMNS)
+		out['csv'] = timeseries.write_csv(tides.columns(rows, tidal) if tide else rows, csv, meta, (
+			TREND_ZONE_COLUMNS if zone_cuts else TREND_COLUMNS) + (list(tides.COLUMNS[1:]) if tide else []))
 		if zone_cuts or out.get('region_differences'):
 			base, ext = os.path.splitext(csv)
 			out['differences_csv'] = timeseries.write_csv(

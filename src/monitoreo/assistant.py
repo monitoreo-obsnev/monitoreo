@@ -4279,8 +4279,9 @@ class Assistant:
 		if not isinstance(result, dict) or not result.get('url'):
 			_log({'tool': tool, 'call': args, 'answer': f'(map of the result {item["id"]}) {error}'})
 			return None
-		item['map'] = {'tool': tool, 'args': args, 'result': result, 'title': self.titled(tool, args),
-		               'title_es': self.titled_es(tool, args),
+		tide = tides.check(a.get('tide'))  # the map of a result without the tide has it
+		item['map'] = {'tool': tool, 'args': args, 'result': result, 'title': self.titled(tool, args) + (' (with the tide)' if tide else ''),
+		               'title_es': self.titled_es(tool, args) + (' (con la marea)' if tide else ''),
 		               **{k: item[k] for k in ('fdr', 'alpha') if item.get(k)}}  # «Significant pixels only» with it
 		return self.map_event(item)
 

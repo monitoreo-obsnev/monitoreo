@@ -25359,10 +25359,11 @@ var MonitorEO = (function () {
 	// monitoreo.tides: the yearly values of Sentinel-2 and Landsat without the cycle of 14.77 days of the main lunar tide (M2) in images of
 	// the same hour (see there what it does, its limits and how it was checked). Its constants
 	var TIDE = {sensors: ['Sentinel-2', 'Landsat'], period: 1 / Math.abs(24 / 12.4206012 - 2), coverage: 0.8, minImages: 3, minTotal: 30,
-		minR2: 0.1, minSpread: 0.3, halfYear: 184};
+		minR2: {'Sentinel-2': 0.1, Landsat: 0.3}, minSpread: 0.3, halfYear: 184};
 
-	// services.check_tide: an error if the yearly values without the tide are not for ENTRY, STEP, METRIC or the options GIVEN ({name: value})
-	function checkTide(entry, step, metric, given) {
+	// services.check_tide: an error if the yearly values without the tide are not for ENTRY, STEP, METRIC or the options GIVEN ({name: value}), nor
+	// for the years of PERIOD (with SEASON and QUALITY) in which Landsat changed its hour
+	function checkTide(entry, step, metric, given, period, season, quality) {
 		if (!entry || entry.custom || TIDE.sensors.indexOf(entry.sensor) < 0) {
 			throw new Error('tide: only for the variables of ' + TIDE.sensors.join(' and ') + ' of the catalog, which pass at the same hour');
 		}
@@ -25373,6 +25374,13 @@ var MonitorEO = (function () {
 			return given[k] !== null && given[k] !== undefined && given[k] !== false;
 		});
 		if (with_.length) throw new Error('tide cannot be combined with ' + with_.join(', '));
+		if (entry.sensor !== 'Landsat' || !period) return;
+		var hours = landsatHours(entry, period, season, quality).map(function (h) { return h[1]; });  // tides.check_hours
+		var moved = hours.length ? pyRound(Math.max.apply(null, hours) - Math.min.apply(null, hours), 0) : 0;
+		if (moved >= HOUR_OF_PERIODS) {
+			throw new Error('tide: Landsat passed at hours up to ' + moved + ' minutes apart in the years of the period, so its images do not ' +
+				'see the same cycle of the tide: use the years from 2013 (or from 2005, until 2019)');
+		}
 	}
 
 	// services.with_tide: the QUALITY of ENTRY with the permanent water, one mask, where its filter of the water is on and in its
@@ -25419,8 +25427,8 @@ var MonitorEO = (function () {
 		return ok ? [b, out, res] : null;
 	}
 
-	// tides.fit: the tide in IMAGES [[day (YYYY-MM-DD), year, value]] of a region; LONG: a season of more than half a year
-	function tideFit(images, long) {
+	// tides.fit: the tide in IMAGES [[day (YYYY-MM-DD), year, value]] of a region; LONG: a season of more than half a year; LEAST: the r2_out it needs
+	function tideFit(images, long, least) {
 		var n = {};
 		images.forEach(function (x) { n[x[1]] = (n[x[1]] || 0) + 1; });
 		var kept = images.filter(function (x) { return n[x[1]] >= TIDE.minImages; });
@@ -25457,15 +25465,17 @@ var MonitorEO = (function () {
 		var b = whole[0].slice(-2);
 		info = copied(info, {r2: 1 - tideDot(whole[2], whole[2]) / e0, r2_out: 1 - tideDot(whole[1], whole[1]) / tideDot(base[1], base[1]),
 			amplitude: Math.sqrt(b[0] * b[0] + b[1] * b[1]), spread: spread, cos: b[0], sin: b[1]});
-		var reason = spread < TIDE.minSpread ? 'spread' : info.r2_out < TIDE.minR2 ? 'no_cycle' : null;
+		var reason = spread < TIDE.minSpread ? 'spread' : info.r2_out < (least || TIDE.minR2['Sentinel-2']) ? 'no_cycle' : null;
 		return copied(info, reason ? {reason: reason} : {applied: true});
 	}
 
-	// tides.years: {rows, tide}: the yearly values of the daily ROWS (with coverage) of S without the tide where it is applied
-	function tideYears(rows, wins) {
+	// tides.years: {rows, tide}: the yearly values of the daily ROWS (with coverage) of S without the tide where it is applied; LEAST: see tideFit;
+	// KNOWN: the names of the regions, when no image sees them
+	function tideYears(rows, wins, least, known) {
 		var names = namesOf(rows), regions = {}, out = [], found = [], long = wins.some(function (w) {
 			return dayCount(iso(w[1]), iso(w[2])) > TIDE.halfYear;
 		});
+		(known || []).forEach(function (n) { regions[n] = []; });
 		rows.forEach(function (r, i) { (regions[names[i]] = regions[names[i]] || []).push(r); });
 		function mean(xs) { return xs.reduce(function (a, x) { return a + x; }, 0) / xs.length; }
 		Object.keys(regions).sort().forEach(function (name) {
@@ -25474,7 +25484,7 @@ var MonitorEO = (function () {
 				var day = String(r.date).slice(0, 10), w = wins.filter(function (x) { return iso(x[1]) <= day && day < iso(x[2]); })[0];
 				if (w && r.value !== null && r.value !== undefined && (r.coverage || 0) >= TIDE.coverage * best) used.push([day, w[0], r]);
 			});
-			var info = tideFit(used.map(function (x) { return [x[0], x[1], x[2].value]; }), long);
+			var info = tideFit(used.map(function (x) { return [x[0], x[1], x[2].value]; }), long, least);
 			found.push(copied(info, {region: name}));
 			wins.forEach(function (w) {
 				var of = used.filter(function (x) { return x[1] === w[0]; });
@@ -25501,7 +25511,7 @@ var MonitorEO = (function () {
 	// services._tide_rows: {rows, tide}: tideYears of the daily ROWS of S, with its warnings; LEFT: the first days of the years and seasons
 	// cut by the period or not over, without their value (LEFT_OUT: the trends) or partial
 	function tideRows(s, rows, left, leftOut) {
-		var wins = windows(s.period, s.season), got = tideYears(rows, wins);
+		var wins = windows(s.period, s.season), got = tideYears(rows, wins, TIDE.minR2[entryOf(s).sensor]);
 		var steps = wins.map(function (w) { return [iso(w[1]), iso(w[2])]; });
 		var long = seesDays(s, steps) ? longSteps(steps).map(function (st) { return st[0]; }) : [];
 		rows = got.rows.map(function (r) {
@@ -32333,6 +32343,7 @@ var MonitorEO = (function () {
 			s2TooBig: 'Sentinel-2 solo est\u00e1 disponible para regiones de hasta %s km\u00b2 (esta tiene %s): elige Landsat o MODIS.',
 			fineTooBig: '%s tiene p\u00edxeles de %s m: las colecciones de im\u00e1genes con p\u00edxeles de %s m o menos, como ' +
 				'Sentinel-2, solo est\u00e1n disponibles para regiones de hasta %s km\u00b2 (esta tiene %s).',
+			tooManyDays: 'Son %s d\u00edas con im\u00e1genes (m\u00e1ximo %s): usa un periodo o una estaci\u00f3n m\u00e1s cortos.',
 			tooManySteps: 'Son %s pasos (m\u00e1ximo %s): usa un paso m\u00e1s largo o un periodo m\u00e1s corto.',
 			dailyCompare: 'Para comparar periodos o calcular tendencias, el paso no puede ser diario.',
 			fewYears: 'Las tendencias necesitan un periodo de al menos dos a\u00f1os.',
@@ -32873,6 +32884,7 @@ var MonitorEO = (function () {
 			s2TooBig: 'Sentinel-2 is only available for regions up to %s km\u00b2 (this one has %s): choose Landsat or MODIS.',
 			fineTooBig: '%s has pixels of %s m: collections of images with pixels of %s m or less, like Sentinel-2, are ' +
 				'only available for regions up to %s km\u00b2 (this one has %s).',
+			tooManyDays: '%s days with images (at most %s): use a shorter period or season.',
 			tooManySteps: '%s steps (at most %s): use a longer step or a shorter period.',
 			dailyCompare: 'To compare periods or compute trends, the step cannot be daily.',
 			fewYears: 'Trends need a period of at least two years.',
@@ -36275,6 +36287,16 @@ var MonitorEO = (function () {
 			}));
 	}
 
+	// The columns of the CSV of ROWS that say what was done with the TIDE of each region (tides.columns)
+	function tideColumns(rows, tide) {
+		rows.forEach(function (r) {
+			var of = tide.filter(function (i) { return i.region === r.region; })[0];
+			r.tide_applied = of.applied ? 1 : 0;
+			r.tide_r2_out = of.r2_out === null ? null : mo.pyRound(of.r2_out, 3);
+			r.tide_amplitude = of.amplitude === null ? null : mo.pyRound(of.amplitude, 5);
+		});
+	}
+
 	// The check box of the yearly values without the tide (services.time_series and trend_table with tide), with the annual STEP
 	function tideWidgets(step) {
 		if (step !== 'annual') return [];
@@ -36284,7 +36306,7 @@ var MonitorEO = (function () {
 	// The yearly values of S without the tide (services._tide_rows), from its daily ones, to DONE(rows, scale, tide); OTHERS: the
 	// options that it refuses; LEFT_OUT: without the years that the period cuts (the trends)
 	function tideSeries(s, metric, others, id, leftOut, done) {
-		mo.checkTide(mo.entryOf(s), 'annual', metric, others);
+		mo.checkTide(mo.entryOf(s), 'annual', metric, others, s.period, s.season, s.quality);
 		s.quality = mo.tideQuality(mo.entryOf(s), s.quality);
 		var named = [], left = mo.partialSums(s, mo.seriesBins(s, 'annual'), metric, leftOut, null, 'annual', named);
 		mo.dailyDays(s, state.region.geometry(), metric).evaluate(guardedAsync(id, function (days) {
@@ -36540,7 +36562,7 @@ var MonitorEO = (function () {
 	// steps that lose their value before seenRows}: its warning names the filter of the lowest step, mo.withLowest)
 	function fetchSeries(s, metric, steps, id, done, regions, count, analysis, part) {
 		var most = (analysis && analysis.most) || LIMITS.maxSteps;
-		if (steps.length > most) throw new Error(fmt(t('tooManySteps'), steps.length, most));
+		if (steps.length > most) throw new Error(fmt(t(most === LIMITS.maxDays ? 'tooManyDays' : 'tooManySteps'), steps.length, most));
 		var scale = mo.autoScale(mo.entryOf(s), state.info.area);
 		mo.series(s, regions || state.region, regions ? (analysis && analysis.n) || 2 : state.info.n, metric, count ? 'mean' : state.stat, scale,
 			state.info.crs, steps, function (error, rows) {
@@ -36859,12 +36881,7 @@ var MonitorEO = (function () {
 				if (!rows.some(function (r) { return r.value !== null; })) return noData();
 				var season = mo.seasonOf('annual', s.season), note = mo.tideNote(tide, state.lang);
 				if (note) name += ' | ' + t('tideTitle');
-				rows.forEach(function (r) {
-					var of = tide.filter(function (i) { return i.region === r.region; })[0];
-					r.tide_applied = of.applied ? 1 : 0;
-					r.tide_r2_out = of.r2_out === null ? null : mo.pyRound(of.r2_out, 3);
-					r.tide_amplitude = of.amplitude === null ? null : mo.pyRound(of.amplitude, 5);
-				});
+				tideColumns(rows, tide);
 				show([seriesChart(rows, e, name, null, null, season, true)].concat(hollowNote(rows), tideSaid(note), [
 					ui.Label(fmt(t('scaleNote'), num(scale)) + ' ' + t('chartHelp'), SMALL),
 					csvWidget(rows, ['region', 'date', 'value', 'n_pixels', 'n_images', 'coverage', 'value_images', 'tide_applied', 'tide_r2_out',
@@ -37294,10 +37311,11 @@ var MonitorEO = (function () {
 			yearly = seenRows(mo.withMetric(spec, state.trendMetric), yearly, steps, unitStep, true);
 			return yearly;
 		}
-		var withoutTide = null;
+		var withoutTide = null, tidal = null;
 		if (state.tide && step === 'annual') {
 			if (zoned) throw new Error(t('tideZones'));
 			tideSeries(s, state.trendMetric, {deseasonalize: des, common_pixels: state.commonPixels, min_coverage: state.minCoverage}, id, true, function (yearly, scale, tide) {
+				tidal = tide;
 				withoutTide = mo.tideNote(tide, state.lang);
 				if (withoutTide) name += ' | ' + t('tideTitle');
 				shown(yearly, scale);
@@ -37385,10 +37403,11 @@ var MonitorEO = (function () {
 			}
 			widgets.push(chartPanel);
 			widgets.push(ui.Label(fmt(t('scaleNote'), num(scale)), SMALL));
+			if (tidal) tideColumns(rows, tidal);
 			widgets.push(csvWidget(rows, (zoned ? ['region', 'feature', 'zone', 'zone_label', 'zone_from', 'zone_to', 'zone_ha', 'zone_percent'] : ['region'])
 				.concat(['key', 'label', 'n', 'tau', 'z', 'p_value', 'significant', 'slope', 'intercept', 'first_year', 'last_year',
 					'n_ratio', 'r1', 'p_ar1', 'phi', 'p_change', 'change_year', 'slope_until', 'p_until', 'value_until', 'slope_since',
-					'p_since', 'value_since', 'step_year']), name, e));
+					'p_since', 'value_since', 'step_year'], tidal ? ['tide_applied', 'tide_r2_out', 'tide_amplitude'] : []), name, e));
 			show(widgets);
 			showPart(parts[0]);
 		}

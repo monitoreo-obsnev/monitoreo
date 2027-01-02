@@ -39,12 +39,15 @@ M2_HOURS = 12.4206012  # the period of the main lunar tide
 PERIOD = 1 / abs(24 / M2_HOURS - 2)  # days: that of M2 in images of the same hour, 14.765
 ORIGIN = dt.date(2000, 1, 1)
 TIDES = ('m2',)
-SENSORS = ('Sentinel-2', 'Landsat')  # of a fixed hour (MODIS, with wide swaths and composites, is not)
+SENSORS = ('Sentinel-2', 'Landsat')  # of a fixed hour (MODIS, with wide swaths and composites, is not; for Landsat, see check_hours)
 # Conventions of ours, from the check above
 COVERAGE = 0.8  # the images that see less than this fraction of what the best one sees are left out: another place, not another tide
 MIN_IMAGES = 3  # a year: with 2, the correction added 8 to 16 % of error where there is no tide
 MIN_TOTAL = 30  # images in all the years
-MIN_R2 = 0.1  # r2_out: where there is no cycle, the images shuffled pass it in 0 to 4 % of the series (the tidal wetlands of the check, 0.44 or more)
+# r2_out, by the days between the images: where there is no cycle, the images shuffled pass 0.1 in 0 to 4 % of the series (the tidal
+# wetlands of the check, 0.44 or more). A single Landsat passes every 16 days and sees the 14.77 days as a slow wave of 191, which a
+# summer that changes slowly can imitate: in simulated series without tide, 10 to 22 % passed 0.1 (3 to 9 % with independent noise), and up to 5 % pass 0.3
+MIN_R2 = {'Sentinel-2': 0.1, 'Landsat': 0.3}
 MIN_SPREAD = 0.3  # 1: the images of each year spread evenly over the cycle; 0: all at one point of it
 COLUMNS = ('value_images', 'tide_applied', 'tide_r2_out', 'tide_amplitude')  # of the CSV of a series, after its own
 HALF_YEAR = 184  # days: in longer seasons, harmonics of the year
@@ -75,6 +78,17 @@ def check_call(tide, sensor, step, metric, **others):
 	if given:
 		raise ValueError(f"tide cannot be combined with {', '.join(given)}")
 	return tide
+
+
+def check_hours(hours, limit):
+	"""ValueError if Landsat passed at different hours in the years of HOURS (coverage.landsat_hours: {year: minutes}), by LIMIT minutes
+	or more: an hour moves the phase of M2 by 29 degrees, and the solar tide (S2), which is constant at a fixed hour, by 30, so the
+	years drift with it. In simulated series without trend, 4 % of false trends at a fixed hour, 7 % with a drift of 15 minutes in 25
+	years and 12 % with one of 30."""
+	moved = round(max(hours.values()) - min(hours.values())) if hours else 0
+	if moved >= limit:
+		raise ValueError(f'tide: Landsat passed at hours up to {moved} minutes apart in the years of the period, so its images do not '
+		                 'see the same cycle of the tide: use the years from 2013 (or from 2005, until 2019)')
 
 
 def _solve(a, b):
@@ -116,11 +130,11 @@ def _ols(cols, y, ones):
 	return b, out, res
 
 
-def fit(images, long=False):
+def fit(images, long=False, least=MIN_R2['Sentinel-2']):
 	"""The tide in IMAGES [(date, year, value)] of a region: {n, years, r2 (the fraction of the variance within the years and
 	without the season that the cycle explains), r2_out (the same in images left out of the fit), amplitude (half the range of the
 	cycle, in the unit of the values), spread, cos, sin (the coefficients), applied, reason}. LONG: a season of more than HALF_YEAR.
-	Only the years with MIN_IMAGES or more count. REASON, when it is not applied: few, spread or no_cycle."""
+	Only the years with MIN_IMAGES or more count. LEAST: the r2_out that it needs (MIN_R2). REASON, when it is not applied: few, spread or no_cycle."""
 	groups = {}
 	for d, y, v in images:
 		groups.setdefault(y, []).append((d, v))
@@ -160,7 +174,7 @@ def fit(images, long=False):
 		return dict(info, reason='no_cycle')
 	b = whole[0][-2:]
 	info.update(r2=1 - e1 / e0, r2_out=1 - o1 / o0, amplitude=math.hypot(*b), spread=spread, cos=b[0], sin=b[1])
-	reason = 'spread' if spread < MIN_SPREAD else 'no_cycle' if info['r2_out'] < MIN_R2 else None
+	reason = 'spread' if spread < MIN_SPREAD else 'no_cycle' if info['r2_out'] < least else None
 	return dict(info, applied=reason is None, **({'reason': reason} if reason else {}))
 
 
@@ -170,13 +184,14 @@ def at(info, day):
 	return info['cos'] * math.cos(t) + info['sin'] * math.sin(t)
 
 
-def years(rows, windows):
+def years(rows, windows, least=MIN_R2['Sentinel-2'], names=()):
 	"""The yearly values of the daily ROWS of timeseries.series (with coverage) in WINDOWS ([(year, first day, day after the last)]
 	of composite.windows), without the tide where it is applied (fit): (rows [{region, year, date (the first day of the window),
 	value, value_images (the mean of the same images with their tide), seen ([first, last day] of its images), n_pixels (their mean), n_images (those used), coverage (their
-	mean)}], [{region, **fit}]). A year with fewer than MIN_IMAGES has no value."""
+	mean)}], [{region, **fit}]). A year with fewer than MIN_IMAGES has no value. LEAST: see fit; NAMES: the regions, when no image
+	sees some of them."""
 	long = max((b - a).days for _, a, b in windows) > HALF_YEAR
-	regions, out, found = {}, [], []
+	regions, out, found = {n: [] for n in names}, [], []
 	for r in rows:
 		regions.setdefault(r['region'], []).append(r)
 	for name, mine in regions.items():
@@ -187,7 +202,7 @@ def years(rows, windows):
 			year = next((y for y, a, b in windows if a <= day < b), None)
 			if year is not None and r.get('value') is not None and (r.get('coverage') or 0) >= COVERAGE * best:
 				used.append((day, year, r))
-		info = fit([(d, y, r['value']) for d, y, r in used], long)
+		info = fit([(d, y, r['value']) for d, y, r in used], long, least)
 		found.append({'region': name, **info})
 		for y, a, _ in windows:
 			of = [(d, r) for d, k, r in used if k == y]

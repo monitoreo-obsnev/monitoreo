@@ -2755,7 +2755,7 @@ the values are the plain means of the images, and a warning says why.
 | Seven tidal wetlands | 44 to 92 % | 29 to 80 % |
 | Eight places without tide, inland or behind a dyke | 0.3 % or less: not applied | (100 to 106 % if it were applied) |
 
-With values shuffled at random between the dates, it was applied by mistake 0 to 4 % of the times. In Santoña, the trend of the WAVI went from
+With these values shuffled at random between the dates, it was applied by mistake 0 to 4 % of the times. In Santoña, the trend of the WAVI went from
 +0.0031 per year (p = 0.38) to +0.0036 (p = 0.02); in the bay of Mont-Saint-Michel, a trend that was near the limit (p = 0.08)
 went to zero. **It can show a trend or remove one.**
 
@@ -2763,6 +2763,10 @@ went to zero. **It can show a trend or remove one.**
 
 - It is for `step='annual'`, `metric='mean'` and the variables of Sentinel-2 and Landsat. It cannot be combined with the
   control ring, the minimum coverage, the common pixels or the years from their months.
+- **Landsat is less reliable than Sentinel-2.** One satellite passes every 16 days, and then the cycle looks like a slow wave of
+  half a year, which a summer without tide can imitate. The option asks it for a clearer cycle, 30 % instead of 10 % (in
+  simulated series without tide, up to 5 % still passed). It also refuses the years in which the hour of Landsat changed by 15 minutes or
+  more ([why](#lst-land-surface-temperature)), as another hour sees another tide: use the years from 2013, or 2005 to 2019.
 - The cycle is the same in all the years. If the marsh changes much (it is lost, or the plants reach the flats), part of its tide stays.
 - **A rise of the sea or of the ground stays in the values**: it is not the vegetation either.
 - It takes out only the M2 tide. Weather tides, the discharge of rivers and the other tides stay as noise.

@@ -2806,7 +2806,7 @@ medias de las imágenes, y un aviso dice por qué.
 | Siete humedales con marea | del 44 al 92 % | del 29 al 80 % |
 | Ocho sitios sin marea, del interior o detrás de un dique | 0,3 % o menos: no se aplica | (del 100 al 106 % si se aplicara) |
 
-Con los valores barajados al azar entre las fechas, se aplicó por error del 0 al 4 % de las veces. En Santoña, la tendencia del WAVI pasó de
+Con estos valores barajados al azar entre las fechas, se aplicó por error del 0 al 4 % de las veces. En Santoña, la tendencia del WAVI pasó de
 +0,0031 al año (p = 0,38) a +0,0036 (p = 0,02); en la bahía del Mont-Saint-Michel, una tendencia cerca del límite (p = 0,08) se quedó
 en cero. **Puede mostrar una tendencia o quitarla.**
 
@@ -2814,6 +2814,10 @@ en cero. **Puede mostrar una tendencia o quitarla.**
 
 - Es para `step='annual'`, `metric='mean'` y las variables de Sentinel-2 y Landsat. No se puede combinar con el anillo de
   control, la cobertura mínima, los píxeles comunes ni los años a partir de sus meses.
+- **Landsat es menos fiable que Sentinel-2.** Un satélite pasa cada 16 días, y entonces el ciclo parece una onda lenta de medio
+  año, que un verano sin marea puede imitar. La opción le pide un ciclo más claro, el 30 % en vez del 10 % (en series
+  simuladas sin marea, todavía lo pasó hasta un 5 %). Tampoco acepta los años en que la hora de Landsat cambió 15 minutos o más
+  ([por qué](#lst-temperatura-de-la-superficie)), porque a otra hora se ve otra marea: usa los años desde 2013, o de 2005 a 2019.
 - El ciclo es el mismo todos los años. Si la marisma cambia mucho (se pierde, o las plantas ocupan los llanos), queda parte de su marea.
 - **Una subida del mar o del suelo sigue en los valores**: tampoco es la vegetación.
 - Solo quita la marea M2. Las mareas meteorológicas, el caudal de los ríos y las demás mareas quedan como ruido.

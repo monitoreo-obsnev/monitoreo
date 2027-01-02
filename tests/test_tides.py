@@ -2,6 +2,7 @@
 services.tide_warning) and the yearly values without its cycle (monitoreo.tides, tide='m2' of time_series and trend_table), in the
 package and in the core of the Earth Engine app. Without Earth Engine, but for the last ones."""
 
+import csv
 import datetime as dt
 import inspect
 import json
@@ -69,7 +70,7 @@ def test_without_a_tide_the_values_stay():
 			assert info['reason'] == 'no_cycle' and all(r['value'] == r['value_images'] for r in rows)
 	assert applied <= 4
 	other = tides.years(series(period=23), WINDOWS)[1][0]  # a cycle, but not that of the tide
-	assert not other['applied'] and other['r2_out'] < tides.MIN_R2
+	assert not other['applied'] and other['r2_out'] < tides.MIN_R2['Sentinel-2']
 
 
 def test_the_images_left_out_of_the_fit():
@@ -147,6 +148,30 @@ def test_what_is_refused_before_earth_engine():
 			services.trend_table(**dict(CALL, tide='m2', **args))
 
 
+def test_landsat_when_its_hour_changed():
+	"""Landsat 5 and the last years of Landsat 7 passed at other hours: another phase of the tide in each year."""
+	landsat = dict(variable='NDVI', sensor='Landsat', step='annual', metric='mean', source={})
+	for period, moved in ((('1985-01-01', '2026-12-31'), 54), (('2000-01-01', '2026-12-31'), None)):
+		with pytest.raises(ValueError, match=f'up to {moved or ""}.* minutes apart.*from 2013'):
+			services.check_tide('m2', period=period, season=['07-01', '09-30'], **landsat)
+	for period in (('2013-01-01', '2026-12-31'), ('2005-01-01', '2019-12-31')):
+		assert services.check_tide('m2', period=period, **landsat) == 'm2'
+
+
+def test_a_single_landsat_needs_a_clearer_cycle():
+	"""At 16 days between images the cycle looks like a slow wave, which a season without tide can imitate: MIN_R2."""
+	rows = series(size=0.03, noise=0.03)
+	info = tides.years(rows, WINDOWS)[1][0]
+	assert tides.MIN_R2['Landsat'] > tides.MIN_R2['Sentinel-2'] and info['applied']
+	strict = tides.years(rows, WINDOWS, info['r2_out'] + 0.01)[1][0]
+	assert not strict['applied'] and strict['reason'] == 'no_cycle' and strict['r2_out'] == info['r2_out']
+
+
+def test_a_region_without_images_is_said():
+	rows, found = tides.years([], WINDOWS, names=['a marsh'])
+	assert len(rows) == 10 and all(r['value'] is None for r in rows) and 'only 0 images' in tides.warning(found, rows)
+
+
 def test_the_water_filter_is_one_mask():
 	"""The water flagged in each image is the tide itself: by default, the permanent water instead."""
 	sig = inspect.signature(services.time_series.__wrapped__)
@@ -195,8 +220,11 @@ def test_the_series_and_the_trend_without_the_tide(computed, tmp_path):
 		text = f.read()
 	assert 'tide_amplitude' in text and '14.77 days' in text
 	with pytest.warns(coverage.TideWarning):
-		table = services.trend_table(**CALL, tide='m2')
+		table = services.trend_table(**CALL, tide='m2', csv=str(tmp_path / 't.csv'))
 	marsh = next(r for r in table['rows'] if r['region'] == 'a marsh')
+	with open(table['csv'], encoding='utf-8') as f:  # what was done in each region, not only what was asked
+		lines = list(csv.DictReader(f))
+	assert {x['region']: x['tide_applied'] for x in lines} == {'a marsh': '1', 'the land': '0'}
 	assert marsh['slope'] == pytest.approx(0.01, abs=0.002) and marsh['significant'] and table['tide_note'] == out['tide_note']
 	assert all(r['value_images'] is not None for r in table['yearly'])
 	fact = dict(report.item_facts('trend_table', dict(CALL, tide='m2'), table))['Tide']
@@ -284,9 +312,12 @@ def test_the_app_gives_the_same():
 		counted: mo.CATALOG.variables.filter(function (v) { return mo.tideCounts(v); }).map(function (v) { return v.ref; }),
 		refused: [['monthly', 'mean', {}], ['annual', 'max', {}], ['annual', 'mean', {ring: false, min_coverage: 0}], ['annual', 'mean', {ring: false}]]
 			.map(function (a) { return refused(function () { mo.checkTide(e, a[0], a[1], a[2]); }); }),
+		hours: [['1985-01-01', '2026-12-31'], ['2013-01-01', '2026-12-31']].map(function (p) {
+			return refused(function () { mo.checkTide(mo.byRef(input.landsat), 'annual', 'mean', {}, p, null, {}); }); }),
+		least: mo.tideYears(input.cases[0], mo.windows(n, ['07-01', '09-30']), 0.999).tide[0].reason,
 		quality: [mo.tideQuality(mo.byRef(input.ndvi), {water: true}), mo.tideQuality(mo.byRef(input.ndvi), {water: 'qa'}), mo.tideQuality(e, {})]}));
 	"""
-	data = {'ref': ref, 'ndvi': catalog.find('NDVI', 'Sentinel-2')['ref'], 'cases': cases, 'full': full, 'shares': shares}
+	data = {'ref': ref, 'landsat': catalog.find('NDVI', 'Landsat')['ref'], 'ndvi': catalog.find('NDVI', 'Sentinel-2')['ref'], 'cases': cases, 'full': full, 'shares': shares}
 	run = subprocess.run(['node', '-e', script, GEE], input=json.dumps(data), capture_output=True, text=True, timeout=60)
 	assert run.returncode == 0, run.stderr
 	got = json.loads(run.stdout)
@@ -303,16 +334,18 @@ def test_the_app_gives_the_same():
 		with pytest.raises(ValueError) as e:
 			services.check_tide('m2', 'WAVI', 'Sentinel-2', args[0], args[1], {}, **args[2])
 		assert str(e.value) == text
+	with pytest.raises(ValueError) as e:
+		services.check_tide('m2', 'NDVI', 'Landsat', 'annual', 'mean', {}, ('1985-01-01', '2026-12-31'))
+	assert got['hours'] == [str(e.value), None] and got['least'] == 'no_cycle'
 	assert got['refused'][3] is None and got['quality'] == [{'water': 'permanent'}, {'water': 'qa'}, {}]
 
 
 @pytest.mark.ee
 def test_the_marshes_of_santona_and_an_inland_one():
-	services.init()
+	services.init(shared=not os.environ.get('EE_PROJECT'))
 	marsh = {'region': {'wdpa_id': 555523129}, 'where': [{'landcover': 'CORINE', 'year': 2018, 'classes': [421, 423]}]}
 	call = dict(CALL, start='2017-07-01', end='2026-09-30')
-	plain = services.time_series(**dict(call, **marsh))
-	assert any('the tide can cover' in w for w in plain['warnings'])
+	assert 'the tide can cover' in services.tide_warning('time_series', dict(call, **marsh))
 	[info] = services.time_series(**dict(call, **marsh), tide='m2')['tide']
 	assert info['applied'] and info['r2_out'] > 0.7
 	inland = {'region': {'bbox': [-3.76, 39.10, -3.62, 39.18]}, 'where': [{'landcover': 'CORINE', 'year': 2018, 'classes': [411]}]}
