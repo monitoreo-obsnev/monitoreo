@@ -225,7 +225,7 @@ LABELS = {
 	'Coverage (reference)': 'Cobertura (referencia)', 'Coverage (other)': 'Cobertura (otro)', 'Zone': 'Zona',
 	'Majority class': 'Clase mayoritaria', 'Mean': 'Media', 'Median': 'Mediana', 'Std. dev.': 'Desv. típica',
 	'Min.': 'Mín.', 'Max.': 'Máx.', 'File': 'Archivo', 'Discarded pixels': 'Píxeles descartados', 'Class': 'Clase',
-	'Biome': 'Bioma', 'Land cover': 'Cubierta del suelo', 'From': 'De', 'To': 'A', 'Hectares': 'Hectáreas', 'Hectares without data': 'Hectáreas sin datos',
+	'Biome': 'Bioma', 'Land cover': 'Cubierta del suelo', 'From': 'De', 'To': 'A', 'Hectares': 'Hectáreas', 'Hectares without data': 'Hectáreas sin datos', '% without data': '% sin datos',
 	'Hectares expected by chance': 'Hectáreas esperadas por azar', 'Expected by chance': 'Esperado por azar', 'Expected to be false': 'Falsas esperadas',
 	'% of the area with classes': '% de la superficie con clases', 'Distance (m)': 'Distancia (m)',
 	'Elevation (m)': 'Elevación (m)', 'Elevation': 'Elevación', 'Longitude': 'Longitud', 'Latitude': 'Latitud',
@@ -555,7 +555,7 @@ RULES = {
 	'References': [(r' \(at the end\)$', ' (al final)')],
 }
 RULES['Grid of the ecoregions'] = RULES['Grid of the study area']
-NAMED = ('Burned area', 'Changed area', 'Changed', 'Perimeter of the burned area', 'RdNBR, median (percentiles 10 to 90)')  # with the
+NAMED = ('Burned area', 'Hectares without data', 'Changed area', 'Changed', 'Perimeter of the burned area', 'RdNBR, median (percentiles 10 to 90)')  # with the
 # names of their regions
 N = r'[-−]?\d[\d,]*(?:\.\d+)?(?:e[-+]?\d+)?'  # a number of report._num
 NUMBERS = ('Region', 'Variables', 'Other variable (right axis)', 'Study area', 'Variable', 'Data', 'Data source', 'Sensor', 'Period', 'Bands', 'Folders', 'Event', 'Areas', 'References',
@@ -745,7 +745,7 @@ def fact(name, text, args=None, result=None, names=None):
 			out = out.replace(f'\x00{i}\x00', words)
 		out = dates(out)
 		if kind in NAMED:  # their numbers, not those of the names of their regions
-			out = re.sub(rf'(?<![\w.,]){N}(?= ha\b| manchas\b)|(?<=≥ ){N}', lambda m: number(m[0]), out)
+			out = re.sub(rf'(?<![\w.,]){N}(?= ha\b| manchas\b| %\))|(?<=\(){N}(?= %\))|(?<=≥ ){N}', lambda m: number(m[0]), out)
 			out = re.sub(rf'(?<![\w.,]){N} \({N} a {N}\)', lambda m: re.sub(N, lambda n: number(n[0]), m[0]), out)
 		elif name not in NUMBERS:
 			out = re.sub(r'(?<![\w.,-])\d{1,3}(?:,\d{3})+(?![\w,])', lambda m: number(m[0]), out)

@@ -480,6 +480,9 @@ tres casos de `tests/test_gee.py`, con él.
 `qgis/test_period_offline.py`, igual, comprueba el botón **Whole record** con todas las variables del catálogo y la búsqueda
 de la lista **Variable**.
 
+`qgis/test_effis_offline.py`, igual, comprueba las áreas quemadas de EFFIS (la búsqueda, con sus avisos, y **or its ID**, con un ID
+que no existe) con un EFFIS simulado.
+
 `qgis/test_perimeter_offline.py`, igual, comprueba el perímetro de la superficie quemada en el grupo de la severidad
 (**Perimeter**, **Burned from** y **smallest**, el RBR sin valor rechazado, la capa de polígonos, **Save perimeter…** y
 la capa elegida como región). El cálculo es `fire.perimeter` (`burnPerimeter` en `gee/core.js`):

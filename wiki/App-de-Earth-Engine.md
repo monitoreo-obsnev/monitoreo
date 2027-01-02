@@ -240,6 +240,8 @@ CSV). Con
   con clases aproximadas. **Metric of the images of each period** (la mediana por defecto; la media, el mínimo, el
   máximo o un percentil) y **Only this season of each year, in both periods (MM-DD)** van en los parámetros como
   `metric` y `season`.
+  Con los tres índices, el resultado da las hectáreas **Without data** de cada región, que no están en las demás cifras, y un aviso
+  desde el 5 % ([Conceptos](Conceptos#severidad-de-incendios-dnbr)).
   Debajo de cada resultado, **Perimeter of the burned area**: con **Compute the perimeter** dibuja el contorno de los
   polígonos quemados (desde el valor de **Burned from**, vacío para el de las clases del índice; el RBR lo necesita;
   sin los parches ni las islas de menos de **smallest** ha), da sus hectáreas, enlaces para descargarlo en GeoJSON o

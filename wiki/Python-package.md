@@ -711,9 +711,10 @@ The August 2023 fire in the Teide National Park, with Sentinel-2 (see
 ```python
 s = mo.burn_severity({'wdpa_id': 389013}, 'Sentinel-2', '2023-05-15', '2023-08-14',   # before
                      '2023-09-15', '2023-11-30', path='severity.tif', csv='severity.csv')   # after
-s['burned_ha']                                  # {'El Teide': 849.8}: hectares with dNBR >= 0.1
+s['burned_ha']                                  # {'El Teide': 803.3}: hectares with dNBR >= 0.1
 [(r['label'], round(r['ha'])) for r in s['classes'] if r['class'] >= 1]
-# [('Low severity', 471), ('Moderate-low severity', 304), ('Moderate-high severity', 75), ('High severity', 0)]
+# [('Low severity', 423), ('Moderate-low severity', 308), ('Moderate-high severity', 73), ('High severity', 0)]
+s['classes'][0]['no_data_percent']              # % of the region without data (and no_data_ha), the same in all its rows
 r = mo.burn_severity({'wdpa_id': 389013}, 'Sentinel-2', '2023-05-15', '2023-08-14',
                      '2023-09-15', '2023-11-30', index='RBR', path='rbr.tif')   # the RBR, continuous
 r['stats']                                      # [{'region', 'mean', 'median', 'p10', 'p90', 'min', 'max', 'ha'}]
@@ -725,6 +726,10 @@ d['stats']                                      # mean, median, p10, p90, min an
 m = mo.burn_severity({'wdpa_id': 389013}, 'Modis', '2023-05-15', '2023-08-14',   # MODIS Aqua, 500 m
                      '2024-05-15', '2024-08-14', index='RdNBR', collection='MODIS/061/MYD09GA')
 ```
+
+The rows of `classes` and `stats` have `no_data_ha` and `no_data_percent`, the hectares of the region without data in one of the two
+periods and their percentage: they are not in the classes nor in `burned_ha`, and from 5 % there is a `coverage.BurnNoDataWarning`
+([Concepts](Concepts#burn-severity-dnbr)).
 
 With `index='RBR'` it gives the RBR instead of the dNBR and its classes (see [Concepts](Concepts#rbr-relativized-burn-ratio)).
 With `index='RdNBR'`, the relative dNBR of Miller and Thode (2007) and its severity classes (`class` 0 to 3:
@@ -1040,7 +1045,7 @@ res = parameters.run(p, csv='ndvi_landsat.csv')   # compute it (res['not_applied
 | `level_hint(rows, text, level=1, country=None)` | After a search of `find_admin_units` at level 1 or 2 without the name (`rows`, its answer): the sentence that says that a municipality of Spain has it, at level 3, with its code (without Earth Engine) | text or `None` |
 | `find_seas(text, limit=20)` | [Oceans and seas](Concepts#oceans-and-seas) (the sea areas of the IHO, Marine Regions) by their English name, with their MRGID (without Earth Engine) | list (`MRGID`, `NAME`, `AREA_KM2`, `BOUNDS`) |
 | `areas.basins_in(bbox, level)`, `areas.save_region(region, path)` | The watersheds of [HydroBASINS](Concepts#regions) of a level (1 to 12) in a box, to choose them on a map (`HYBAS_ID`, `NEXT_DOWN`, `UP_AREA` in km², ...); write any region to a GeoPackage, GeoJSON or shapefile (EPSG:4326, with `name`, `id` 1, 2, ... and the `hybas_id` of the watersheds): they compute in Earth Engine | GeoJSON; path |
-| `find_burnt_areas(region=None, country=None, start=None, end=None, min_area_ha=None, limit=50)` | Burnt areas of EFFIS that touch a region (from 2016) or in a country (`'ES'`, `'PT'`; from 2000), the largest first ([official perimeters](Concepts#official-perimeters)) | list (`effis_id`, `firedate`, `finaldate`, `area_ha`, `country`, `province`, `commune`, `lastupdate`, `region`) |
+| `find_burnt_areas(region=None, country=None, start=None, end=None, min_area_ha=None, limit=50)` | Burnt areas of EFFIS that touch a region or in a country (`'ES'`, `'PT'`), from 2000, the largest first; a `coverage.BurntAreasWarning` says the years that could not be searched ([official perimeters](Concepts#official-perimeters)) | list (`effis_id`, `firedate`, `finaldate`, `area_ha`, `country`, `province`, `commune`, `lastupdate`, `region`) |
 | `time_series(region, variable, sensor, start, end, step, metric, stat, ..., doy, interannual, other_variable, other_sensor, ylim, other_ylim)` | Time series; with `doy`, by the days of the year: a line per year or, with `interannual` or `other_variable`, the seasonal profile of one or two variables, on two y axes | `rows`, `csv`, `chart`, `scale`, `unit`, `title`; with the profile, also `profile`, `variables`, `units`, `ylim`, `other_ylim` |
 | `map_layer(region, variable, sensor, start, end, metric, temporal, ..., vmin, vmax, percentiles)` | Map tiles | `url`, `min`, `max`, `palette`, `stretch` (of a categorical layer, `classes`, the legend of its classes in the region), `bounds`, `thumbnail` (`None`, and the reason in `thumbnail_error`, if Earth Engine cannot make the PNG preview in 5 minutes: the tiles are the map) |
 | `rgb_map(...)`, `has_rgb(variable, sensor)` | Tiles of the true colour of the same images and pixels as `map_layer`; whether a variable has it | `url`, `bands`, `min`, `max`, `stretch`, `bounds`, `thumbnail`; `True` or `False` |

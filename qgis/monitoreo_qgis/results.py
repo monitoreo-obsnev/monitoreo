@@ -64,13 +64,15 @@ COMPARISON_COLUMNS = [('region', 'Region'), ('label', 'Part of the year'), ('ref
                       ('n_reference', 'Years of the reference'), ('n_other', 'Years of the other'),
                       ('coverage_reference', 'Coverage (reference)'), ('coverage_other', 'Coverage (other)')]
 BURN_COLUMNS = [('region', 'Region'), ('label', 'Class (USGS)'), ('dnbr_min', 'dNBR from'), ('dnbr_max', 'dNBR to'),
-                ('ha', 'Hectares')]
+                ('ha', 'Hectares'), ('no_data_ha', 'Hectares without data'), ('no_data_percent', '% without data')]
 RBR_COLUMNS = [('region', 'Region'), ('mean', 'Mean'), ('median', 'Median'), ('std', 'Standard deviation'),
                ('cv', 'Coefficient of variation (%)'), ('p10', 'Percentile 10'), ('p90', 'Percentile 90'),
-               ('min', 'Minimum'), ('max', 'Maximum'), ('ha', 'Hectares with values')]
+               ('min', 'Minimum'), ('max', 'Maximum'), ('ha', 'Hectares with values'),
+               ('no_data_ha', 'Hectares without data'), ('no_data_percent', '% without data')]
 # the RdNBR: the hectares of the classes of Miller & Thode 2007 and, under them, its statistics (those of the RBR)
 RDNBR_COLUMNS = [('region', 'Region'), ('label', 'Class (Miller & Thode 2007)'), ('rdnbr_min', 'RdNBR from'),
-                 ('rdnbr_max', 'RdNBR to'), ('ha', 'Hectares')]
+                 ('rdnbr_max', 'RdNBR to'), ('ha', 'Hectares'), ('no_data_ha', 'Hectares without data'),
+                 ('no_data_percent', '% without data')]
 AREA_COLUMNS = [('region', 'Region'), ('date', 'Date'), ('label', 'Class'), ('group_label', 'Biome'), ('from_label', 'From (first year)'),
                 ('to_label', 'To (other year)'), ('landcover', 'Land cover'), ('value_from', 'From'),
                 ('value_to', 'To'), ('ha', 'Hectares'), ('percent', '% of the area with classes'), ('by_chance_ha', 'Hectares expected by chance'),
@@ -618,7 +620,14 @@ def save_parameters(dialog, res, p):
 def burn_text(res):
 	"""What the window of the burn severity RES says over its table: the burned area of each region (dNBR), how the
 	RBR is computed, or how the RdNBR is computed and the changed area of each region (RdNBR)."""
-	return _burn_text(res) + perimeter_text(res)
+	return _burn_text(res) + _no_data_text(res) + perimeter_text(res)
+
+
+def _no_data_text(res):
+	"""The hectares without data of each region of the burn severity RES: in no class nor in the burned area."""
+	from monitoreo import fire
+	lines = [x for x in fire.no_data_lines(res) if x[1] != '0 ha']
+	return ' · without data: ' + ', '.join(f'{region}: {text}' if len(fire.no_data_of(res)) > 1 else text for region, text in lines) if lines else ''
 
 
 def perimeter_text(res):

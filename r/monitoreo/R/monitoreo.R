@@ -1349,9 +1349,10 @@ mo_url <- function(url, layer = NULL, filter = NULL, name_field = NULL, dissolve
 
 #' Burnt areas of EFFIS
 #'
-#' The burnt areas of the European Forest Fire Information System (EFFIS) that touch a region (its bounding box is asked
-#' to EFFIS; from 2016) or that are in a country (from 2000), the largest first. A region that is only a country is the
-#' same as \code{country}. Their official perimeter is the region \code{mo_effis(effis_id)}.
+#' The burnt areas of the European Forest Fire Information System (EFFIS, from 2000) that touch a region or that are in a
+#' country, the largest first. A region that is only a country is the same as \code{country}. EFFIS only finds by place those
+#' from 2016: the earlier ones are asked by country, which takes some seconds more. Their official perimeter is the region
+#' \code{mo_effis(effis_id)}.
 #'
 #' @param region a region (see \link{regions}), or NULL with \code{country}.
 #' @param country two-letter code of a country, e.g. \code{"ES"} or \code{"PT"}.
@@ -1359,7 +1360,8 @@ mo_url <- function(url, layer = NULL, filter = NULL, name_field = NULL, dissolve
 #' @param min_area_ha the burnt areas of at least these hectares.
 #' @param limit maximum number of burnt areas.
 #' @return A data.frame: effis_id, firedate, finaldate, area_ha, country, province, commune, lastupdate; its
-#'   attributes references and credits say how to cite them.
+#'   attributes references and credits say how to cite them, and its attribute warnings (also R warnings), the years
+#'   that could not be searched.
 #' @references San-Miguel-Ayanz, J., Schulte, E., Schmuck, G., Camia, A., Strobl, P., Liberta, G., et al. (2012).
 #'   Comprehensive monitoring of wildfires in Europe: The European Forest Fire Information System (EFFIS). In
 #'   Approaches to managing disaster: Assessing hazards, emergencies and disaster impacts. InTech.
@@ -1371,9 +1373,12 @@ mo_url <- function(url, layer = NULL, filter = NULL, name_field = NULL, dissolve
 #' }
 #' @export
 mo_burnt_areas <- function(region = NULL, country = NULL, start = NULL, end = NULL, min_area_ha = NULL, limit = 50) {
-  rows <- services()$find_burnt_areas(region, country, start, end, min_area_ha, as.integer(limit))
-  rows <- lapply(rows, function(r) { r$region <- NULL; r })
+  found <- with_init(do.call(reticulate::import("monitoreo.coverage", convert = TRUE)$noted,
+                             list(python_module(services())$find_burnt_areas, region, country, start, end, min_area_ha,
+                                  as.integer(limit))))
+  rows <- lapply(found[[1]], function(r) { r$region <- NULL; r })
   refs <- reticulate::import("monitoreo.references")$cite("find_burnt_areas", list(region = region))
+  refs$warnings <- found[[2]]
   cited(rows_df(rows), refs)
 }
 
@@ -4271,7 +4276,9 @@ mo_download_comparison <- function(region, variable = NULL, sensor = NULL, start
 #' @param largest with \code{perimeter}: \code{TRUE} for only the largest burned patch.
 #' @return A data.frame of the hectares of each class by region (region, class, label, dnbr_min, dnbr_max, ha; RdNBR:
 #'   region, class, label, rdnbr_min, rdnbr_max, ha) or, for the RBR, of the statistics of the index by region (region,
-#'   mean, median, std, cv (coefficient of variation, \%), p10, p90, min, max, ha), with the attributes burned_ha (hectares burned by region: dNBR >= 0.1; for
+#'   mean, median, std, cv (coefficient of variation, \%), p10, p90, min, max, ha); in all of them, no_data_ha and no_data_percent, the
+#'   hectares of the region without data in one of the periods or in both, and their percentage (the same in all its rows: those
+#'   hectares are in no class, and from 5 \% a warning says so); with the attributes burned_ha (hectares burned by region: dNBR >= 0.1; for
 #'   the RdNBR, those that changed, RdNBR >= 0.069, the classes "Low severity" to "High severity"; none for the RBR),
 #'   stats (RdNBR: the statistics of the RdNBR by region, with the columns of those of the RBR), legend (dNBR and
 #'   RdNBR: the classes with the colours of their maps, value, label, color and their limits, to draw the band severity

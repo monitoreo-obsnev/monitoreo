@@ -133,7 +133,7 @@ sobre la ortofoto (`basemap: pnoa`) es su primer mapa sobre la ortofoto del PNOA
   de severidad de un incendio: las del USGS con el dNBR, o las de Miller y Thode (2007) con el RdNBR (ver
   [Conceptos](Conceptos#rdnbr-dnbr-relativo-miller-y-thode-2007)), cada una con su color, como su mapa. El RBR, que
   no tiene clases, es una tabla de sus estadísticos en cada región (media, mediana, percentiles 10 y 90, mínimo, máximo
-  y hectáreas). Cada gráfico tiene su tabla, se descarga en PNG o SVG y muestra los valores al pasar el ratón.
+  y hectáreas). Las hectáreas sin datos de la región, si el CSV las tiene, van en su propia cifra. Cada gráfico tiene su tabla, se descarga en PNG o SVG y muestra los valores al pasar el ratón.
 - El método y las secciones del informe, las descargas (GeoTIFF, CSV, gráficos, PDF) y, en cada resultado, **cómo se
   calculó**: la herramienta, la llamada equivalente en Python y sus argumentos. Los datos de
   Earth Engine por su ID se nombran por su ID y su banda o, con varias bandas combinadas, por su suma o su media

@@ -344,15 +344,74 @@ def perimeter_rows(features):
 	        for f in features]
 
 
+NO_DATA_WARNED = 0.05  # the share of a region without data from which the burn severity warns (no_data_warning)
+
+
+def no_data(groups):
+	"""(GROUPS, an Earth Engine grouped sum of hectares, without the class of the pixels without data, classes.NO_DATA;
+	{no_data_ha, no_data_percent}: the hectares of those and their percentage of the region, None without area)."""
+	from . import classes
+	ha = {int(g['class']): g['sum'] for g in groups or []}
+	none = ha.get(classes.NO_DATA, 0.0)
+	return [g for g in groups or [] if int(g['class']) != classes.NO_DATA], no_data_share(none, sum(ha.values()))
+
+
+def no_data_share(none, total):
+	"""{no_data_ha: NONE, no_data_percent: its percentage of TOTAL hectares (None without area)}."""
+	return {'no_data_ha': none, 'no_data_percent': 100 * none / total if total else None}
+
+
+def no_data_of(result):
+	"""{region: (hectares without data, their percentage of the region, the hectares of the region)} of the answer RESULT of
+	burn_severity, from the rows of its table; {} in an answer without them (of a version before them)."""
+	out = {}
+	for r in result.get('classes') or result.get('stats') or []:
+		ha, percent = r.get('no_data_ha'), r.get('no_data_percent')
+		if ha is not None and percent is not None:
+			key = str(r.get('region'))
+			have = sum(q.get('ha') or 0.0 for q in (result.get('classes') or result.get('stats')) if str(q.get('region')) == key)
+			out[key] = (ha, percent, have + ha)
+	return out
+
+
+def no_data_lines(result):
+	"""[(region, text)] of the area without data of the answer RESULT of burn_severity: «842.1 ha of 2,305.7 ha (37%)», «0 ha»."""
+	from . import coverage
+	return [(region, f'{ha:,.1f} ha of {total:,.1f} ha ({coverage.no_data_percent(percent)})' if ha else '0 ha')
+	        for region, (ha, percent, total) in no_data_of(result).items()]
+
+
+def no_data_warning(result, filters=(), stripes=False):
+	"""The text of the warning of the regions of the answer RESULT of burn_severity without data in NO_DATA_WARNED of them or more, or
+	None. FILTERS: the names of its pixel filters; STRIPES: whether it has images of Landsat 7 after May 2003."""
+	from . import coverage
+	low = [(r, ha, pct, total) for r, (ha, pct, total) in no_data_of(result).items() if pct >= 100 * NO_DATA_WARNED]
+	if not low:
+		return None
+	names = '; '.join(f'{r} ({coverage.no_data_percent(pct)}, {ha:,.0f} of its {total:,.0f} ha)' for r, ha, pct, total in low[:5]) + (
+		f'; and {len(low) - 5} more' if len(low) > 5 else '')
+	why = [f"the pixel filter{'s' if len(filters) > 1 else ''} ({', '.join(filters)}) removed every image there"] if filters else []
+	why += ['the images of Landsat 7 have stripes without data'] if stripes else []
+	why += ['there is no image']
+	what = ('The hectares of each class, the burned area and its perimeter' if result.get('perimeter') else
+	        'The hectares of each class and the burned area') if result.get('classes') else 'The statistics'
+	return (f"The burn severity has no data in a part of: {names}, in one of the two periods or in both: {', or '.join(why)}. {what} "
+	        'are those of the rest, not of the whole region: more may have burnt there. '
+	        + ('Where it has no data at all, 0 ha does not mean that nothing burnt. ' if any(x[2] >= 99.95 for x in low) else '')
+	        + 'Longer periods, another sensor or fewer pixel filters may give more data.')
+
+
 def table(groups, region, index='dNBR'):
-	"""Rows [{region, class, label, <key>_min, <key>_max, ha}] (key: dnbr for the dNBR, rdnbr for the RdNBR) of every
-	class of INDEX, from the GROUPS of an Earth Engine grouped sum of hectares ([{'class', 'sum'}])."""
+	"""Rows [{region, class, label, <key>_min, <key>_max, ha, no_data_ha, no_data_percent}] (key: dnbr for the dNBR, rdnbr for
+	the RdNBR) of every class of INDEX, from the GROUPS of an Earth Engine grouped sum of hectares ([{'class', 'sum'}]), with the
+	hectares without data of the region and their percentage in each row (see no_data)."""
 	c = _classes(index)
 	key = c['key']
-	ha = {int(g['class']): g['sum'] for g in groups or []}
+	groups, none = no_data(groups)
+	ha = {int(g['class']): g['sum'] for g in groups}
 	rows = []
 	for cls, _, label in c['classes']:
 		low, high = limits(cls, index)
 		rows.append({'region': region, 'class': cls, 'label': label, f'{key}_min': low, f'{key}_max': high,
-		             'ha': ha.get(cls, 0.0)})
+		             'ha': ha.get(cls, 0.0), **none})
 	return rows

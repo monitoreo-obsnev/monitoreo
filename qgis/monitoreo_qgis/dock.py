@@ -2157,6 +2157,12 @@ class MonitorEODock(QDockWidget):
 		el.addWidget(b)
 		el.addWidget(InfoButton(HELP['effis']))
 		f.addRow(self.effis_row)
+		self.effis_ids = QLineEdit()  # for a fire whose ID is known (e.g. of a report), anywhere
+		self.effis_ids.setPlaceholderText(tr('or its ID: 203085 (several: 203085, 50364)'))
+		self.effis_ids.setToolTip(tr('The ID of a burnt area of EFFIS, or several with commas (one region): press Enter to choose it and move the '
+		                             'map to it'))
+		self.effis_ids.editingFinished.connect(self.choose_effis)
+		f.addRow(self.effis_ids)
 		self.effis = QComboBox()
 		f.addRow(tr('Burnt area'), self.effis)
 		self.effis_label = f.labelForField(self.effis)
@@ -3271,7 +3277,7 @@ class MonitorEODock(QDockWidget):
 		for widgets, shown in (((self.wdpa_row, self.wdpa_field, self.wdpa_label), kind == 'wdpa'),
 		                       ((self.admin_row, self.admin_field, self.admin_label), kind == 'admin'),
 		                       ((self.sea_row, self.sea, self.sea_label), kind == 'sea'),
-		                       ((self.effis_row, self.effis, self.effis_label), kind == 'effis'),
+		                       ((self.effis_row, self.effis_ids, self.effis, self.effis_label), kind == 'effis'),
 		                       ((self.ems_row, self.ems_product, self.ems_label), kind == 'ems'),
 		                       ((self.country_field, self.country_label), kind == 'country')):
 			for w in widgets:
@@ -3622,6 +3628,7 @@ class MonitorEODock(QDockWidget):
 			self.add_choice(self.sea, v, f'{seas.name_of(v)} (MRGID {v})')
 		elif kind == 'effis':  # one burnt area, or several as one entry of the list
 			ids = v if isinstance(v, list) else [v]
+			self.effis_ids.clear()
 			self.add_choice(self.effis, v, f"EFFIS {', '.join(map(str, ids))} (from the parameters: Search lists them)")
 		elif kind == 'ems':
 			self.ems_code.setText(v['code'])
@@ -4293,8 +4300,9 @@ class MonitorEODock(QDockWidget):
 				raise ValueError('write the ISO3 code of the country (e.g. ESP)')
 			return {'country': code}
 		if kind == 'effis':
+			self.choose_effis()  # an ID just written, without Enter
 			if self.effis.currentData() is None:
-				raise ValueError('search for a burnt area of EFFIS and choose it in the list')
+				raise ValueError('search for a burnt area of EFFIS and choose it in the list, or write its ID')
 			return {'effis_id': self.effis.currentData()}
 		if kind == 'ems':
 			region = {'ems': self.ems_code.text().strip().upper()}
@@ -5239,6 +5247,48 @@ class MonitorEODock(QDockWidget):
 		self.admin_added.put([admin_name(text) for text, _ in self.admin_units])
 		self.refresh_titles()
 
+	def choose_effis(self):
+		"""Choose the burnt area of EFFIS of the ID written (or those of several, as one region), at once; then its place, first
+		day and hectares come from EFFIS, without Earth Engine, and the map moves to it. An ID that EFFIS does not have
+		leaves the list, and the one chosen before it comes back."""
+		text = self.effis_ids.text().strip()
+		if not text:
+			return
+		if not re.fullmatch(r'\d+(?:[\s,;]+\d+)*[\s,;]*', text):
+			self.effis_ids.clear()
+			self.message(f'Burnt area: its ID is a number, or several with commas (203085, 50364), not "{text}"', 'Warning')
+			return
+		ids = list(dict.fromkeys(int(i) for i in re.findall(r'\d+', text)))
+		value = ids[0] if len(ids) == 1 else ids
+		self.effis_ids.clear()  # taken: it is the one chosen in the list
+		before = self.effis.currentData()
+		self.add_choice(self.effis, value, f"EFFIS {', '.join(map(str, ids))}")
+
+		def find():
+			try:
+				return perimeters.burnt_areas_of(ids)
+			except ValueError as e:  # no such burnt area, or EFFIS does not answer
+				return str(e)
+
+		def done(found):
+			i = item_index(self.effis, value)
+			if isinstance(found, str):
+				if i >= 0:
+					chosen = i == self.effis.currentIndex()
+					self.effis.removeItem(i)
+					if chosen:  # the one before it, or none: never another one of the list
+						self.effis.setCurrentIndex(item_index(self.effis, before) if before is not None and before != value else -1)
+				self.message(f'Burnt area: {found}', 'Warning', 10)
+				return
+			if i >= 0:
+				self.effis.setItemText(i, ' + '.join(effis_item(a)[0] for a in found))
+			boxes = [a['bounds'] for a in found if a.get('bounds')]
+			if boxes and i == self.effis.currentIndex():
+				self.zoom_to(QgsRectangle(min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes),
+				                          max(b[3] for b in boxes)), QgsCoordinateReferenceSystem('EPSG:4326'))
+
+		self.run_task('Burnt area of EFFIS', find, done, ee=False)
+
 	def search_effis(self):
 		"""The burnt areas of EFFIS that touch the map extent (that began in the year written, of at least the
 		hectares written), the largest first, in the list Burnt area: from the services of EFFIS, without Earth
@@ -5259,15 +5309,20 @@ class MonitorEODock(QDockWidget):
 		bbox = [r.xMinimum(), r.yMinimum(), r.xMaximum(), r.yMaximum()]
 		dates = (f'{year}-01-01', f'{year}-12-31') if year else (None, None)
 
-		def done(found):
+		def done(result):
+			found, notes = result
 			self.effis.clear()
 			for a in found:
 				self.effis.addItem(*effis_item(a))
-			self.message(f'{counted(len(found), "burnt area", "burnt areas")} of EFFIS in the map extent' if found else
-			             'No burnt area of EFFIS in the map extent: move the map or change the year', 'Info', 4)
+			text = f'{counted(len(found), "burnt area", "burnt areas")} of EFFIS in the map extent' if found else \
+				'No burnt area of EFFIS in the map extent: move the map, change the year or write its ID'
+			if notes:  # the years that could not be searched
+				self.message('<br>'.join([tr(text)] + [esc(n) for n in notes]), 'Warning', 15)
+			else:
+				self.message(text, 'Info', 4)
 
-		self.run_task('Search burnt areas (EFFIS)', lambda: services.find_burnt_areas(
-			{'bbox': bbox}, start=dates[0], end=dates[1], min_area_ha=least, limit=50), done, ee=False)
+		self.run_task('Search burnt areas (EFFIS)', lambda: coverage.noted(
+			services.find_burnt_areas, {'bbox': bbox}, start=dates[0], end=dates[1], min_area_ha=least, limit=50), done, ee=False)
 
 	def search_seas(self):
 		"""The oceans and seas with the text in their name (in English, any case and accents; or an MRGID), in the list

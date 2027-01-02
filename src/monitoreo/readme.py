@@ -351,7 +351,13 @@ COLUMNS_ANOMALIES = {
 	'intensity': 'sum of the z of the episode',
 	'mean_z': 'mean z of the episode',
 }
+COLUMNS_BURN = {  # burn_severity: the part of the region that its hectares do not count, the same in all the rows of a region
+	'no_data_ha': 'hectares of the region without data in one of the two periods or in both (clouds and other filters, stripes of '
+	              'Landsat 7, no image): they are in no class, and they may have burnt',
+	'no_data_percent': 'no_data_ha as a percentage of the region (of the pixels that the conditions of where keep)',
+}
 COLUMNS_RDNBR = {
+	**COLUMNS_BURN,
 	'class': 'severity class of Miller & Thode 2007, their Table 4 (0 unchanged; 1 low; 2 moderate; 3 high)',
 	'label': 'name of the severity class',
 }
@@ -589,6 +595,7 @@ def text(tool, args, result, computed=None):
 			header = _csv_header(f)
 			columns = dict(COLUMNS, **COLUMNS_PROFILE) if profile and 'n_years' in header else \
 				dict(COLUMNS, **COLUMNS_RDNBR) if 'rdnbr_min' in header else \
+				dict(COLUMNS, **COLUMNS_BURN) if 'no_data_percent' in header else \
 				dict(COLUMNS, **COLUMNS_LANDCOVER_ZONES) if tool in ZONED and \
 				isinstance(given.get('zones'), dict) and given['zones'].get('landcover') else \
 				dict(COLUMNS, **COLUMNS_CLASS_ZONES) if tool in ZONED and _class_zones(given) else \

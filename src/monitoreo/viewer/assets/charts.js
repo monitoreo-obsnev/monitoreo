@@ -16,7 +16,7 @@ MO.chart = (() => {
 		'value_from', 'value_to', 'year', 'zone', 'zone_from', 'zone_to', 'zone_ha', 'zone_percent', 'p25', 'p50', 'p75', 'p5', 'p95', 'distance_m',
 		'lon', 'lat', 'elevation', 'n_pixels', 'doy', 'n_years', 'mode', 'group', 'count', 'n_ratio', 'r1', 'p_ar1', 'phi', 'p_change', 'change_year',
 		'slope_until', 'p_until', 'value_until', 'slope_since', 'p_since', 'value_since', 'step_year', 'slope_other', 'p_other', 'observations', 'observations_all',
-		'coverage', 'coverage_reference', 'coverage_other', 'partial', 'low_coverage', 'no_data_ha', 'by_chance_ha', 'reference_median', 'reference_mad', 'S95', 'minimum_effect', 'impact', 'impact_pct', 'impact_mad',
+		'coverage', 'coverage_reference', 'coverage_other', 'partial', 'low_coverage', 'no_data_ha', 'no_data_percent', 'by_chance_ha', 'reference_median', 'reference_mad', 'S95', 'minimum_effect', 'impact', 'impact_pct', 'impact_mad',
 		'DIT_years', 'RRT_years', 'RET_years', 'recovered_pct', 'z_min_first_year', 'z_max_first_year',
 		'steps_abs_z_over_2_after', 'sen_before', 'p_before', 'sen_after', 'p_after', 'amplitude_before',
 		'amplitude_after', 'gaps', 'equilibrium']);  // those of the recovery (services.RECOVERY_COLUMNS)
@@ -42,7 +42,7 @@ MO.chart = (() => {
 		other_metric: 'Otra métrica', slope_other: 'Pendiente con ella', p_other: 'p con ella',
 		observations: 'Observaciones válidas por píxel con datos', observations_all: 'Observaciones válidas por píxel de la región', coverage: 'Cobertura',
 		coverage_reference: 'Cobertura (ref.)', coverage_other: 'Cobertura (otro)', partial: 'Paso incompleto (1)',
-		no_data_ha: 'Hectáreas sin datos', by_chance_ha: 'Hectáreas esperadas por azar', low_coverage: 'Ve menos región, o menos días, que los demás pasos (1)',
+		no_data_ha: 'Hectáreas sin datos', no_data_percent: '% sin datos', by_chance_ha: 'Hectáreas esperadas por azar', low_coverage: 'Ve menos región, o menos días, que los demás pasos (1)',
 		series: 'Serie', direction: 'Cambio', reference_median: 'Mediana de referencia', reference_mad: 'MAD de referencia',
 		S95: 'S95', minimum_effect: 'Efecto mínimo', impact: 'Impacto', impact_pct: 'Impacto (%)', impact_mad: 'Impacto (MAD)',
 		tINF: 'tINF', DIT_years: 'DIT (años)', tREF: 'tREF', RRT_years: 'RRT (años)', tEQ: 'tEQ', RET_years: 'RET (años)',
@@ -74,7 +74,7 @@ MO.chart = (() => {
 		other_metric: 'Other metric', slope_other: 'Slope with it', p_other: 'p with it',
 		observations: 'Valid observations per pixel with data', observations_all: 'Valid observations per pixel of the region', coverage: 'Coverage',
 		coverage_reference: 'Coverage (ref.)', coverage_other: 'Coverage (other)', partial: 'Incomplete step (1)',
-		no_data_ha: 'Hectares without data', by_chance_ha: 'Hectares expected by chance', low_coverage: 'Sees less of the region, or of its days, than the other steps (1)',
+		no_data_ha: 'Hectares without data', no_data_percent: '% without data', by_chance_ha: 'Hectares expected by chance', low_coverage: 'Sees less of the region, or of its days, than the other steps (1)',
 		series: 'Series', direction: 'Change', reference_median: 'Reference median', reference_mad: 'Reference MAD',
 		S95: 'S95', minimum_effect: 'Minimum effect', impact: 'Impact', impact_pct: 'Impact (%)', impact_mad: 'Impact (MAD)',
 		tINF: 'tINF', DIT_years: 'DIT (years)', tREF: 'tREF', RRT_years: 'RRT (years)', tEQ: 'tEQ', RET_years: 'RET (years)',
@@ -95,7 +95,7 @@ MO.chart = (() => {
 			'n_ratio', 'r1', 'other_metric', 'slope_other', 'p_other', 'p_change', 'change_year', 'slope_until', 'p_until', 'slope_since', 'p_since', 'step_year'],
 		comparison: ['region', 'label', 'reference', 'other', 'difference', 'std_reference', 'std_other', 'n_reference',
 			'n_other', 'coverage_reference', 'coverage_other'],
-		burn_severity: ['region', 'label', 'class', 'dnbr_min', 'dnbr_max', 'rdnbr_min', 'rdnbr_max', 'ha'],
+		burn_severity: ['region', 'label', 'class', 'dnbr_min', 'dnbr_max', 'rdnbr_min', 'rdnbr_max', 'ha', 'no_data_ha', 'no_data_percent'],
 		areas: ['region', 'date', 'label', 'group_label', 'landcover', 'value_from', 'value_to', 'ha', 'percent', 'by_chance_ha', 'coverage', 'no_data_ha',
 			'n_images', 'partial', 'low_coverage'],
 		transitions: ['region', 'from_label', 'to_label', 'ha', 'percent'],
@@ -113,7 +113,7 @@ MO.chart = (() => {
 	const HEADS = {doy_profile: {label: L('Step of the year', 'Paso del año')}};
 	// the statistics of the RBR of each region (burn_severity with the index RBR, without classes): a table, with the
 	// standard deviation and the coefficient of variation (RBR_BASE: those of the reports published before them)
-	const RBR_STATS = ['region', 'mean', 'median', 'std', 'cv', 'p10', 'p90', 'min', 'max', 'ha'];
+	const RBR_STATS = ['region', 'mean', 'median', 'std', 'cv', 'p10', 'p90', 'min', 'max', 'ha', 'no_data_ha', 'no_data_percent'];
 	const RBR_BASE = ['region', 'mean', 'median', 'p10', 'p90', 'min', 'max', 'ha'];
 	// the numbers and the dates of the charts in the language of the page (in Spanish 0,25 and 1.234; ene, feb...)
 	const LOCALE = MO.es ? {decimal: ',', thousands: '.', grouping: [3], currency: ['', ' €'], minus: '−'} :
@@ -989,6 +989,17 @@ MO.chart = (() => {
 		return (r) => of.get(r);
 	}
 
+	// The hectares without data of the regions of ROWS (the same in all the rows of a region), a tile of burnTiles; none in the
+	// CSVs written before them
+	function noDataTile(rows) {
+		const of = new Map(rows.filter((r) => Number.isFinite(r.no_data_ha)).map((r) => [r.region, r.no_data_ha]));
+		if (!of.size) return [];
+		const none = [...of.values()].reduce((a, b) => a + b, 0);
+		const total = none + rows.reduce((s, r) => s + (r.ha || 0), 0);
+		return [el('div', {class: 'stat'}, el('div', {class: 'label'}, L('Without data: not in the other figures', 'Sin datos: no está en las demás cifras')),
+			el('div', {class: 'value'}, `${MO.round(none)} ha` + (none && total ? ` (${MO.num(Math.round(1000 * none / total) / 10)} %)` : '')))];
+	}
+
 	function burnTiles(rows, result) {
 		const sum = (f) => rows.filter(f).reduce((s, r) => s + (r.ha || 0), 0);
 		if (burnIndex(rows, result) === 'RdNBR') {  // the classes of Miller & Thode 2007: unchanged, low, moderate, high
@@ -999,7 +1010,7 @@ MO.chart = (() => {
 				el('div', {class: 'stat'}, el('div', {class: 'label'}, L('Moderate or high severity', 'Severidad moderada o alta')),
 					el('div', {class: 'value'}, `${MO.round(sum((r) => r.class >= 2))} ha`)),
 				el('div', {class: 'stat'}, el('div', {class: 'label'}, L('Unchanged', 'Sin cambios')),
-					el('div', {class: 'value'}, `${MO.round(sum((r) => r.class === 0))} ha`)));
+					el('div', {class: 'value'}, `${MO.round(sum((r) => r.class === 0))} ha`)), ...noDataTile(rows));
 		}
 		return el('div', {class: 'stats'},
 			el('div', {class: 'stat'}, el('div', {class: 'label'}, L(`Burned area (dNBR ≥ ${MO.num(0.1)})`, `Superficie quemada (dNBR ≥ ${MO.num(0.1)})`)),
@@ -1009,7 +1020,7 @@ MO.chart = (() => {
 			el('div', {class: 'stat'}, el('div', {class: 'label'}, L('Unburned', 'No quemada')),
 				el('div', {class: 'value'}, `${MO.round(sum((r) => r.class === 0))} ha`)),
 			el('div', {class: 'stat'}, el('div', {class: 'label'}, L(`Regrowth (dNBR < −${MO.num(0.1)})`, `Rebrote (dNBR < −${MO.num(0.1)})`)),
-				el('div', {class: 'value'}, `${MO.round(sum((r) => r.class < 0))} ha`)));
+				el('div', {class: 'value'}, `${MO.round(sum((r) => r.class < 0))} ha`)), ...noDataTile(rows));
 	}
 
 	// The table of the ROWS of a chart of KIND; that of the recovery metrics, with its main columns (RECOVERY) and a

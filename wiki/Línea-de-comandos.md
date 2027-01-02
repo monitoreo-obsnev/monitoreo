@@ -152,7 +152,9 @@ SITE_ID    NAME                       DESIG                                     
 `VERTICES` es el número de vértices del contorno. Un área con muy pocos para su tamaño lleva `True` en la columna
 `COARSE_OUTLINE`, que solo sale cuando hay alguna: quizá un contorno aproximado ([Regiones](Conceptos#regiones)).
 
-`monitoreo burnt` busca las áreas quemadas de EFFIS en una región (desde 2016) o un país (desde 2000), de mayor a menor; su
+`monitoreo burnt` busca las áreas quemadas de EFFIS en una región o un país, desde 2000, de mayor a menor, y avisa de los años que no
+ha podido buscar. Una región que no es un recuadro (`bbox`) ni un país necesita GDAL para buscar, y usar el perímetro de un incendio, también:
+si falta, la orden lo dice antes de empezar. Su
 [perímetro oficial](Conceptos#perímetros-oficiales) es `--region '{"effis_id": ID}'`, y el de una activación de
 Copernicus EMS, `--region '{"ems": "EMSR375"}'`:
 
@@ -595,19 +597,24 @@ monitoreo burn --region '{"wdpa_id": 389013}' --start 2023-05-15 --end 2023-08-1
 ```
 
 ```
-region    class  label                    dnbr_min  dnbr_max  ha
-El Teide  -2     Enhanced regrowth, high            -0.25     2.8
-El Teide  -1     Enhanced regrowth, low   -0.25     -0.1      517.7
-El Teide  0      Unburned                 -0.1      0.1       17322.1
-El Teide  1      Low severity             0.1       0.27      471.2
-El Teide  2      Moderate-low severity    0.27      0.44      303.6
-El Teide  3      Moderate-high severity   0.44      0.66      74.8
-El Teide  4      High severity            0.66                0.2
+region    class  label                    dnbr_min  dnbr_max  ha       no_data_ha  no_data_percent
+El Teide  -2     Enhanced regrowth, high            -0.25     3.0      1.4         0.0
+El Teide  -1     Enhanced regrowth, low   -0.25     -0.1      602.9    1.4         0.0
+El Teide  0      Unburned                 -0.1      0.1       17416.7  1.4         0.0
+El Teide  1      Low severity             0.1       0.27      422.6    1.4         0.0
+El Teide  2      Moderate-low severity    0.27      0.44      307.6    1.4         0.0
+El Teide  3      Moderate-high severity   0.44      0.66      73.0     1.4         0.0
+El Teide  4      High severity            0.66                0.1      1.4         0.0
 
-El Teide: burned area (dNBR >= 0.1) 849.8 ha
+El Teide: burned area (dNBR >= 0.1) 803.3 ha
+El Teide: without data 1.4 ha of 18,827.2 ha (less than 0.1%)
 
 Burn severity (dNBR, USGS) Sentinel-2 (median) | before 2023-05-15 / 2023-08-14, after 2023-09-15 / 2023-11-30 | pixels of 20 m | CSV severidad.csv | README severidad.README.txt
 ```
+
+`no_data_ha` y `no_data_percent` son las hectáreas de la región sin datos en alguno de los dos periodos, las mismas en todas sus
+filas, y la línea `without data` las resume. Las hectáreas de las clases son solo las del resto: desde el 5 % sin datos sale un
+aviso ([Conceptos](Conceptos#severidad-de-incendios-dnbr)).
 
 `--season MM-DD MM-DD` toma solo esos días de cada año en los dos periodos, y `--water qa` el agua marcada en cada
 imagen en lugar del agua permanente.

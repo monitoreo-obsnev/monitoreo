@@ -1825,8 +1825,11 @@ polygons to Earth Engine simplified by 5 m, and cites them with the credit lines
   named by its place, date and hectares. `find_burnt_areas` finds them in a region
   (`find_burnt_areas({'wdpa_id': 555546231}, start='2016-01-01', min_area_ha=50)`) or in a country
   (`find_burnt_areas(country='PT', start='2022-01-01', end='2022-12-31')`), the largest first: also
-  `monitoreo burnt`, `mo_burnt_areas()`, the MCP server and the assistant. **In a region it finds only the burnt areas
-  from 2016**, the first year that EFFIS serves by place; the earlier ones, from 2000, only in a country. A region that
+  `monitoreo burnt`, `mo_burnt_areas()`, the MCP server and the assistant. EFFIS serves by place only the burnt
+  areas **from 2016**: those of 2000 to 2015 in a region are asked by the countries that it touches, and those whose
+  perimeter touches the region are kept, which takes some seconds more (the fire of Garajonay of 2012, 8639, comes this way). If
+  the period begins before 2000, or EFFIS does not answer for those years, a warning says which years were not searched: an empty
+  list does not prove that there were no fires, and EFFIS lacks some small ones. A region that
   is only a country, `{'country': 'ESP'}`, is asked by its country: the burnt areas that EFFIS records in it, in seconds
   and without its outline, so a fire of the neighbour that crosses the border is not among them, and the final date
   (`finaldate`) is empty. They cite San-Miguel-Ayanz et al. (2012), [doi:10.5772/28441](https://doi.org/10.5772/28441).
@@ -4053,6 +4056,16 @@ and it is drawn with the colors of that practice in the maps, legends and charts
 −2 to 4), `nbr_before` and `nbr_after`. It is advisable that the two periods are from the same time of the year or close
 to the fire: between different seasons, the seasonal change of the vegetation is confused with that of the fire.
 
+**Hectares without data.** A pixel only has a severity if it has data in both periods. The table of the classes and the
+statistics of the RBR and the RdNBR give the hectares that have none (`no_data_ha`) and their percentage of the region
+(`no_data_percent`), the same in every row of the region, and from 5 % a warning. The hectares of the classes and the burned
+area are only those of the rest: more may have burnt. It happens when the filters removed every image (clouds, snow), when
+there is no image, or with Landsat 7, whose images have stripes without data since 31 May 2003. For example, in the fire of
+Garajonay of 2012 (EFFIS 8639), with Landsat 7 and the summers of 2011 and 2013, 1,463.6 ha have a severity and 842.1 have
+none (36.5 %). The missing ones are not zero, nor can they be shared out among the classes without assuming that they burnt like
+the rest. With a condition (`where`), the percentage is that of the pixels that meet it; the water that the water filter removes
+also counts as without data. Try longer periods, another sensor or fewer filters.
+
 Besides the dNBR (`index="dNBR"`, the default), `burn_severity` computes two other indices: the
 [RBR](#rbr-relativized-burn-ratio), continuous, and the [RdNBR](#rdnbr-relative-dnbr-miller-and-thode-2007), the
 relative dNBR of Miller and Thode (2007), with its own classes and also with MODIS.
@@ -4528,7 +4541,7 @@ affected area, the region (e.g. the perimeter of a fire from `burn_severity`), a
   ring are looked for in EFFIS, and a warning gives their IDs ready for `exclude`. In Sierra Bermeja, the fire of 2022
   (203085, 5,042 ha) touches that of 2021: leaving it inside a ring of 6,000 m lowers the annual ET of the control in 2022,
   against the median of 2018-2020, from −11 % to −15 % (MODIS, 188 and 204 pixels). With `exclude: "effis"` all of them are left out and the answer says which; the assistant does it by itself.
-  EFFIS lacks some small fires, and its search by place starts in 2016: when the period starts earlier, a warning says that
+  EFFIS lacks some small fires, and it starts in 2000: when the period starts earlier, a warning says that
   the earlier ones were not looked for. Those before the period are not looked for either, though their land may still be
   recovering: start the period earlier or give their IDs. If EFFIS does not answer, a warning says that nothing was left
   out and the computation goes on. The Earth Engine app cannot ask EFFIS.

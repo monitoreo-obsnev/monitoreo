@@ -162,7 +162,9 @@ HELP = {
 		'<p>Move the map to the fire, write its year if you like (and the least hectares) and press <b>Search</b> (or '
 		'Enter): the list <b>Burnt area</b> brings up to 50 burnt areas of the <a '
 		'href="https://forest-fire.emergency.copernicus.eu/">European Forest Fire Information System</a> (EFFIS, from '
-		'2000) that touch the map extent, the largest first, with their place, first day and hectares. Their '
+		'2000) that touch the map extent, the largest first, with their place, first day and hectares (those before 2016 take '
+		'some seconds more). If you know its <b>ID</b> (e.g. 8639, from a report or from the parameters of another analysis), write it under them and '
+		'press Enter: it is chosen wherever the map is, and the map moves to it; several with commas are one region. Their '
 		'perimeters are downloaded from EFFIS (without Earth Engine) and kept for 7 days; the results over them cite '
 		'EFFIS. In the parameters, <code>{"effis_id": ID}</code>.</p>'
 		+ manual('Concepts#regions'),
@@ -688,7 +690,7 @@ HELP = {
 		'<ul><li><b>effis</b>: leaves out all of them, and the result says which;</li>'
 		'<li>the <b>IDs</b> of burnt areas of EFFIS, with commas: <code>203085, 50364</code>;</li>'
 		'<li>a region in JSON, e.g. <code>{"file": "/path/fires.gpkg"}</code>.</li></ul>'
-		'<p>EFFIS lacks some small fires, and its search by place starts in 2016: check other sources (e.g. the regional '
+		'<p>EFFIS lacks some small fires, and starts in 2000: check other sources (e.g. the regional '
 		'administration) if the control falls with the fire.</p>'
 		+ manual('Concepts#the-control-ring'),
 	'anomaly_reference':

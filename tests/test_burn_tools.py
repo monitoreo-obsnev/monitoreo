@@ -55,7 +55,7 @@ def burn(monkeypatch):
 			            stats=[{'region': 'bbox', 'mean': 0.31234, 'median': 0.29, 'std': 0.2, 'cv': 64.03, 'p10': 0.02,
 			                    'p90': 0.6, 'min': -0.2, 'max': 0.9, 'ha': 1234.56}],
 			            bands=['rbr', 'dnbr', 'nbr_before', 'nbr_after'])
-		classes = fire.table([{'class': 1, 'sum': 600.25}, {'class': 4, 'sum': 1500.0}, {'class': 0, 'sum': 50.0}],
+		classes = fire.table([{'class': 1, 'sum': 600.25}, {'class': 4, 'sum': 1500.0}, {'class': 0, 'sum': 50.0}, {'class': -9999, 'sum': 1000.0}],
 		                     'bbox')
 		return dict(out, index='dNBR', title=title, classes=classes, burned_ha={'bbox': 2100.25},
 		            bands=['dnbr', 'severity', 'nbr_before', 'nbr_after'])
@@ -76,12 +76,12 @@ def test_the_command_line_computes_the_burn_severity(burn, capsys, tmp_path):
 	assert call['index'] == 'dNBR' and call['csv'] == csv and call['path'] == tif and call['where'] is None
 	out = capsys.readouterr().out
 	lines = out.splitlines()
-	assert lines[0].split() == ['region', 'class', 'label', 'dnbr_min', 'dnbr_max', 'ha']
+	assert lines[0].split() == ['region', 'class', 'label', 'dnbr_min', 'dnbr_max', 'ha', 'no_data_ha', 'no_data_percent']
 	assert len([x for x in lines if x.startswith('bbox ')]) == len(fire.SEVERITY)  # every class, also those with 0 ha
 	high = next(x for x in lines if 'High severity' in x).split()
-	assert high[-2:] == ['0.66', '1500.0']  # its lowest dNBR, no highest one (not "None"), and its hectares
+	assert high[-4:] == ['0.66', '1500.0', '1000.0', '31.7']  # its lowest dNBR, no highest one (not "None"), and its hectares
 	assert 'None' not in out
-	assert 'bbox: burned area (dNBR >= 0.1) 2100.2 ha' in out
+	assert 'bbox: burned area (dNBR >= 0.1) 2100.2 ha\nbbox: without data 1,000.0 ha of 3,150.2 ha (32%)' in out
 	assert f'| CSV {csv} | GeoTIFF {tif} | README /tmp/fire.README.txt' in out
 	assert out.rstrip().splitlines()[-1].startswith('Burn severity (dNBR, USGS) Sentinel-2 (median)')
 
@@ -126,7 +126,7 @@ def test_the_command_line_computes_the_rbr(burn, capsys):
 	assert call['where'] == where and call['path'] is None and call['csv'] is None  # no files unless asked
 	out = capsys.readouterr().out
 	# with the standard deviation and the coefficient of variation (%)
-	assert out.splitlines()[0].split() == ['region', 'mean', 'median', 'std', 'cv', 'p10', 'p90', 'min', 'max', 'ha']
+	assert out.splitlines()[0].split() == services.RBR_COLUMNS
 	assert out.splitlines()[1].split() == ['bbox', '0.3123', '0.29', '0.2', '64.03', '0.02', '0.6', '-0.2', '0.9',
 	                                       '1234.6']
 	assert 'burned area' not in out and 'Relativized Burn Ratio (RBR) Landsat' in out
@@ -160,18 +160,18 @@ def test_the_command_line_computes_the_rdnbr(burn, capsys, tmp_path):
 	assert (call['other_start'], call['other_end'], call['csv'], call['path']) == ('2022-07-15', '2022-08-31', csv, tif)
 	out = capsys.readouterr().out
 	lines = out.splitlines()
-	assert lines[0].split() == ['region', 'class', 'label', 'rdnbr_min', 'rdnbr_max', 'ha']
+	assert lines[0].split() == ['region', 'class', 'label', 'rdnbr_min', 'rdnbr_max', 'ha', 'no_data_ha', 'no_data_percent']
 	rows = [x for x in lines if x.startswith('bbox ')]
 	assert [r.split()[1] for r in rows[:len(fire.RDNBR_SEVERITY)]] == [str(c) for c, _, _ in fire.RDNBR_SEVERITY]
-	assert rows[0].split()[2:] == ['Unchanged', '0.069', '50.0']  # no lowest RdNBR
-	assert rows[1].split()[2:] == ['Low', 'severity', '0.069', '0.316', '600.2']
-	assert rows[2].split()[-1] == '0.0'  # moderate: no hectares, still in the table
-	assert rows[3].split()[2:] == ['High', 'severity', '0.641', '1500.0']  # no highest RdNBR
+	assert rows[0].split()[2:] == ['Unchanged', '0.069', '50.0', '0.0', '0.0']  # no lowest RdNBR
+	assert rows[1].split()[2:] == ['Low', 'severity', '0.069', '0.316', '600.2', '0.0', '0.0']
+	assert rows[2].split()[-3:] == ['0.0'] * 3  # moderate: no hectares, still in the table
+	assert rows[3].split()[2:] == ['High', 'severity', '0.641', '1500.0', '0.0', '0.0']  # no highest RdNBR
 	assert 'None' not in out
 	assert f'bbox: changed area (RdNBR >= {fire.RDNBR_BURNED:g}) 2100.2 ha' in out
 	assert 'bbox: changed area (RdNBR >= 0.069) 2100.2 ha' in out and 'burned area' not in out
 	stats = lines.index(next(x for x in lines if x.split()[:2] == ['region', 'mean']))
-	assert lines[stats].split() == ['region', 'mean', 'median', 'std', 'cv', 'p10', 'p90', 'min', 'max', 'ha']
+	assert lines[stats].split() == services.RBR_COLUMNS
 	assert lines[stats + 1].split() == ['bbox', '0.5123', '0.48', '0.35', '68.31', '0.03', '1.1', '-0.4', '1.9',
 	                                    '2150.2']
 	assert f'| CSV {csv} | GeoTIFF {tif} | README /tmp/fire.README.txt' in out

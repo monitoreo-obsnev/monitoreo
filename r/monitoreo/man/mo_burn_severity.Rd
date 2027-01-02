@@ -128,7 +128,9 @@ subtracted from the dNBR (attribute offset).}
 \value{
 A data.frame of the hectares of each class by region (region, class, label, dnbr_min, dnbr_max, ha; RdNBR:
   region, class, label, rdnbr_min, rdnbr_max, ha) or, for the RBR, of the statistics of the index by region (region,
-  mean, median, std, cv (coefficient of variation, \%), p10, p90, min, max, ha), with the attributes burned_ha (hectares burned by region: dNBR >= 0.1; for
+  mean, median, std, cv (coefficient of variation, \%), p10, p90, min, max, ha); in all of them, no_data_ha and no_data_percent, the
+  hectares of the region without data in one of the periods or in both, and their percentage (the same in all its rows: those
+  hectares are in no class, and from 5 \% a warning says so); with the attributes burned_ha (hectares burned by region: dNBR >= 0.1; for
   the RdNBR, those that changed, RdNBR >= 0.069, the classes "Low severity" to "High severity"; none for the RBR),
   stats (RdNBR: the statistics of the RdNBR by region, with the columns of those of the RBR), legend (dNBR and
   RdNBR: the classes with the colours of their maps, value, label, color and their limits, to draw the band severity

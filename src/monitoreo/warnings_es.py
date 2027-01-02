@@ -453,6 +453,21 @@ def _fires(m):
 	        f"que sesga la diferencia; exclúyelo{'' if one else 's'}{' también' if m['too'] else ''} con exclude {m['ids']}")
 
 
+def _burn_no_data(m):
+	named = re.sub(r'\((less than |more than )?([\d.]+)%, (\S+) of its (\S+) ha\)', lambda x: (
+		f"({ {'less than ': 'menos del ', 'more than ': 'más del '}.get(x[1], '')}{x[2]} %, {x[3]} de sus {x[4]} ha)"), m['r'])
+	named = re.sub(r'(?<=\d),(?=\d{3}\b)', '\xa0', named)  # the thousands
+	named = re.sub(r' and (\d+) more$', r' y \1 más', named)
+	why = [_filters(m['f']) + ' todas las imágenes'] if m['f'] else []
+	why += ['las imágenes de Landsat 7 tienen franjas sin datos'] if m['l'] else []
+	what = ('Las estadísticas' if m['w'] == 'The statistics' else
+	        'Las hectáreas de cada clase' + (', la superficie quemada y su perímetro' if 'perimeter' in m['w'] else ' y la superficie quemada'))
+	return (f"La severidad del incendio no tiene datos en una parte de: {named}, en uno de los dos periodos o en los dos: "
+	        + ', o '.join(why + ['no hay imágenes']) + f'. {what} son las del resto, no las de toda la región: allí puede haberse quemado más. '
+	        + ('Donde no hay ningún dato, 0 ha no quiere decir que no se quemara nada. ' if m['z'] else '')
+	        + 'Con periodos más largos, otro sensor o menos filtros de píxeles puede haber más datos.')
+
+
 def _short(m):
 	one = {'pixel': 'un píxel', 'series': 'una serie'}[m['w']]
 	return (f"una referencia de {m['n']} año{'' if m['n'] == '1' else 's'}: el intervalo mediana ± MAD de tan pocos valores es "
@@ -959,9 +974,18 @@ RULES = [  # (the English text whole, a regular expression; the Spanish one, a t
 	(r'the control ring has (?P<n>\d+) pixels with an impact \(fewer than (?P<m>\d+)\): .+',
 	 r'el anillo de control tiene \g<n> píxeles con impacto (menos de \g<m>): muy pocos para su distribución sin la '
 	 'perturbación, así que beyond_null no tiene valores; da un anillo más ancho'),
-	(r'the search of EFFIS by place only has the burnt areas since (?P<y>\d+): .+',
-	 r'la búsqueda de EFFIS por lugar solo tiene las áreas quemadas desde \g<y>: no se han buscado los incendios anteriores dentro '
-	 'del anillo de control; compruébalos en otra fuente'),
+	(r'the search of the other fires in EFFIS only has the burnt areas since (?P<y>\d+): .+',
+	 r'la búsqueda de los otros incendios en EFFIS solo tiene las áreas quemadas desde \g<y>: no se han buscado los incendios '
+	 'anteriores dentro del anillo de control; compruébalos en otra fuente'),
+	(r'The burn severity has no data in a part of: (?P<r>.+), in one of the two periods or in both: (?:the pixel filters? \((?P<f>[^)]+)\) removed '
+	 r'every image there, or )?(?P<l>the images of Landsat 7 have stripes without data, or )?there is no image\. (?P<w>.+?) are those of the rest, '
+	 r'.+? burnt there\. (?P<z>Where .+? burnt\. )?Longer periods, .+', _burn_no_data),
+	(r'EFFIS only has burnt areas since (?P<y>\d+): the earlier years .+',
+	 r'EFFIS solo tiene áreas quemadas desde \g<y>: los años anteriores no se han buscado; búscalos en otra fuente (p. ej. el '
+	 'inventario regional o nacional de incendios)'),
+	(r'EFFIS did not answer for the years before (?P<y>\d+) \((?P<e>.*)\): .+',
+	 r'EFFIS no ha contestado para los años anteriores a \g<y> (\g<e>): solo se han buscado las áreas quemadas desde \g<y>; '
+	 'prueba más tarde'),
 	(r'EFFIS did not give the perimeters of the other fires \((?P<e>.*)\): .+',
 	 r'EFFIS no ha dado los perímetros de los otros incendios (\g<e>): no se han excluido del anillo de control'),
 	(r'the gap of the control ring \((?P<g>\S+) m\) is smaller than the pixel \((?P<s>\S+) m\): .+',

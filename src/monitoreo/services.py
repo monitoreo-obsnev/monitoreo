@@ -1266,13 +1266,24 @@ def level_hint(rows, text, level=1, country=None):
 
 def find_burnt_areas(region=None, country=None, start=None, end=None, min_area_ha=None, limit=50):
 	"""The burnt areas of the European Forest Fire Information System (EFFIS) that touch REGION (any region, see
-	areas.region: its bounding box is asked to EFFIS, then the burnt areas that touch it are kept; from 2016, the first
-	year that EFFIS serves by place) or that are in COUNTRY (its two-letter code, e.g. "ES" or "PT"; from 2000), which
+	areas.region: its bounding box is asked to EFFIS, then the burnt areas that touch it are kept) or that are in COUNTRY
+	(its two-letter code, e.g. "ES" or "PT"), from 2000, which
 	began between START and END (YYYY-MM-DD) and burnt at least MIN_AREA_HA hectares, the largest first, at most LIMIT:
 	[{effis_id, firedate, finaldate, area_ha, country, province, commune, lastupdate, region}]. A REGION that is only a
 	country, {"country": "ESP"}, is the same as COUNTRY: the burnt areas that EFFIS records in it, without Earth Engine.
 	Use the region of each, {"effis_id": ID}, as the region of the other tools; {"ems": "EMSR375"} is the perimeter of
-	an activation of Copernicus EMS (monitoreo.perimeters)."""
+	an activation of Copernicus EMS (monitoreo.perimeters). EFFIS serves by place only the years from 2016: the earlier ones are
+	asked by country, which takes some seconds more. A coverage.BurntAreasWarning says which years could not be searched."""
+	from . import perimeters
+	notes = []
+	rows = _burnt_areas(region, country, start, end, min_area_ha, limit, notes)
+	for text in [n['text'] for n in notes]:
+		coverage._warn(text, coverage.BurntAreasWarning)
+	return rows
+
+
+def _burnt_areas(region, country, start, end, min_area_ha, limit, notes):
+	"""The rows of find_burnt_areas; NOTES gets what could not be searched (perimeters.find_burnt_areas)."""
 	from . import perimeters
 	if region is None and not country:
 		raise ValueError('find_burnt_areas takes a region or a country (its two-letter code, e.g. "ES")')
@@ -1282,18 +1293,22 @@ def find_burnt_areas(region=None, country=None, start=None, end=None, min_area_h
 	if min_area_ha is not None and not math.isfinite(float(min_area_ha)):
 		raise ValueError(f'min_area_ha is a number of hectares, not {min_area_ha!r}')
 	if region is None:
-		return perimeters.find_burnt_areas(country=country, start=start, end=end, min_area_ha=min_area_ha, limit=limit)
+		return perimeters.find_burnt_areas(country=country, start=start, end=end, min_area_ha=min_area_ha, limit=limit,
+		                                   notes=notes)
 	areas.check(region)
 	countries = perimeters.effis_countries(region)
 	if countries:
-		return perimeters.find_burnt_areas(country=countries, start=start, end=end, min_area_ha=min_area_ha, limit=limit)
+		return perimeters.find_burnt_areas(country=countries, start=start, end=end, min_area_ha=min_area_ha, limit=limit,
+		                                   notes=notes)
 	if isinstance(region, dict) and region.get('bbox') is not None and region.get('within') is None:
-		return perimeters.find_burnt_areas(region['bbox'], None, None, start, end, min_area_ha, limit)
+		return perimeters.find_burnt_areas(region['bbox'], None, None, start, end, min_area_ha, limit, notes)
+	areas.need_gdal('Finding the burnt areas that touch a region that is not a bbox nor a country',
+	                ', or give the region as a bbox or a country')  # before Earth Engine and EFFIS
 	geom = areas.region(region).geometry(100)
 	info = ee.Dictionary({'bounds': geom.bounds(100).coordinates(), 'geometry': geom}).getInfo()
 	lons, lats = zip(*info['bounds'][0])
 	return perimeters.find_burnt_areas([min(lons), min(lats), max(lons), max(lats)], info['geometry'], None, start,
-	                                   end, min_area_ha, limit)
+	                                   end, min_area_ha, limit, notes)
 
 
 # Variables ---------------------------------------------------------------------------------------------------------
@@ -2011,8 +2026,9 @@ def _ring(region, ring, analysis_where=None, period=None):
 	fires = {'fires': [], 'excluded': []}
 	fc, feats, ha = _zones(region, dict(opts, exclude=None) if auto else opts)
 	if own:
+		notes = []
 		found = _other_fires(next((f['geometry'] for f in feats if f['properties']['name'] == 'control'), None),
-		                     own + _effis_ids(opts['exclude']), period)
+		                     own + _effis_ids(opts['exclude']), period, notes)
 		out = bool(found and auto and _fires_ready(found))  # else the ring keeps them, and the warning says so
 		if out:
 			opts = dict(opts, exclude={'effis_id': [f['effis_id'] for f in found]})
@@ -2024,7 +2040,8 @@ def _ring(region, ring, analysis_where=None, period=None):
 		                          'of the period' if period and any(period) else 'of any year')
 		if text:
 			coverage._warn(text, coverage.ControlFiresWarning)
-		text = control.effis_since_text((period or (None,))[0]) if found is not None else None
+		text = control.effis_since_text((period or (None,))[0], max((n['since'] for n in notes), default=None)) \
+			if found is not None else None
 		if text:
 			coverage._warn(text, coverage.ControlFiresWarning)
 	gj = {'type': 'FeatureCollection', 'features': [
@@ -2083,10 +2100,11 @@ def _effis_ids(region):
 	return perimeters._ids(region['effis_id'])
 
 
-def _other_fires(geometry, known, period=None):
+def _other_fires(geometry, known, period=None, notes=None):
 	"""The burnt areas of EFFIS that touch GEOMETRY (GeoJSON, the control ring) and began in PERIOD ((start, end); None: any
 	year), without those of the ids KNOWN: [{effis_id, firedate, area_ha}], the largest first; None, with a
-	ControlFiresWarning, when EFFIS does not answer: the ring is computed anyway."""
+	ControlFiresWarning, when EFFIS does not answer: the ring is computed anyway. NOTES gets the years that could not be
+	searched (perimeters.find_burnt_areas)."""
 	from . import perimeters
 	geometry = _polygons(geometry)
 	if not geometry:
@@ -2096,7 +2114,7 @@ def _other_fires(geometry, known, period=None):
 	bounds = [min(p[0] for p in points), min(p[1] for p in points), max(p[0] for p in points), max(p[1] for p in points)]
 	start, end = [str(x)[:10] if x else None for x in (period or (None, None))]
 	try:
-		found = perimeters.find_burnt_areas(bounds, geometry, None, start, end, None, 1000)
+		found = perimeters.find_burnt_areas(bounds, geometry, None, start, end, None, 1000, notes=notes)
 	except Exception as e:  # anything the network, the answer of EFFIS or GDAL do: never the end of the analysis
 		coverage._warn(f'EFFIS did not answer ({str(e)[:200]}): it is not known whether other fires are inside the control '
 		               'ring, and none was looked for to leave it out; look at them with find_burnt_areas', coverage.ControlFiresWarning)
@@ -5782,9 +5800,9 @@ def download_comparison(region, variable=None, sensor=None, start=None, end=None
 	return {**out, **_no_colours(_nothing(fdr_info) if fdr_info else None, 'difference')}
 
 
-BURN_COLUMNS = ['region', 'class', 'label', 'dnbr_min', 'dnbr_max', 'ha']
-RBR_COLUMNS = ['region', 'mean', 'median', 'std', 'cv', 'p10', 'p90', 'min', 'max', 'ha']
-RDNBR_COLUMNS = ['region', 'class', 'label', 'rdnbr_min', 'rdnbr_max', 'ha']
+BURN_COLUMNS = ['region', 'class', 'label', 'dnbr_min', 'dnbr_max', 'ha', 'no_data_ha', 'no_data_percent']
+RBR_COLUMNS = ['region', 'mean', 'median', 'std', 'cv', 'p10', 'p90', 'min', 'max', 'ha', 'no_data_ha', 'no_data_percent']
+RDNBR_COLUMNS = ['region', 'class', 'label', 'rdnbr_min', 'rdnbr_max', 'ha', 'no_data_ha', 'no_data_percent']
 BURN_INDICES = ('dNBR', 'RBR', 'RdNBR')
 # the sensors of each burn index (those of its entries of the catalog: NBR, RBR, RdNBR)
 BURN_SENSORS = {'dNBR': ('Sentinel-2', 'Landsat'), 'RBR': ('Sentinel-2', 'Landsat'),
@@ -5802,8 +5820,11 @@ def burn_severity(region, sensor='Sentinel-2', start=None, end=None, other_start
 	each class are computed by Earth Engine on pixels of RESOLUTION metres (default: those of the data; 1 to 10 km in a
 	large area). Writes the
 	table to CSV and, with PATH, a GeoTIFF with the bands dnbr, severity (class -2 to 4), nbr_before and nbr_after.
-	Returns {'index': 'dNBR', 'classes': [{region, class, label, dnbr_min, dnbr_max, ha}], 'burned_ha': {region:
-	hectares with dNBR >= 0.1}, 'scale', 'title', 'csv', 'file', 'bands', 'grid', 'resolution', 'native_resolution'}.
+	Returns {'index': 'dNBR', 'classes': [{region, class, label, dnbr_min, dnbr_max, ha, no_data_ha, no_data_percent}],
+	'burned_ha': {region: hectares with dNBR >= 0.1}, 'scale', 'title', 'csv', 'file', 'bands', 'grid', 'resolution',
+	'native_resolution'}. no_data_ha and no_data_percent (also in the statistics of the RBR and the RdNBR): the part of the region
+	without data in one of the periods or in both, the same in all its rows, which the hectares and the burned area do not count;
+	from fire.NO_DATA_WARNED (5 %), a coverage.BurnNoDataWarning.
 
 	With INDEX 'RBR', the Relativized Burn Ratio instead: RBR = dNBR / (NBR before + 1.001), with the NBR of the
 	catalog entry RBR (bands B8A and B12 in Sentinel-2, as Silva-Cardoza et al. 2022; NIR and SWIR2 in Landsat),
@@ -5888,8 +5909,8 @@ def burn_severity(region, sensor='Sentinel-2', start=None, end=None, other_start
 	                                                       'period', 'mean', season, quality, res,
 	                                                       {'where': where} if where else {})[2])
 	severity = fire.classify(dnbr)
-	hectares = ee.Image.pixelArea().divide(1e4).addBands(severity).updateMask(dnbr.mask())
-	stats = hectares.reduceRegions(collection=regions, reducer=ee.Reducer.sum().group(1, 'class'), scale=res,
+	kept = variables.mask(spec, regions.geometry(), res)
+	stats = _class_hectares(severity, kept).reduceRegions(collection=regions, reducer=ee.Reducer.sum().group(1, 'class'), scale=res,
 	                               crs=grid.crs, tileScale=4).getInfo()['features']
 	classes = []
 	for f in stats:
@@ -5916,6 +5937,7 @@ def burn_severity(region, sensor='Sentinel-2', start=None, end=None, other_start
 		out.update(file=path, bands=bands)
 	if outline:
 		out.update(_burn_perimeter(dnbr, regions, res, grid.crs, outline))
+	_warn_burn_no_data(spec, out)
 	return out
 
 
@@ -5925,12 +5947,31 @@ _BURN_OUTPUTS = {'mean': 'mean', 'median': 'median', 'std': 'stdDev', 'p10': 'p1
                  'max': 'max'}  # the outputs of fire.stats_reducer
 
 
-def _burn_stats(index, band, regions, scale, crs):
+def _class_hectares(severity, kept=None):
+	"""The ee.Image of the hectares of each pixel and the class of the image SEVERITY, that of the pixels without data
+	(classes.NO_DATA) too, only on the pixels of KEPT (the conditions of where: monitoreo.variable.mask; None: all)."""
+	full = classes.with_no_data(severity.toInt16(), kept)
+	return ee.Image.pixelArea().divide(1e4).updateMask(full.mask()).addBands(full)
+
+
+def _warn_burn_no_data(spec, out):
+	"""Warn of the regions of the answer OUT of burn_severity, of SPEC, with a large part without data (fire.no_data_warning)."""
+	from . import sensors
+	entry = variables.entry_of(spec)
+	text = fire.no_data_warning(out, [f.replace('_', ' ') for f in coverage.removable(spec)],
+	                            entry.get('col') == coverage.LANDSAT and bool(sensors.landsat7(spec.get('quality'))))
+	if text:
+		coverage._warn(text, coverage.BurnNoDataWarning)
+
+
+def _burn_stats(index, band, regions, scale, crs, kept=None):
 	"""The statistics of the burn index INDEX (an ee.Image of the band BAND, rbr or rdnbr) over each feature of REGIONS,
 	with the percentiles of fire.stats_reducer: [{region, mean, median, std, cv, p10, p90, min, max, ha (of the pixels
-	with values)}]."""
-	ha = ee.Image.pixelArea().divide(1e4).updateMask(index.mask()).rename('ha')
-	stats = index.addBands(ha).reduceRegions(
+	with values), no_data_ha, no_data_percent (of the others; only on the pixels of KEPT, the conditions of where, if given)}]."""
+	area = ee.Image.pixelArea().divide(1e4)
+	ha = area.updateMask(index.mask()).rename('ha')
+	every = (area if kept is None else area.updateMask(kept)).rename('every')
+	stats = index.addBands(ha).addBands(every).reduceRegions(
 		collection=regions, reducer=fire.stats_reducer().combine(ee.Reducer.sum(), '', True), scale=scale, crs=crs,
 		tileScale=4).getInfo()['features']
 	rows = []
@@ -5938,7 +5979,8 @@ def _burn_stats(index, band, regions, scale, crs):
 		p = f['properties']
 		rows.append(dict({'region': str(p.get('name'))},
 		                 **{k: composite.value_of(p, k, _BURN_OUTPUTS, f'{band}_') for k in BURN_STATS},
-		                 ha=p.get('ha_sum') or 0.0))
+		                 ha=p.get('ha_sum') or 0.0,
+		                 **fire.no_data_share(max(0.0, (p.get('every_sum') or 0.0) - (p.get('ha_sum') or 0.0)), p.get('every_sum'))))
 	return rows
 
 
@@ -5957,7 +5999,7 @@ def _rbr(region, sensor, start, end, other_start, other_end, metric, season, qua
 	                                             'mean', season, quality, res, {'where': where} if where else {},
 	                                             two_periods=True)[2])
 	rbr = fire.rbr(dnbr, before)
-	rows = _burn_stats(rbr, 'rbr', regions, res, grid.crs)
+	rows = _burn_stats(rbr, 'rbr', regions, res, grid.crs, variables.mask(spec, regions.geometry(), res))
 	title = (f"Relativized Burn Ratio (RBR) {sensor} ({metric}){_kept(where)} | before {spec['period'][0]} / {spec['period'][1]}, "
 	         f"after {other_start} / {other_end}")
 	out = {'index': 'RBR', 'stats': rows, 'scale': res, 'title': title, 'csv': None, 'file': None, 'bands': None,
@@ -5976,6 +6018,7 @@ def _rbr(region, sensor, start, end, other_start, other_end, metric, season, qua
 		out.update(file=path, bands=bands)
 	if outline:
 		out.update(_burn_perimeter(rbr, regions, res, grid.crs, outline))
+	_warn_burn_no_data(spec, out)
 	return out
 
 
@@ -5996,16 +6039,16 @@ def _rdnbr(region, sensor, start, end, other_start, other_end, metric, season, q
 	                                             'period', 'mean', season, quality, res, source, two_periods=True)[2])
 	rdnbr = fire.rdnbr(dnbr, before)
 	severity = fire.classify(rdnbr, 'RdNBR')
-	ha = ee.Image.pixelArea().divide(1e4).updateMask(rdnbr.mask())
-	groups = ha.addBands(severity).reduceRegions(collection=regions, reducer=ee.Reducer.sum().group(1, 'class'),
-	                                              scale=res, crs=grid.crs, tileScale=4).getInfo()['features']
+	kept = variables.mask(spec, regions.geometry(), res)
+	groups = _class_hectares(severity, kept).reduceRegions(
+		collection=regions, reducer=ee.Reducer.sum().group(1, 'class'), scale=res, crs=grid.crs, tileScale=4).getInfo()['features']
 	classes = []
 	for f in groups:
 		classes += fire.table(f['properties'].get('groups'), str(f['properties'].get('name')), 'RdNBR')
 	burned = {}
 	for r in classes:
 		burned[r['region']] = burned.get(r['region'], 0.0) + (r['ha'] if r['class'] >= 1 else 0.0)
-	rows = _burn_stats(rdnbr, 'rdnbr', regions, res, grid.crs)
+	rows = _burn_stats(rdnbr, 'rdnbr', regions, res, grid.crs, kept)
 	col = variables.entry_of(spec)['col']  # MODIS: its product, so that Terra (MOD09GA) and Aqua (MYD09GA) differ
 	product = f" {col.split('/')[-1]}" if str(sensor).lower() == 'modis' else ''
 	title = (f"Burn severity (RdNBR, Miller & Thode 2007) {sensor}{product} ({metric}){_kept(where)} | before {spec['period'][0]} / "
@@ -6028,6 +6071,7 @@ def _rdnbr(region, sensor, start, end, other_start, other_end, metric, season, q
 		out.update(file=path, bands=bands)
 	if outline:
 		out.update(_burn_perimeter(rdnbr, regions, res, grid.crs, outline))
+	_warn_burn_no_data(spec, out)
 	return out
 
 

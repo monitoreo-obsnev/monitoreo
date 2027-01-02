@@ -2496,6 +2496,8 @@ def told_burn(result, limit):
 	for r in result.get('stats') or []:
 		values = ', '.join(f'{k} {r[k]:.3g}' for k in ('mean', 'median', 'p10', 'p90') if isinstance(r.get(k), (int, float)))
 		add(r.get('region'), f"{index} of its {number(r.get('ha'))} ha with data: {values}")
+	for region, text in fire.no_data_lines(result):
+		add(region, f'without data {text}' + ('' if text == '0 ha' else ', not in any of those hectares: say it with them'))
 	patches = result.get('perimeter_patches') or {}
 	for region, ha in (result.get('perimeter_ha') or {}).items():
 		add(region, f"perimeter ({index} of {result.get('burned_min')} or more, without patches under {result.get('min_ha')} ha"

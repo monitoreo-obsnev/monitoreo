@@ -26,6 +26,7 @@ TWO = {'geojson': {'type': 'FeatureCollection', 'features': [
 	{'type': 'Feature', 'properties': {'name': 'east'}, 'geometry': {'type': 'Polygon', 'coordinates': [[[-3.56, 36.86], [-3.50, 36.86], [-3.50, 36.93], [-3.56, 36.93], [-3.56, 36.86]]]}},
 ]}}
 SIERRA_BERMEJA = {'bbox': [-5.23, 36.47, -5.10, 36.57]}  # fire of September 2021
+GARAJONAY = {'bbox': [-17.30, 28.08, -17.20, 28.15]}  # fire of August 2012 in La Gomera
 BAZA = {'bbox': [-2.95, 37.28, -2.75, 37.40]}  # Sierra de Baza: a single image of Landsat 5 in the summer of 2008, none in 2011
 EL_EJIDO = {'bbox': [-2.90, 36.70, -2.70, 36.80]}  # greenhouses: few MODIS LST of good quality in winter
 LAGUNAS = {'bbox': [-3.40, 37.03, -3.33, 37.07]}  # the glacial lakes of Sierra Nevada, below the Mulhacén
@@ -340,6 +341,14 @@ CASES = {
 	'burn_rdnbr_modis_aqua': {'kind': 'burn_rdnbr', 'region': SIERRA_BERMEJA, 'after': ['2021-09-20', '2021-10-31'],
 	                          'sensor': 'Modis', 'collection': 'MODIS/061/MYD09GA',
 	                          'spec': {'ref': 147, 'period': ['2021-07-15', '2021-08-31'], 'metric': 'median'}},
+	# the pixels without data: Landsat 7 alone (the summers of 2011 and 2013 in La Gomera), with the stripes of its broken
+	# scan line corrector; of those that a condition keeps, in the second
+	'burn_no_data': {'kind': 'burn_rdnbr', 'region': GARAJONAY, 'after': ['2013-06-01', '2013-09-30'], 'sensor': 'Landsat', 'warned': True,
+	                 'spec': {'ref': 145, 'period': ['2011-06-01', '2011-09-30'], 'metric': 'median', 'quality': {'landsat7': True}}},
+	'burn_no_data_where': {'kind': 'burn_rdnbr', 'region': GARAJONAY, 'after': ['2013-06-01', '2013-09-30'], 'sensor': 'Landsat',
+	                       'warned': True,
+	                       'spec': {'ref': 145, 'period': ['2011-06-01', '2011-09-30'], 'metric': 'median', 'quality': {'landsat7': True},
+	                                'where': [dict(ABOVE_800, min=700)]}},
 	# the perimeter of the burned area: the dNBR from its classes (0.1) with the smallest patch of 1 ha, and the RBR
 	# from a value given, with 2 ha
 	'burn_perimeter': {'kind': 'burn_perimeter', 'region': SIERRA_BERMEJA, 'after': ['2021-09-20', '2021-10-31'],
@@ -488,8 +497,10 @@ def python(c):
 		return {'rows': out['rows'], 'p_star': (out.get('fdr') or {}).get('p_star'), 'text': out['by_chance']['text']}
 	if c['kind'] == 'burn_rdnbr':
 		out = services.burn_severity(region, c['sensor'], start=start, end=end, other_start=c['after'][0],
-		                             other_end=c['after'][1], index='RdNBR', collection=c.get('collection'))
-		return {'classes': out['classes'], 'burned_ha': out['burned_ha'], 'stats': out['stats']}
+		                             other_end=c['after'][1], index='RdNBR', collection=c.get('collection'),
+		                             quality=s.get('quality'), where=s.get('where'))
+		of = {k: out[k] for k in ('classes', 'burned_ha', 'stats')}
+		return dict(of, warnings=[w for w in out['warnings'] if 'has no data in' in w]) if c.get('warned') else of
 	args = _spec_args(s)
 	spec = services.make_spec(start=start, end=end, temporal=s.get('temporal', 'period'),
 	                          interannual=s.get('interannual', 'mean'), **args)

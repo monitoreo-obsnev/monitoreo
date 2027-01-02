@@ -130,7 +130,7 @@ the PNOA orthophoto.
   those of the USGS with the dNBR, or those of Miller and Thode (2007) with the RdNBR (see
   [Concepts](Concepts#rdnbr-relative-dnbr-miller-and-thode-2007)), each with its colour, as on its map. The RBR,
   which has no classes, is a table of its statistics in each region (mean, median, percentiles 10 and 90, minimum,
-  maximum and hectares). Each chart has its table (**Show the table** / **Hide the table**), can be downloaded as PNG or SVG and shows the values when the mouse hovers over it.
+  maximum and hectares). The hectares of the region without data, if the CSV has them, have a figure of their own. Each chart has its table (**Show the table** / **Hide the table**), can be downloaded as PNG or SVG and shows the values when the mouse hovers over it.
 - The method and the sections of the report, the downloads (GeoTIFF, CSV, charts, PDF) and, in each result, **How it
   was computed**: the tool, the equivalent Python call and its arguments. The Earth Engine data by their ID are named
   by their ID and band or, with several bands combined, by their sum or mean (*IDAHO_EPSCOR/TERRACLIMATE sum of aet,
