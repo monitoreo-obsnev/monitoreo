@@ -736,6 +736,38 @@ def doy_profile_png(profile, path=None, title=None, ylabel=None, other_ylabel=No
 	return _png(fig, path)
 
 
+FILLED_LABEL = 'no data: filled by interpolation'  # the thin dashed lines of the charts of the recovery
+
+
+def _plot_measured(ax, s, values, event, dot=2.5, **style):
+	"""Draw in AX the VALUES of the series S (the '_series' of recovery.of_series: dates and observed) with the STYLE of
+	the line: the steps with data as they are, a point of DOT where one has none at its sides, and the steps filled by
+	interpolation as a thin dashed line without points, none across the EVENT (nobody measured what happened between the last
+	value before it and the first one after it). Returns whether it drew any dashed line."""
+	import numpy as np
+
+	dates, v = list(s['dates']), np.asarray(values, dtype=float)
+	seen = np.ones(len(v), dtype=bool) if s.get('observed') is None else np.asarray(s['observed'], dtype=bool)
+	line = ax.plot(dates, np.where(seen, v, np.nan), **style)[0]
+	at = np.flatnonzero(seen)
+	side = np.concatenate([[False], seen, [False]])
+	lone = [i for i in at if not side[i] and not side[i + 2]]
+	if lone and not style.get('marker'):
+		ax.plot([dates[i] for i in lone], v[lone], ls='none', marker='o', ms=dot, color=line.get_color(), alpha=style.get('alpha'))
+	filled = False
+	for i, j in zip(at[:-1], at[1:]):
+		if j > i + 1 and not dates[i] <= event <= dates[j]:
+			ax.plot(dates[i:j + 1], v[i:j + 1], color=line.get_color(), lw=0.7, ls=(0, (4, 3)), alpha=0.7, zorder=1)
+			filled = True
+	return filled
+
+
+def _filled_key():
+	"""The handle of the legend of the steps filled by interpolation (_plot_measured)."""
+	from matplotlib.lines import Line2D
+	return Line2D([], [], color='#777777', lw=0.7, ls=(0, (4, 3)), label=FILLED_LABEL)
+
+
 def recovery_png(affected, difference, event, path=None, title=None, ylabel=None, names=('affected', 'control'),
                  control=None, dpi=150, source=None, annual=False, season=None):
 	"""PNG (bytes) of the recovery metrics (monitoreo.recovery): above, the series of the affected area (and of the
@@ -743,7 +775,9 @@ def recovery_png(affected, difference, event, path=None, title=None, ylabel=None
 	tINF, tREF and tEQ; below, the same for the difference affected - control, if there is one, and the legend under
 	both. ANNUAL (the step annual, without seasonality nor STL): a single line, the value of each year. AFFECTED, CONTROL
 	and DIFFERENCE are the metrics of recovery.of_series (with their '_series'); EVENT a date. SEASON: that of an annual
-	series that crosses the new year (composite.season_of), whose steps are named '2022-23'. Written to PATH if given."""
+	series that crosses the new year (composite.season_of), whose steps are named '2022-23'. The steps without data, filled
+	by interpolation, are a thin dashed line without points, never across the event (_plot_measured). Written to PATH if
+	given."""
 	from matplotlib.figure import Figure
 
 	names = [_short(name, 45) for name in names]  # of the legend: the title and the table have them whole
@@ -753,21 +787,27 @@ def recovery_png(affected, difference, event, path=None, title=None, ylabel=None
 	of = ' (of the median of 3 years)' if annual else ''  # what they are read on (recovery.metrics), not the line drawn
 	marks = (('tINF', '#e69f00', f'tINF{of}'), ('tREF', '#009e73', f'tREF{of}'), ('tEQ', '#56b4e9', 'tEQ'))
 
+	filled = []
+
 	def draw(ax, m, colour, label, raw=True):
 		s = m.get('_series') or {}
-		dates = s.get('dates') or []
 		if annual:
 			if s.get('values') is not None:
-				ax.plot(dates, s['values'], color=colour, lw=1.8, marker='o', ms=4, label=label)
+				filled.append(_plot_measured(ax, s, s['values'], event, color=colour, lw=1.8, marker='o', ms=4, label=label))
 		else:
 			if raw and s.get('values') is not None:
-				ax.plot(dates, s['values'], color=colour, lw=0.6, alpha=0.5, label=f'{label} (series)')
+				filled.append(_plot_measured(ax, s, s['values'], event, color=colour, lw=0.6, alpha=0.5, label=f'{label} (series)'))
 			if s.get('deseasonalized') is not None and s.get('trend') is not None:
-				ax.plot(dates, s['deseasonalized'], color=colour, lw=1, label=f'{label}, without seasonality')
-				ax.plot(dates, s['trend'], color='black' if not raw else '#7f1d1d', lw=2, label=f'{label}, trend (STL)')
+				filled.append(_plot_measured(ax, s, s['deseasonalized'], event, color=colour, lw=1,
+				                             label=f'{label}, without seasonality'))
+				filled.append(_plot_measured(ax, s, s['trend'], event, color='black' if not raw else '#7f1d1d', lw=2,
+				                             label=f'{label}, trend (STL)'))
 		if m.get('reference'):
 			lo, hi = m['reference']['interval']
-			ax.axhspan(lo, hi, color='#999999', alpha=0.25, label='reference (median ± MAD)')
+			if hi > lo:
+				ax.axhspan(lo, hi, color='#999999', alpha=0.25, label='reference (median ± MAD)')
+			else:  # a year alone, or all with the same value: an interval without width would not be seen
+				ax.axhline(lo, color='#999999', lw=1, label='reference (median; its MAD is 0)')
 		for key, c, text in marks:
 			if m.get(key):
 				ax.axvline(dt.date.fromisoformat(m[key]), color=c, ls='--', lw=1.2, label=text)
@@ -775,9 +815,9 @@ def recovery_png(affected, difference, event, path=None, title=None, ylabel=None
 
 	draw(axes[0], affected, '#c0504d', names[0])
 	if control and (control.get('_series') or {}).get('values') is not None:
-		axes[0].plot(control['_series']['dates'], control['_series']['values'], color='#4f81bd', lw=1.2 if annual else 0.6,
-		             alpha=0.9 if annual else 0.6, marker='o' if annual else None, ms=3,
-		             label=names[1] if annual else f'{names[1]} (series)')
+		filled.append(_plot_measured(
+			axes[0], control['_series'], control['_series']['values'], event, color='#4f81bd', lw=1.2 if annual else 0.6,
+			alpha=0.9 if annual else 0.6, marker='o' if annual else None, ms=3, label=names[1] if annual else f'{names[1]} (series)'))
 	if ylabel:
 		axes[0].set_ylabel(ylabel)
 	if title:
@@ -794,7 +834,9 @@ def recovery_png(affected, difference, event, path=None, title=None, ylabel=None
 	for ax in axes:
 		for handle, label in zip(*ax.get_legend_handles_labels()):
 			keys.setdefault(label, handle)
-	last = ['reference (median ± MAD)', 'event'] + [text for _, _, text in marks]
+	if any(filled):
+		keys[FILLED_LABEL] = _filled_key()
+	last = ['reference (median ± MAD)', 'reference (median; its MAD is 0)', 'event'] + [text for _, _, text in marks]
 	order = [k for k in keys if k not in last] + [k for k in last if k in keys]
 	_legend_below(fig, [keys[k] for k in order], source)
 	return _png(fig, path)
@@ -846,16 +888,17 @@ def recovery_pairs_png(pairs, event, path=None, title=None, ylabel=None, dpi=150
 	"""PNG (bytes) of the recovery of several pairs (recovery_metrics with pairs): the deseasonalized difference
 	affected - control of each pair (PAIRS: [(label, metrics of the difference, with its '_series')]), a line each, and
 	the date of the EVENT. SEASON: as recovery_png; STEP: 'annual', a label under each
-	year. Written to PATH if given."""
+	year. The steps without data as in recovery_png. Written to PATH if given."""
 	from matplotlib.figure import Figure
 
 	fig = Figure(figsize=(10, 4.8), dpi=dpi)
 	ax = fig.subplots()
+	filled = False
 	for label, m in pairs:
 		s = (m or {}).get('_series') or {}
 		values = s.get('deseasonalized') if s.get('deseasonalized') is not None else s.get('values')
 		if s.get('dates') and values is not None:
-			ax.plot(s['dates'], values, lw=1.1, label=_short(label, 90))
+			filled |= _plot_measured(ax, s, values, event, lw=1.1, label=_short(label, 90))
 	ax.axhline(0, color='#bbbbbb', lw=0.8)
 	ax.axvline(event, color='black', lw=1.5)
 	if season or step == 'annual':
@@ -866,7 +909,10 @@ def recovery_pairs_png(pairs, event, path=None, title=None, ylabel=None, dpi=150
 		ax.set_title(textwrap.fill(title, 90), fontsize=11)
 	ax.grid(alpha=0.3)
 	handles = ax.get_legend_handles_labels()[0]
-	if handles and len(pairs) <= 12:
+	if handles and len(pairs) > 12:
+		handles = []  # too many names
+	handles += [_filled_key()] if filled else []
+	if handles:
 		_legend_below(fig, handles, source)
 	else:
 		fig.tight_layout(rect=(0, _with_source(fig, source), 1, 1))

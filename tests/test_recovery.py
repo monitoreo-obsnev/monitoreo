@@ -176,7 +176,7 @@ def test_gaps_differences_and_annual_series():
 	assert y[5] == 6.0 and round(gaps, 4) == round(1 / 72, 4)  # filled by linear interpolation
 	diff = recovery.difference(rows, _monthly(2000, 6, lambda i: 0.5), 'monthly')
 	assert diff[0] == {'date': '2000-01-01', 'value': 0.5}
-	yearly = [{'date': f'{y}-01-01', 'value': 1.0 if y < 2010 else 0.5 + 0.1 * (y - 2010)} for y in range(2000, 2021)]
+	yearly = [{'date': f'{y}-01-01', 'value': 1.0 + 0.01 * (y % 3) if y < 2010 else 0.5 + 0.1 * (y - 2010)} for y in range(2000, 2021)]
 	m = recovery.of_series(yearly, 'annual', dt.date(2010, 3, 1))
 	assert m['direction'] == 'decrease' and 'seasonal_amplitude' not in m and m['RRT_years'] is not None
 

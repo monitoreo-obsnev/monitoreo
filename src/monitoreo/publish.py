@@ -196,10 +196,11 @@ BANDS = {
 	'direction': ('Direction of the change the year after the event: -1 decrease, 1 increase', ''),
 	'DIT_years': ('Years from the event to the inflection of the trend (DIT)', 'years'),
 	'RRT_years': ('Years from the event until it is back in the reference interval: recovery time (RRT; no value: '
-	              'not recovered)', 'years'),
+	              'not back in it or, with fewer than 3 reference years with data or a MAD of 0, not known)', 'years'),
 	'RET_years': ('Years from the event to a new equilibrium (RET)', 'years'),
 	'recovered_pct': ('Share of the loss recovered in the last year with data', '%'),
 	'n_years': ('Years with a value', ''),
+	'n_reference': ('Reference years with a value', ''),
 	'beyond_null': ('Impact beyond that of the control pixels without the disturbance (1; 0: within their 2.5-97.5 '
 	                'percentiles)', ''),
 	# breaks_map (monitoreo.breaks, LandTrendr): the change of each pixel
@@ -310,10 +311,11 @@ BANDS_ES = {
 	'direction': ('Sentido del cambio el año siguiente al evento: -1 descenso, 1 aumento', ''),
 	'DIT_years': ('Años desde el evento hasta la inflexión de la tendencia (DIT)', 'años'),
 	'RRT_years': ('Años desde el evento hasta volver al intervalo de referencia: tiempo de recuperación (RRT; sin '
-	              'valor: no recuperado)', 'años'),
+	              'valor: no ha vuelto o, con menos de 3 años de referencia con datos o una MAD de 0, no se sabe)', 'años'),
 	'RET_years': ('Años desde el evento hasta un nuevo equilibrio (RET)', 'años'),
 	'recovered_pct': ('Parte de la pérdida recuperada en el último año con datos', '%'),
 	'n_years': ('Años con valor', ''),
+	'n_reference': ('Años de referencia con valor', ''),
 	'beyond_null': ('Impacto fuera del de los píxeles de control sin la perturbación (1; 0: entre sus percentiles '
 	                '2,5 y 97,5)', ''),
 	'year': ('Primer año del cambio (LandTrendr)', ''),

@@ -1541,7 +1541,8 @@ mo_time_series <- function(region, variable = NULL, sensor = NULL, start, end, s
 #' The map of \code{mo_recovery_metrics()}: the temporal \code{metric} of each year from \code{start} to \code{end}
 #' (within \code{season}, e.g. the summer), and on each pixel the metrics of Marcos et al. (2023) of its annual
 #' series: the reference (median and MAD of the \code{reference_years} before the event), the impact of the year after
-#' it, DIT, RRT (the recovery time; no value where not recovered), RET and the share recovered. Instead of a variable
+#' it, DIT, RRT (the recovery time; no value where not recovered, nor where the reference has fewer than 3 years with
+#' data), RET and the share recovered. Instead of a variable
 #' of the catalog, any collection of images of Earth Engine with dates, by its ID: \code{collection} and \code{band}
 #' (see \code{mo_asset()}).
 #' @inheritParams mo_params
@@ -1562,8 +1563,11 @@ mo_time_series <- function(region, variable = NULL, sensor = NULL, start, end, s
 #'   warns: a pixel without any change is back in the interval median +/- MAD only about 28 \% of the years with 3
 #'   (46 \% with 20), so that its RRT is partly chance.
 #' @return A list: file (the GeoTIFF of the metrics, bands reference_median, reference_mad, S95, impact, impact_pct,
-#'   impact_mad, direction, DIT_years, RRT_years, RET_years, recovered_pct, n_years and, with ring, beyond_null),
-#'   yearly (a band per year), years, summary (pixels, recovered_share, RRT_median, impact_pct_median,
+#'   impact_mad, direction, DIT_years, RRT_years, RET_years, recovered_pct, n_years, n_reference (the years of the
+#'   reference with data: with fewer than 3, or a MAD of 0, impact_mad, RRT_years and recovered_pct have no value) and,
+#'   with ring, beyond_null),
+#'   yearly (a band per year), years, summary (pixels, without_reference (the share of the pixels without a usable
+#'   reference), recovered_share (of the others), RRT_median, impact_pct_median,
 #'   recovered_pct_median and, with ring, null, beyond_null_share and control_change:
 #'   \code{changed}, whether the control changed too), ring, readme, references and credits.
 #' @references Marcos, B., Gonçalves, J., Alcaraz-Segura, D., Cunha, M., & Honrado, J. P. (2023). Assessing the
@@ -1801,7 +1805,10 @@ mo_calibrate_severity <- function(plots_path, index_field, cbi_field = "CBI", in
 #' the reference (median and MAD of the \code{reference_years} before the event), S95 (the near-maximum
 #' impact of the first year), the minimum effect of that year, DIT (years to the inflection of the trend), RRT (years
 #' until it is back in the reference interval: the recovery time), RET (years to a new equilibrium), the share of the loss recovered in the last year, the standardized
-#' anomalies after the event and the Mann-Kendall test and Sen slope of the yearly means before and after it.
+#' anomalies after the event and the Mann-Kendall test and Sen slope of the yearly means before and after it, of the years
+#' with data only (at least a quarter of their steps), never of those filled by interpolation.
+#' With fewer than 3 years of the reference with data, or a MAD of 0, impact_mad, RRT and the share recovered are empty,
+#' and a warning says how many years have data, why, and what to change.
 #' @inheritParams mo_params
 #' @param event the date of the disturbance, \code{"YYYY-MM-DD"}.
 #' @param affected name of the affected feature of the region (default: the only one).
@@ -1833,7 +1840,7 @@ mo_calibrate_severity <- function(plots_path, index_field, cbi_field = "CBI", in
 #'   the first year after the event, which a few extreme steps (a winter with snow) can turn. A note of the metrics
 #'   tells when that median disagrees with the direction given.
 #' @return A data.frame with a row per series (affected, control, difference) and the columns series, region,
-#'   direction, reference_median, reference_mad, S95 (the extreme of the first year minus the median,
+#'   direction, n_reference (the years of the reference with data), reference_median, reference_mad, S95 (the extreme of the first year minus the median,
 #'   negative a decrease), minimum_effect (the mildest effect of that year), impact (the same as S95), impact_pct,
 #'   impact_mad, tINF, DIT_years, tREF, RRT_years,
 #'   tEQ, RET_years, recovered_pct, z_min_first_year, z_max_first_year, steps_abs_z_over_2_after, sen_before, p_before,
@@ -1845,7 +1852,9 @@ mo_calibrate_severity <- function(plots_path, index_field, cbi_field = "CBI", in
 #'   direction of the affected area, with a warning; its p_value, reference_years and share_of_affected),
 #'   placebo (with \code{placebo}), series (the time series),
 #'   event, unit, title, csv, chart, readme, references and credits. \code{mo_plot()} draws
-#'   the series with the event, the reference interval and the times tINF, tREF and tEQ.
+#'   the series with the event, the reference interval and the times tINF, tREF and tEQ; a gap is a thin dashed line,
+#'   never across the event. In the attribute metrics, reference_reason says why the metrics of a reference too short are
+#'   empty.
 #' @section References: The result carries its references (with DOI): Marcos et al. (2023), Cleveland et al. (1990),
 #'   Mann-Kendall and Sen, those of the variable and its data, of the region, of Google Earth Engine and of MonitorEO.
 #' @references Marcos, B., Gonçalves, J., Alcaraz-Segura, D., Cunha, M., & Honrado, J. P. (2023). Assessing the
@@ -2048,7 +2057,8 @@ axis_numbers <- function(x) if (length(x) == 2) as.numeric(unlist(x)) else NULL
 #'
 #' The other results of MonitorEO have their own charts, as those of Python: \code{mo_recovery_metrics()} the time
 #' series of each feature with the date of the event (black), the reference interval of the affected area (median ±
-#' MAD, grey) and its times tINF, tREF and tEQ (dashed); \code{mo_anomalies()} the z of each step as bars (below 0
+#' MAD, grey) and its times tINF, tREF and tEQ (dashed), with the steps without data as a thin dashed line between those
+#' measured, never across the event; \code{mo_anomalies()} the z of each step as bars (below 0
 #' brown, above 0 green; blue and red for a temperature, purple and orange for the aerosols and the albedo, blue and brown for the chlorophyll of the water) with the lines of ± its threshold, a panel per region; \code{mo_image_count()} the valid
 #' observations of each step as bars and the fraction of the region with data (coverage) as a red line on a right axis
 #' from 0 to 1, a panel per region; \code{mo_area_by_class()} the hectares of each class as horizontal bars with the
@@ -2276,6 +2286,36 @@ base_title <- function(title, names) {
   if (length(names) > 1 && !is.null(title)) mtext(title, side = 3, outer = TRUE, font = 2, line = 0.5)
 }
 
+# What the thin dashed lines of the chart of the recovery are (FILLED_LABEL of Python)
+filled_label <- "Thin dashed line: no data, filled by interpolation"
+
+# The segments between the steps with a value of S, a series (region, date, value: NA in a step without data) of the STEP
+# given (NULL: the usual distance between its dates): x, y, xend, yend, region and gap (TRUE: there are steps without
+# data between both). None for a gap across the EVENT: nobody measured what happened in it (_plot_measured of Python).
+measured_segments <- function(s, event, step = NULL) {
+  days <- unname(c(monthly = 31, "16-day" = 16, annual = 366)[if (is.null(step)) "none" else as.character(step)[1]])
+  apart <- diff(sort(unique(as.numeric(s$date))))
+  if (is.na(days)) days <- if (length(apart)) stats::median(apart) else 1
+  out <- lapply(unique(s$region), function(g) {
+    r <- s[s$region == g & !is.na(s$value), ]
+    r <- r[order(r$date), ]
+    n <- nrow(r)
+    if (n < 2) return(NULL)
+    a <- r[-n, ]
+    b <- r[-1, ]
+    gap <- as.numeric(b$date) - as.numeric(a$date) > 1.5 * days
+    across <- length(event) == 1 & !is.na(event[1]) & a$date <= event[1] & event[1] <= b$date
+    data.frame(x = a$date, y = a$value, xend = b$date, yend = b$value, region = g, gap = gap,
+               stringsAsFactors = FALSE)[!(gap & across), ]
+  })
+  out <- do.call(rbind, out)
+  if (is.null(out)) {
+    out <- data.frame(x = as.Date(character()), y = numeric(), xend = as.Date(character()), yend = numeric(),
+                      region = character(), gap = logical(), stringsAsFactors = FALSE)
+  }
+  out
+}
+
 # The chart of the recovery metrics TS (mo_recovery_metrics): its time series by feature, the event, the reference
 # interval of the affected area (median ± MAD) and its times tINF, tREF and tEQ (recovery_png of Python).
 plot_recovery <- function(ts, title, gg, src) {
@@ -2284,8 +2324,13 @@ plot_recovery <- function(ts, title, gg, src) {
     stop("mo_plot: the recovery metrics have no time series (the attribute series of mo_recovery_metrics())",
          call. = FALSE)
   }
-  s <- s[!is.na(s$value), ]
   event <- as.Date(attr(ts, "event"))
+  parts <- measured_segments(s, event, attr(ts, "step"))
+  s <- s[!is.na(s$value), ]
+  # a value with no line to another one is a point
+  tied <- c(paste(parts$region, parts$x), paste(parts$region, parts$xend))[rep(!parts$gap, 2)]
+  lone <- s[!paste(s$region, s$date) %in% tied, ]
+  note <- if (any(parts$gap)) filled_label
   first <- ts[ts$series == "affected", ]
   if (nrow(first) == 0) first <- ts
   first <- as.data.frame(first)[1, ]
@@ -2307,15 +2352,22 @@ plot_recovery <- function(ts, title, gg, src) {
       p <- p + ggplot2::annotate("rect", xmin = min(s$date), xmax = max(s$date), ymin = lo, ymax = hi,
                                  fill = "#999999", alpha = 0.25)
     }
-    p <- p + ggplot2::geom_line(linewidth = 0.5)
+    p <- p + ggplot2::geom_segment(data = parts[!parts$gap, ], linewidth = 0.5,
+                                   ggplot2::aes(x = x, y = y, xend = xend, yend = yend, colour = region))
+    if (any(parts$gap)) {
+      p <- p + ggplot2::geom_segment(data = parts[parts$gap, ], linewidth = 0.25, linetype = "dashed",
+                                     ggplot2::aes(x = x, y = y, xend = xend, yend = yend, colour = region),
+                                     show.legend = FALSE)
+    }
+    if (nrow(lone)) p <- p + ggplot2::geom_point(data = lone, size = 1)
     if (length(event) == 1 && !is.na(event)) p <- p + ggplot2::geom_vline(xintercept = event, colour = "black")
     if (nrow(marks)) {
       p <- p + ggplot2::geom_vline(xintercept = marks$date, colour = marks$colour, linetype = "dashed") +
         ggplot2::annotate("text", x = marks$date, y = Inf, label = marks$mark, colour = marks$colour, vjust = 1.3,
                           hjust = -0.1, size = 3)
     }
-    return(p + ggplot2::labs(title = title, x = NULL, y = wrapped(unit, 32), colour = NULL, caption = wrapped(src)) +
-             chart_theme())
+    return(p + ggplot2::labs(title = title, x = NULL, y = wrapped(unit, 32), colour = NULL,
+                             caption = wrapped(c(note, src))) + chart_theme())
   }
   regions <- unique(s$region)
   plot(s$date, s$value, type = "n", main = title, xlab = "", ylab = if (is.null(unit)) "" else unit,
@@ -2323,14 +2375,16 @@ plot_recovery <- function(ts, title, gg, src) {
   season_axis(s$date, season)
   if (is.finite(lo) && is.finite(hi)) rect(par("usr")[1], lo, par("usr")[2], hi, col = "#99999940", border = NA)
   for (i in seq_along(regions)) {
-    r <- s[s$region == regions[i], ]
-    lines(r$date, r$value, col = i)
+    r <- parts[parts$region == regions[i], ]
+    segments(r$x, r$y, r$xend, r$yend, col = i, lty = ifelse(r$gap, 2, 1), lwd = ifelse(r$gap, 0.6, 1))
+    r <- lone[lone$region == regions[i], ]
+    points(r$date, r$value, col = i, pch = 20)
   }
   if (length(event) == 1 && !is.na(event)) abline(v = event, lwd = 1.5)
   if (nrow(marks)) abline(v = marks$date, col = marks$colour, lty = 2)
   legend("topleft", legend = c(regions, marks$mark), col = c(seq_along(regions), marks$colour),
          lty = c(rep(1, length(regions)), rep(2, nrow(marks))), bty = "n", cex = 0.8)
-  base_source(src)
+  base_source(src, note)
   invisible(ts)
 }
 

@@ -207,9 +207,9 @@ Landsat, step \code{"annual"}, metric \code{"mean"}), as in \code{mo_time_series
 \code{common_pixels}, \code{min_coverage} or \code{check_metric}.}
 
 \item{check_metric}{with \code{step = "annual"} and the metric mean or median, compute the trend with the other of the two
-  too, to know whether it depends on that choice (columns other_metric, slope_other and p_other, and a warning if the sign or the
-  significance changes). \code{NULL} (default): for the satellite variables of the catalog, not for the climate data nor the data
-  given by their ID, which may be totals; \code{TRUE}: for those too; \code{FALSE}: never (half of the computation).}
+too, to know whether it depends on that choice (columns other_metric, slope_other and p_other, and a warning if the sign or the
+significance changes). \code{NULL} (default): for the satellite variables of the catalog, not for the climate data nor the data
+given by their ID, which may be totals; \code{TRUE}: for those too; \code{FALSE}: never (half of the computation).}
 }
 \value{
 A data.frame (region, part (the part of the year as a number: the month, the 16-day period or 0 for

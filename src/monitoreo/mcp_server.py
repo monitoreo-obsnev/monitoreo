@@ -1308,7 +1308,7 @@ def recovery_map(region: dict, variable: Optional[str] = None, sensor: Optional[
 	"""Recovery after a disturbance on each pixel (map of recovery_metrics): the metric of each year (season: the same
 	time each year) and, per pixel, the metrics of Marcos et al. (2023) of its annual series: reference (median ± MAD
 	of reference_years before the event), S95, impact, impact_pct, impact_mad, direction, DIT, RRT (none: not
-	recovered), RET, recovered_pct. ring: also the control ring as a null distribution (summary null, band
+	recovered, or n_reference < 3), RET, recovered_pct. ring: also the control ring as a null distribution (summary null, band
 	beyond_null). GeoTIFFs of the bands and of the years; a summary. Small areas."""
 	source = _source(variable, sensor, collection, None, band, None, None, None)
 	_dates(variable, sensor, source, 'recovery maps', start=start, end=end)
@@ -1436,7 +1436,7 @@ def recovery_metrics(region: dict, variable: Optional[str] = None, sensor: Optio
 	metrics of Marcos et al. (2023): the time series over the region from
 	start to end (step "monthly" is best; start reference_years before the event; annual: whole years or seasons), robust STL, and for the affected area: the reference (median ± MAD before), S95 = impact
 	(year 1 extreme − median), minimum_effect (its mildest), DIT (years to the trend's inflection), RRT (years back to the reference; empty if
-	not), RET (years to a new equilibrium), share of loss recovered, anomalies after the event, yearly trends.
+	not, or unknown: reference_reason), RET (years to a new equilibrium), share of loss recovered, anomalies after the event, yearly trends.
 	The region
 	has the affected area and, better, a control (unaffected land, same vegetation) as two features:
 	affected and control are their names as written in the layer, never translated (e.g. {"file": "zones.gpkg", "name_field": "region"}), or two boxes by their names; then also the control

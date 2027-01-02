@@ -140,8 +140,11 @@ impact of a pixel of the affected area is outside the percentiles 2.5-97.5 of th
 }
 \value{
 A list: file (the GeoTIFF of the metrics, bands reference_median, reference_mad, S95, impact, impact_pct,
-  impact_mad, direction, DIT_years, RRT_years, RET_years, recovered_pct, n_years and, with ring, beyond_null),
-  yearly (a band per year), years, summary (pixels, recovered_share, RRT_median, impact_pct_median,
+  impact_mad, direction, DIT_years, RRT_years, RET_years, recovered_pct, n_years, n_reference (the years of the
+  reference with data: with fewer than 3, or a MAD of 0, impact_mad, RRT_years and recovered_pct have no value) and,
+  with ring, beyond_null),
+  yearly (a band per year), years, summary (pixels, without_reference (the share of the pixels without a usable
+  reference), recovered_share (of the others), RRT_median, impact_pct_median,
   recovered_pct_median and, with ring, null, beyond_null_share and control_change:
   \code{changed}, whether the control changed too), ring, readme, references and credits.
 }
@@ -149,7 +152,8 @@ A list: file (the GeoTIFF of the metrics, bands reference_median, reference_mad,
 The map of \code{mo_recovery_metrics()}: the temporal \code{metric} of each year from \code{start} to \code{end}
 (within \code{season}, e.g. the summer), and on each pixel the metrics of Marcos et al. (2023) of its annual
 series: the reference (median and MAD of the \code{reference_years} before the event), the impact of the year after
-it, DIT, RRT (the recovery time; no value where not recovered), RET and the share recovered. Instead of a variable
+it, DIT, RRT (the recovery time; no value where not recovered, nor where the reference has fewer than 3 years with
+data), RET and the share recovered. Instead of a variable
 of the catalog, any collection of images of Earth Engine with dates, by its ID: \code{collection} and \code{band}
 (see \code{mo_asset()}).
 }
