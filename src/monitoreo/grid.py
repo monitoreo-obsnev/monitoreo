@@ -88,7 +88,7 @@ def _split(tile):
 
 def _compute(image, grid, tile, retries=4):
 	"""Values of a tile (float32 array of bands x rows x columns), split into four tiles if it fails because it is
-	too big or too slow."""
+	too big or too slow, or if Earth Engine has no capacity for it twice (timeseries.too_big)."""
 	c, r, w, h = tile
 	for attempt in range(retries):
 		try:
@@ -97,7 +97,7 @@ def _compute(image, grid, tile, retries=4):
 			return np.stack([arr[name] for name in arr.dtype.names]).astype(np.float32)
 		except ee.EEException as e:
 			msg = str(e).lower()
-			if any(s in msg for s in SPLIT_ERRORS) and max(w, h) > MIN_TILE:
+			if max(w, h) > MIN_TILE and (any(s in msg for s in SPLIT_ERRORS) or timeseries.too_big(e, attempt)):
 				parts = [(p, _compute(image, grid, p, retries)) for p in _split(tile)]
 				out = np.empty((parts[0][1].shape[0], h, w), np.float32)
 				for p, a in parts:

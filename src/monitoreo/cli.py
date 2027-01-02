@@ -843,8 +843,8 @@ GRPCIO_WARNING = r'Package [^,]* depends on [^,]*\bgrpcio\b'
 
 def main(argv=None):
 	"""The command line: monitoreo COMMAND ... (see the docstring of this module)."""
-	global JSON_TABLES
-	JSON_TABLES = None
+	global JSON_TABLES, ARGS
+	JSON_TABLES = ARGS = None
 	warnings.filterwarnings('ignore', message=GRPCIO_WARNING, category=FutureWarning)  # only that one, before ee is imported
 	stdout = sys.stdout
 	try:
@@ -864,9 +864,42 @@ def main(argv=None):
 	except BrokenPipeError:
 		_flush(stdout, '\n')  # it ends here if who read the output closed it, which only writing to it says
 		raise  # another connection (that of Earth Engine)
+	except Exception as e:  # an error of Earth Engine: what is wrong and what to do, without a traceback
+		if 'ee' not in sys.modules or not isinstance(e, sys.modules['ee'].EEException):
+			raise
+		_flush(stdout)
+		sys.exit(_earth_engine_error(e, ARGS))
 	finally:
 		sys.stdout = stdout
 	return out
+
+
+def _earth_engine_error(error, args):
+	"""The two lines of an ERROR of Earth Engine (ee.EEException) in the command of ARGS: what is wrong, and what to do. When
+	the computation is too big, or Earth Engine is busy, how to ask for less with the options that the command has; else, the
+	command that gives them."""
+	from . import timeseries
+	text = ' '.join(str(error).split()).rstrip('.')
+	text = f'ERROR: {text}' if 'earth engine' in text.lower() else f'ERROR: Earth Engine: {text}'
+	if re.search(r'\bquota\b', text, re.I):
+		return f'{text}\ntry again later, or with your own Earth Engine project (--project YOUR_PROJECT)'
+	# (the codes as words: not the 500 of sur_refl_500m)
+	busy = any(re.search(rf'\b{re.escape(s)}\b', text, re.I) for s in timeseries.RETRY_ERRORS)
+	if not (busy or timeseries.too_big(error)):
+		return f'{text}\nsee monitoreo {args.cmd} --help' if args else text
+	less = []
+	if getattr(args, 'topographic_correction', False):
+		less.append('the same without --topographic-correction')
+	if getattr(args, 'start', None):
+		less.append('a shorter period (--start, --end)')
+	pixel = next((f'--{o}' for o in ('resolution', 'scale') if hasattr(args, o)), None)
+	if pixel:
+		less.append(f'a bigger pixel ({pixel}, in metres)')
+	if getattr(args, 'region', None):
+		less.append('a smaller region')
+	ask = f"ask for less: {', or '.join(less)}" if less else ''
+	later = 'try again in some minutes, as Earth Engine may be busy' if busy else ''
+	return f"{text}\n{'; or '.join(x for x in (ask, later) if x) or 'ask for less at once'}"
 
 
 CLOSED_PIPE = 141  # the exit code of a program whose output was closed (128 + SIGPIPE), as the shells give it
@@ -980,8 +1013,11 @@ def _unknown_options(unknown, command):
 	return f"unrecognized arguments: {' '.join(unknown)}" + (f" (perhaps {', '.join(hints)}?)" if hints else '')
 
 
+ARGS = None  # the arguments of the command that runs, for the message of its error (_earth_engine_error)
+
+
 def _main(argv):
-	global JSON_TABLES
+	global JSON_TABLES, ARGS
 	from . import about
 	parser = Parser(prog='monitoreo', description=about.DESCRIPTION['en'],
 	                                 epilog=f"{about.ACKNOWLEDGEMENTS['en']} How to cite: {about.CITATION} "
@@ -1676,6 +1712,7 @@ def _main(argv):
 			sub.choices[given[0]].error(_unknown_options(wrong, sub.choices[given[0]]))
 	_two_values(given, computes)
 	args, unknown = parser.parse_known_args(given)
+	ARGS = args
 	if unknown:  # with the help of the subcommand, not that of the whole program
 		sub.choices[args.cmd].error(_unknown_options(unknown, sub.choices[args.cmd]))
 	if args.cmd in ('compare', 'compare-map'):
@@ -2207,7 +2244,7 @@ def _compute(args, services):
 			sys.exit(f'ERROR: {e}')
 		s = res['summary']
 		years = ', '.join(f'{y}: {breaks.amount(s, n)}' for y, n in breaks.main_years(s))
-		print(f"{s['pixels']:,} pixels with a {res['direction']}" + (f" ({s['ha']:,.0f} ha)" if s.get('ha') else '') + (
+		print(f"{s['pixels']:,} pixels with {'an' if res['direction'] == 'increase' else 'a'} {res['direction']}" + (f" ({s['ha']:,.0f} ha)" if s.get('ha') else '') + (
 			f"; the years with most (its first year): {years}; median magnitude {s['magnitude_median']:.3g}; "
 			f"{100 * s['abrupt_share']:.0f} % last one year" if s['pixels'] else '')
 		      + (f"; {s['no_vertex']:,} pixels ({100 * s['no_vertex_share']:.0f} %) without a vertex in their model"

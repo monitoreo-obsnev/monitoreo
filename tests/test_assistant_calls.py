@@ -154,7 +154,7 @@ def test_the_same_call_is_not_sent_again(ready):
 	a = ready('NDVI de los pastos con corrección topográfica, en verano')
 	events, told = run(a, **TOPO)
 	error, = of(events, 'error')
-	assert error['text'].startswith('The computation «') and 'too large for Earth Engine in one go (Earth Engine capacity exceeded)' in error['text']
+	assert error['text'].startswith('The computation «') and 'too large for Earth Engine, even in parts (Earth Engine capacity exceeded)' in error['text']
 	assert error['text_es'].startswith('El cálculo «Tendencia') and 'sin la corrección topográfica o en un periodo más corto' in error['text_es']
 	assert 'Error executing' not in error['text'] + error['text_es'] and 'EEException' not in error['text'] + error['text_es']
 	assert told.startswith('Error: ') and 'not accepted a second time' in told and 'without the topographic correction' in told

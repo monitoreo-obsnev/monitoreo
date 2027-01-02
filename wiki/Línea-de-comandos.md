@@ -62,7 +62,14 @@ Una cuenca de [HydroBASINS](Conceptos#regiones) (HydroSHEDS) es `'{"basin_at": [
 Escribe las opciones enteras (`--csv`, `--temporal`): algunas abreviaturas que antes funcionaban, como `--c` o `--te`,
 ahora también podrían ser `--collection` o `--terrain`, y la orden se para con `ambiguous option`.
 
-Un error son dos líneas: qué está mal y la orden que da sus opciones (`see monitoreo series --help`).
+Un error son dos líneas: qué está mal y la orden que da sus opciones (`see monitoreo series --help`). Cuando a Earth Engine
+le falta capacidad, memoria o tiempo para el cálculo, la segunda línea dice cómo pedir menos (sin la corrección
+topográfica, un periodo más corto, un píxel mayor o una región más pequeña) o que lo intentes más tarde:
+
+```
+ERROR: Earth Engine capacity exceeded
+ask for less: the same without --topographic-correction, or a shorter period (--start, --end), or a bigger pixel (--scale, in metres), or a smaller region; or try again in some minutes, as Earth Engine may be busy
+```
 
 Una variable con un solo sensor no necesita `--sensor` (`monitoreo series SPEI12`, de SPEIbase; también `NDCI`, `LAI`, `ET` o
 `GPP`): el título del resultado dice cuál es. Tampoco si `--collection` da una de sus

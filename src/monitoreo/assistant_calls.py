@@ -135,9 +135,9 @@ def too_large_texts(title, title_es, args, error):
 	"""The error of the page (English, Spanish) of a computation that is too large for Earth Engine (ERROR): what happened
 	and what comes next."""
 	ways = lighter(args)[:2]
-	return (f'The computation «{title}» is too large for Earth Engine in one go ({error.rstrip(". ")}). The assistant does not send it '
+	return (f'The computation «{title}» is too large for Earth Engine, even in parts ({error.rstrip(". ")}). The assistant does not send it '
 	        f"again as it is: it tries a lighter one, or proposes it to you ({' or '.join(w[0] for w in ways)}).",
-	        f'El cálculo «{title_es or title}» es demasiado grande para Earth Engine de una sola vez ({error.rstrip(". ")}). El asistente no '
+	        f'El cálculo «{title_es or title}» es demasiado grande para Earth Engine, incluso por partes ({error.rstrip(". ")}). El asistente no '
 	        f"lo repite tal cual: prueba uno más ligero, o te lo propone ({' o '.join(w[1] for w in ways)}).")
 
 

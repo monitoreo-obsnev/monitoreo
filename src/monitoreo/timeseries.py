@@ -28,21 +28,43 @@ STEPS = ('daily', '16-day', 'monthly', 'annual')
 COLUMNS = ['region', 'date', 'value', 'n_pixels', 'n_images']
 MAX_ROWS = 4000      # rows per request to Earth Engine (getInfo returns at most 5000 elements)
 MAX_STEPS = 120      # steps per request: reduced together, as the bands of one image
+# the steps per request with the topographic correction (sensors.TOPOGRAPHIC), which fits two lines for each image: about those of a
+# year in months or 16-day periods; a longer request had no capacity in Earth Engine (41 summers of Landsat in a park)
+TOPOGRAPHIC_STEPS = {'annual': 5, 'monthly': 12, '16-day': 23, 'daily': 50}
 TARGET_PIXELS = 1e6  # pixels per region and step for the automatic scale
 SPLIT_ERRORS = ('too many concurrent', 'memory limit', 'timed out', 'computation timed out')
 RETRY_ERRORS = ('429', 'quota', 'unavailable', '503', '500', 'deadline', 'internal error', 'capacity exceeded')
+# «Earth Engine capacity exceeded.» is either a moment of overload, which passes, or a request that is too heavy (many images with
+# the topographic correction), which fails every time: it is repeated once, and then split as those of SPLIT_ERRORS
+CAPACITY = 'capacity exceeded'
 
 
-def get_info(obj, retries=4):
+def too_big(error, attempt=1):
+	"""Whether the request that failed with ERROR has to be split instead of repeated whole: at once when Earth Engine runs out of
+	memory or time (SPLIT_ERRORS), and when it has no capacity (CAPACITY), from its second failure (ATTEMPT, from 0)."""
+	msg = str(error).lower()
+	return any(s in msg for s in SPLIT_ERRORS) or (attempt > 0 and CAPACITY in msg)
+
+
+def get_info(obj, retries=4, splits=False):
 	"""obj.getInfo(), repeated (after 5, 10, 20 s) when Earth Engine is busy or overloaded (RETRY_ERRORS, e.g. 'Earth
-	Engine capacity exceeded.')."""
+	Engine capacity exceeded.'). With SPLITS, the caller can split the request: the errors that ask for it (too_big) are
+	raised as soon as they do."""
 	for attempt in range(retries):
 		try:
 			return obj.getInfo()
 		except ee.EEException as e:
-			if attempt == retries - 1 or not any(s in str(e).lower() for s in RETRY_ERRORS):
+			if attempt == retries - 1 or not any(s in str(e).lower() for s in RETRY_ERRORS) or (splits and too_big(e, attempt)):
 				raise
 		time.sleep(2 ** attempt * 5)
+
+
+def max_steps(spec, step, common=None):
+	"""The steps of STEP of SPEC in each request: MAX_STEPS, or fewer with the topographic correction (TOPOGRAPHIC_STEPS). Not
+	on common pixels (COMMON): each request has all the steps of the reference, so more requests only repeat them."""
+	if sensors.topographic((spec or {}).get('quality')) and not common:
+		return TOPOGRAPHIC_STEPS.get(step, TOPOGRAPHIC_STEPS['annual'])
+	return MAX_STEPS
 
 
 def bins(spec, step, region_geom=None):
@@ -398,6 +420,14 @@ def table(spec, regions, step='monthly', metric='mean', stat='mean', scale=None,
 	return stats.map(rows).flatten()
 
 
+def _uncorrected(spec):
+	"""SPEC without the topographic correction, to ask only where or when it has data: the correction hardly changes that, and it is
+	the slowest part (41 summers of Landsat in a park had no capacity in Earth Engine with it)."""
+	if not sensors.topographic(spec.get('quality')):
+		return spec
+	return dict(spec, quality={**spec['quality'], 'topographic': False})
+
+
 def filter_losses(spec, regions, steps, scale=None):
 	"""What each pixel filter takes from the coverage of REGIONS (an ee.FeatureCollection with 'name') in the images of SPEC of
 	STEPS ([(first day, day after the last)], as one), in one request: {region: {'now': the fraction of its pixels (those that where
@@ -406,6 +436,7 @@ def filter_losses(spec, regions, steps, scale=None):
 	on = _coverage.removable(spec)
 	if not on:
 		return {}
+	spec = _uncorrected(spec)
 	geom = regions.geometry()
 	scale = scale or auto_scale(spec, regions)
 	native = native_grid(spec, scale)
@@ -445,6 +476,7 @@ def days_seen(spec, regions, steps, scale=None):
 	if not _coverage.sees_days(spec, steps):
 		return {}
 	steps = _coverage.long_steps(steps)
+	spec = _uncorrected(spec)
 	apart = _coverage._notes.set(_coverage.apart())  # the images again: their own warnings are already given
 	try:
 		with _coverage.silent():
@@ -465,9 +497,10 @@ def days_seen(spec, regions, steps, scale=None):
 			def ask(some):  # in halves when they are too many for one request
 				img = ee.Image.cat([days(a, b).rename([f'first{i}', f'last{i}']) for i, (a, b) in enumerate(some)])
 				try:
-					got = get_info(img.reduceRegions(collection=regions, reducer=ee.Reducer.median(), crs=crs, scale=scale, tileScale=4))
+					got = get_info(img.reduceRegions(collection=regions, reducer=ee.Reducer.median(), crs=crs, scale=scale, tileScale=4),
+					               splits=len(some) > 1)
 				except ee.EEException as e:
-					if len(some) == 1 or not any(s in str(e).lower() for s in SPLIT_ERRORS):
+					if len(some) == 1 or not too_big(e):
 						raise
 					half = len(some) // 2
 					return {**ask(some[:half]), **ask(some[half:])}
@@ -555,7 +588,7 @@ def series(spec, regions, step='monthly', metric='mean', stat='mean', scale=None
 	if common:
 		common['spec'] = variable.with_metric(common['spec'], metric)
 	n_regions = max(regions.size().getInfo(), 1)
-	block = max(1, min(MAX_ROWS // n_regions, MAX_STEPS))
+	block = max(1, min(MAX_ROWS // n_regions, max_steps(spec, step, common)))
 	# the pixel of coarse data, once for all the requests (it asks Earth Engine for the area of the regions)
 	fine = {'pixel': fine_pixel(scale, areas.max_area(regions))} if is_coarse(spec, scale) else {}
 	rows = []
@@ -584,8 +617,8 @@ def series(spec, regions, step='monthly', metric='mean', stat='mean', scale=None
 
 def _fetch(spec, regions, step, metric, stat, scale, steps, crs, retries=4, min_coverage=None, coverage=False,
            pixel=None, common=None):
-	"""Rows of the STEPS: the request is split in two when Earth Engine has too many aggregations at the same time
-	or runs out of memory or time, and repeated (after 5, 10, 20 s) when it is busy."""
+	"""Rows of the STEPS: the request is split in two when Earth Engine has too many aggregations at the same time, runs out of
+	memory or time, or has no capacity for it twice (too_big), and repeated (after 5, 10, 20 s) when it is busy."""
 	for attempt in range(retries):
 		try:
 			covered = coverage or min_coverage is not None
@@ -598,7 +631,7 @@ def _fetch(spec, regions, step, metric, stat, scale, steps, crs, retries=4, min_
 			return [{**blank, **f['properties']} for f in fc.getInfo()['features']]
 		except ee.EEException as e:
 			msg = str(e).lower()
-			if any(s in msg for s in SPLIT_ERRORS) and len(steps) > 1:
+			if len(steps) > 1 and too_big(e, attempt):
 				half = len(steps) // 2
 				return (_fetch(spec, regions, step, metric, stat, scale, steps[:half], crs, retries, min_coverage, coverage,
 				               pixel, common)
