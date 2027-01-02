@@ -535,6 +535,9 @@ def _result_of(tool, args, path):
 	columns = _columns(path) if table else set()
 	if tool == 'area_by_class' and {'from_label', 'to_label'} <= columns:
 		out['mode'] = 'transitions'
+		mixed = _method_warning_of(path)
+		if mixed:
+			out['warnings'] = [mixed]
 	if tool == 'area_by_class' and args.get('trend') and {'class', 'ha'} <= columns:
 		chance = _chance_of(path, args)
 		if chance:
@@ -563,6 +566,20 @@ def _result_of(tool, args, path):
 	except (ValueError, KeyError, TypeError) as e:
 		warnings.warn(NoParametersWarning(f'{os.path.basename(path)}: its unit and its data are not said: {e}'), stacklevel=2)
 	return out
+
+
+def _method_warning_of(path):
+	"""The warning of the changes of a land cover map (classes.method_warning) from its CSV at PATH, without the change of each
+	pair of maps, which is not in it; None for a map without that warning, or a table of other origin."""
+	from . import classes, landcover
+	with open(path, newline='', encoding='utf-8-sig') as f:
+		rows = list(csv.DictReader(f))
+	try:
+		m = next(m for m in landcover.maps() if m['name'] == rows[0]['map'])
+		change = classes.changed([{**r, 'ha': float(r['ha'])} for r in rows])
+		return classes.method_warning(m, int(rows[0]['year']), int(rows[0]['other_year']), None, change)
+	except (StopIteration, IndexError, KeyError, TypeError, ValueError):
+		return None
 
 
 def _chance_of(path, args):

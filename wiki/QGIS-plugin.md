@@ -531,7 +531,8 @@ its chart and table (**Save CSV…** with its README). **Classes of**: a **Land 
 **Classes of the variable** cut at the **Breaks** (e.g. `1500, 2000, 2500` with ELEVATION, with the options of the group
 **Map**) or the **Trend of the variable** (with the options of the group **Trends**: significant decrease, no
 significant trend, significant increase). With a land cover map, **changes to** another year gives its changes: the
-hectares of each pair of classes, the changed and unchanged area and a Sankey diagram (see
+hectares of each pair of classes (first those that changed), the changed and unchanged area, a Sankey diagram and, for CORINE,
+the hectares that differ between each two consecutive maps, with a warning (see
 [Concepts](Concepts#changes-of-a-land-cover-map)). With `ECOREGION · RESOLVE` or `BIOME · RESOLVE` as the variable
 (theme **Ecosystems**), **Classes of a categorical layer (the variable)** gives its own classes with area in the region,
 each with its colour: the ecoregions with their biome, or the biomes (no **Breaks**). See

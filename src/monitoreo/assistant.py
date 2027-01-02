@@ -2822,6 +2822,15 @@ def told_areas(result, limit):
 	head = 'Hectares of each class' + (' in each step (– without data)' if result.get('step') else '') + ':\n'
 	if isinstance(result.get('by_chance'), dict):  # of the classes of a trend: the hectares mean little without it
 		head += classes.chance_text(result['by_chance']) + '\n'
+	pairs = [r for r in result.get('by_pair') or [] if isinstance(r, dict)]
+	if pairs:  # of CORINE: whether the change is of the land or of a map, and of which one
+		found = {}
+		for r in pairs:
+			found.setdefault(r.get('region'), []).append(f"{r.get('year')}-{r.get('other_year')} {number(r.get('ha'))} ha ({number(r.get('percent'))} %)")
+		said = [f"{k}: {'; '.join(v)}" if several else '; '.join(v) for k, v in list(found.items())[:TOLD_SUMMARY]]
+		why = (' (if most of it is in one pair, the first suspect is a change of method between those two maps, not an error of the first '
+		       'map of the period; a real event, e.g. a fire, can do it too)') if len({r.get('year') for r in pairs}) > 1 else ''
+		head = (f'Hectares that differ between each two consecutive maps{why}:\n' + '\n'.join(said) + '\n' + head)
 	text, note = head, 'The rest does not fit here: it is in the table of the result.'
 	if result.get('step'):
 		found = sorted((s for s in result.get('summary') or [] if s.get('first')), key=lambda s: -float(s.get('class') or 0))
