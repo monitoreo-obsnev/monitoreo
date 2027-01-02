@@ -524,8 +524,9 @@ evita la mayoría de las confusiones.
 `RETICULATE_PYTHON` con la ruta del Python del entorno de conda **antes** de `library(monitoreo)` (mejor en
 `~/.Renviron`) y reinicia R, o instala el paquete en el Python de reticulate con `mo_install()`.
 
-**"RETICULATE_PYTHON is ..., but reticulate could not start it and uses ..."** (o *"Unable to find conda binary"*). El entorno
-es de micromamba, sin la orden `conda` que busca reticulate. Fija también `RETICULATE_CONDA` con la ruta del programa
+**"RETICULATE_PYTHON is ..., but reticulate did not start it and uses ..."** (o *"Unable to find conda binary"*). R no calcula
+con el Python que elegiste: es un error si el otro no tiene monitoreo y un aviso si lo tiene, con la versión con la que calcula,
+que puede no ser la que esperas. Lo habitual es que el entorno sea de micromamba, sin la orden `conda` que busca reticulate. Fija también `RETICULATE_CONDA` con la ruta del programa
 micromamba (`echo $MAMBA_EXE` en una terminal la da), en `~/.Renviron`, y reinicia R.
 
 **Las búsquedas con tildes o eñes no encuentran nada** (`mo_protected_areas("Doñana")`). La sesión de R no está en
