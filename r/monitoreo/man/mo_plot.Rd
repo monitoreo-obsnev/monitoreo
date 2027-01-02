@@ -42,8 +42,10 @@ measured, never across the event; \code{mo_anomalies()} the z of each step as ba
 brown, above 0 green; blue and red for a temperature, purple and orange for the aerosols, the albedo and the clouds, blue and brown for the chlorophyll of the water) with the lines of ± its threshold, a panel per region; \code{mo_image_count()} the valid
 observations of each step as bars and the fraction of the region with data (coverage) as a red line on a right axis
 from 0 to 1, a panel per region; \code{mo_area_by_class()} the hectares of each class as horizontal bars with the
-colour of the class (its attribute classes) and its percent, a panel per region (with \code{other_year}, the 15
-largest changes of each region, from one class to another, in the colour of the class they go to; with \code{breaks} and
+colour of the class (its attribute classes) and its percent, a panel per region (with \code{other_year}, bars of the 15
+largest changes of each region, from one class to another, in the colour of the class they go to, and not the Sankey diagram or the
+stacked bars of the broad land covers of the other tools: for the Sankey diagram, \code{chart = "sankey.png"} in
+\code{mo_area_by_class()}; with \code{breaks} and
 \code{step}, the hectares of each class over time, a panel per class);
 \code{mo_burn_severity()} the hectares of each class with the colours of its legend, a panel per region, or, for
 the RBR, the range of the index in each region (minimum to maximum, thin; p10 to p90, thick; the median, a point);

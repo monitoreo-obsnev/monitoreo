@@ -497,6 +497,7 @@ a['by_landcover']   # the hectares of each broad land cover in each feature
 # its changes from 2006 to 2018: each pair of classes, the changed area and a Sankey diagram
 c = mo.area_by_class({'wdpa_id': 389011}, landcover='CORINE', year=2006, other_year=2018, chart='sankey.png')
 c['changed_ha'], c['unchanged_ha'], c['by_landcover'][:3]
+c['by_pair']  # of CORINE: the hectares that differ between each two consecutive maps (2006-2012, 2012-2018)
 mo.area_by_class({'wdpa_id': 389011}, 'ELEVATION', 'Copernicus', breaks=[1500, 2000, 2500, 3000])
 t = mo.area_by_class({'wdpa_id': 389011}, 'NDVI', 'Modis', '2001-01-01', '2024-12-31', trend=True)
 t['by_chance']['text']  # the hectares that chance alone would give (fdr=0.1: those expected to be false)

@@ -524,13 +524,14 @@ def changes(monkeypatch):
 	monkeypatch.setattr(services.areas, 'region', lambda region: Regions())
 	monkeypatch.setattr(services.classes, 'source', lambda m, year, geom: year)
 	monkeypatch.setattr(services.classes, 'pairs', lambda first, other: (first, other))
+	monkeypatch.setattr(services.classes, 'with_steps', lambda img, maps: (img, maps))
 	monkeypatch.setattr(services.classes, 'hectares', lambda img, regions, scale, crs: [
 		('Sierra Nevada', {311311: 80.0, 311324: 15.0, 324311: 5.0}), ('Doñana', {512512: 30.0, 311311: 10.0})])
 	monkeypatch.setattr(services.timeseries, 'region_crs', lambda regions: 'EPSG:3035')
 	drawn = []
 
-	def sankey(flows, colours=None, path=None, title=None, names=('', ''), source=None):
-		drawn.append({'flows': flows, 'title': title, 'names': names, 'source': source})
+	def sankey(flows, colours=None, path=None, title=None, names=('', ''), source=None, note=None):
+		drawn.append({'flows': flows, 'title': title, 'names': names, 'source': source, 'note': note})
 		with open(path, 'wb') as f:
 			f.write(b'png')
 	monkeypatch.setattr(services.charts, 'sankey_png', sankey)

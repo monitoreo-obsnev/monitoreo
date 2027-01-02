@@ -562,7 +562,7 @@ RULES = {
 	'References': [(r' \(at the end\)$', ' (al final)')],
 }
 RULES['Grid of the ecoregions'] = RULES['Grid of the study area']
-NAMED = ('Burned area', 'Hectares without data', 'Changed area', 'Changed', 'Perimeter of the burned area', 'RdNBR, median (percentiles 10 to 90)')  # with the
+NAMED = ('Burned area', 'Hectares without data', 'Changed area', 'Changed', 'Changed between consecutive maps', 'Perimeter of the burned area', 'RdNBR, median (percentiles 10 to 90)')  # with the
 # names of their regions
 N = r'[-−]?\d[\d,]*(?:\.\d+)?(?:e[-+]?\d+)?'  # a number of report._num
 NUMBERS = ('Region', 'Variables', 'Other variable (right axis)', 'Study area', 'Variable', 'Data', 'Data source', 'Sensor', 'Period', 'Bands', 'Folders', 'Event', 'Areas', 'References',
@@ -759,6 +759,9 @@ def fact(name, text, args=None, result=None, names=None):
 			out = warnings_es._comma(out)
 	threshold = name.startswith('Changed area')
 	changed = re.fullmatch(r'Changed(?: area)? \((.+)\)', name)
+	between = re.fullmatch(r'Changed between consecutive maps(?: \((.+)\))?', name)
+	if between:
+		return 'Superficie que cambió entre mapas seguidos' + (f' ({between[1]})' if between[1] else ''), out
 	return (f'Superficie que cambió ({warnings_es._comma(changed[1]) if threshold else changed[1]})' if changed else label(name)), out
 
 
@@ -843,7 +846,7 @@ def areas_chart(result, args, title):
 	"""The chart of the area by class RESULT (the answer of area_by_class to the call ARGS) in Spanish, a PNG (bytes) as that of
 	services.area_by_class, with TITLE; None without matplotlib or rows. Its rows are those of its CSV, if the answer has only
 	the first ones. The classes of CORINE have their name in Spanish; those of the other maps, that of the map."""
-	from . import charts
+	from . import charts, classes
 	from .classes import LANDCOVER_COLOURS
 	rows, mode = area_rows(result), result.get('mode')
 	if not rows:
@@ -862,7 +865,8 @@ def areas_chart(result, args, title):
 				first = [r for r in result.get('by_landcover') or [] if r['region'] == rows[0]['region']]
 				return charts.sankey_png([(cell(r['from_label']), cell(r['to_label']), r['ha']) for r in first], colours, None,
 				                         title + (f" ({rows[0]['region']})" if len({r['region'] for r in rows}) > 1 else ''),
-				                         (str(args.get('year') or ''), str(args.get('other_year') or '')), source=source)
+				                         (str(args.get('year') or ''), str(args.get('other_year') or '')), source=source,
+				                         note=classes.chart_note(result.get('by_pair'), rows[0]['region'], es=True))
 			rows = [{**r, 'label': cell(r['label'])} for r in rows]
 			if result.get('step'):
 				return charts.area_steps_png(rows, colours, None, title, source=source, step=result['step'], season=result.get('season'))

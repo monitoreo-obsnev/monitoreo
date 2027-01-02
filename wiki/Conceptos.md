@@ -3320,7 +3320,47 @@ de la región, con su nombre en el título, si tiene varios). El [visor de resul
 Earth Engine dibujan en su lugar un gráfico de cada región: una barra por cada uso general del primer año, dividida
 según el uso que tiene en el otro año, cada uno en su color. Compara años del mismo
 mapa: cada mapa tiene sus clases y sus errores, y algunos cambios entre años son cambios en cómo se hizo el mapa, no del
-terreno (CORINE 2006 y 2018 clasifican de forma distinta algunos matorrales).
+terreno.
+
+**La diferencia entre dos mapas de CORINE no es una tasa de cambio.** Mezcla los cambios del terreno con los cambios de método y las
+correcciones de los mapas, así que todas las herramientas dan un aviso con ella, que nombra los dos mapas seguidos que más
+difieren, y el resultado tiene la superficie distinta entre **cada dos mapas seguidos** del periodo (`by_pair`, solo con CORINE; el
+visor de resultados tiene solo el aviso): si casi toda está en un par, lo primero que hay que sospechar es del método, aunque un gran incendio
+también puede hacerlo. Un
+píxel puede cambiar más de una vez o volver a su clase, así que los pares no suman el cambio entre el primer año y el último.
+Superficie distinta entre mapas seguidos en algunos parques (llamadas a `area_by_class`, enero de 2027):
+
+| Parque | 1990-2000 | 2000-2006 | 2006-2012 | 2012-2018 |
+|---|---|---|---|---|
+| Somiedo (España) | 0,6 % | **45 %** | 2,5 % | 0 % |
+| Ordesa y Monte Perdido (España) | 0 % | **32 %** | 2,4 % | 0 % |
+| Picos de Europa (España) | 0,3 % | **43 %** | 2,9 % | 0 % |
+| Peneda-Gerês (Portugal) | 24 % | **40 %** | 34 % | 1,5 % |
+| Vanoise (Francia) | 4,3 % | **9,5 %** | 0,2 % | 0 % |
+
+- En **España** hay una ruptura entre 2000 y 2006. Allí CORINE se hizo por fotointerpretación hasta el primer mapa de 2006; después,
+  el mapa de 2006 se rehízo generalizando el SIOSE, la base de datos nacional de ocupación del suelo, de más detalle, y el de 2000 no
+  (Martínez-Fernández et al. 2019). Los mapas de Earth Engine (versión 20) parecen llevar el rehecho: la ruptura está entre 2000 y 2006.
+  En los mapas que distribuye el Instituto Geográfico Nacional, con el primer mapa de 2006, la misma ruptura está **entre 2006 y
+  2012**: en Asturias, el 36,5 % de la superficie es distinta entre esos dos mapas, y según CLC-Change solo cambió el 1,3 %
+  (García-Álvarez y Camacho Olmedo 2022, un preprint; los mismos
+  autores publicaron el artículo revisado en 2023).
+- Eso no quiere decir que no cambiara nada en el terreno: una parte es real (incendios, repoblaciones, pastos abandonados), pero estos
+  mapas solos no dicen cuánta.
+- Para los cambios, Copernicus recomienda [CLC-Change](https://land.copernicus.eu/en/faq/products/corine-land-cover/should-i-use-corine-land-cover-status-or-change-products-to-analyze-the-differences-between-2000-and-2018),
+  las capas con los cambios de 5 ha o más cartografiados uno a uno, y no la diferencia entre dos mapas. MonitorEO no las tiene: no
+  están en el catálogo de Earth Engine (comprobado en enero de 2027).
+- Para comprobar un cambio, mira la tendencia del NDVI u otro índice en la misma zona, u ortofotos de las dos fechas.
+
+Martínez-Fernández, J., Ruiz-Benito, P., Bonet, A., & Gómez, C. (2019). Methodological variations in the production of CORINE land
+cover and consequences for long-term land cover change studies. The case of Spain. *International Journal of Remote Sensing*,
+40(23), 8914-8932. https://doi.org/10.1080/01431161.2019.1624864
+
+García-Álvarez, D., & Camacho Olmedo, M. T. (2023). Analysing the inconsistencies of CORINE status layers (CLC) and layers of changes
+(CHA) (1990-2018) for a Spanish case study. *Annals of GIS*, 29(3), 369-386. https://doi.org/10.1080/19475683.2023.2166583
+
+García-Álvarez, D., & Camacho Olmedo, M. T. (2022). Analyzing the uncertainty of the CORINE Land Cover time series (1990-2018) for
+Spain. *EarthArXiv* (preprint). https://doi.org/10.31223/x5qd1f
 
 **Comprueba los cambios de las superficies oscuras sin vegetación** con el NDVI o el
 [color verdadero](#color-verdadero-rgb-de-las-imágenes) de las mismas fechas: la lava refleja poca luz en todas las bandas,

@@ -553,7 +553,8 @@ class Lines(QScrollArea):
 
 def chart_of(path, width, whole=False):
 	"""The widget of the chart PATH of a result, up to WIDTH pixels wide: a Picture, or a TallPicture if it has several
-	panels (not with WHOLE: that of the recovery, whose two panels are read together, over the same years)."""
+	panels (not with WHOLE: that of the recovery, whose two panels are read together, over the same years, and the Sankey diagram
+	of the changes of a land cover map, a single one)."""
 	picture = QPixmap(path)
 	return (TallPicture if picture.height() > TALL * picture.width() and not whole else Picture)(path, width)
 
@@ -748,6 +749,7 @@ class ResultDialog(QDialog):
 		self.res = res
 		kind = res.get('kind')
 		trends = kind == 'trends'
+		changes = kind == 'areas' and res.get('mode') == 'transitions'  # of a land cover map between two years
 		if kind == 'burn':
 			index = res.get('index')
 			rbr = index == 'RBR'
@@ -756,6 +758,8 @@ class ResultDialog(QDialog):
 		elif kind == 'areas':  # the columns of its kind of classes (a land cover map, breaks or a trend)
 			rows = res['rows']
 			columns = [c for c in AREA_COLUMNS if any(c[0] in r for r in rows)]
+			if changes:  # the pairs of classes that changed first, then those of the same class in both years
+				rows = sorted(rows, key=lambda r: r['from_label'] == r['to_label'])
 		elif kind == 'images':  # the images and the valid observations of each step (services.image_count)
 			rows, columns = res['rows'], IMAGE_COLUMNS
 		elif kind == 'stats':  # the statistics of the whole region
@@ -779,9 +783,9 @@ class ResultDialog(QDialog):
 				c for c in TEST_COLUMNS if any(r.get(c[0]) is not None for r in res['rows'])] \
 				if trends else COMPARISON_COLUMNS
 		self.setWindowTitle(f"MonitorEO: {res['label']}")
-		chart, self.chart = chart_of(res['chart'], 940, kind == 'recovery') if res.get('chart') else None, None
+		chart, self.chart = chart_of(res['chart'], 940, kind == 'recovery' or changes) if res.get('chart') else None, None
 		# with a chart of several panels, as much higher as it is than that of one (as far as the screen lets it)
-		open_size(self, 980, 860 + (max(0, chart.sizeHint().height() - 460) if isinstance(chart, TallPicture) else 0))
+		open_size(self, 980, (1000 if changes and chart is not None else 860) + (max(0, chart.sizeHint().height() - 460) if isinstance(chart, TallPicture) else 0))
 		lay = QVBoxLayout(self)
 		if kind == 'burn':
 			text = f"{res['title']} · pixels of {res['scale']:g} m" + burn_text(res)
@@ -821,6 +825,17 @@ class ResultDialog(QDialog):
 		info = QLabel(text)
 		info.setWordWrap(True)
 		lay.addWidget(info)
+		if changes and len({r['year'] for r in res.get('by_pair') or []}) > 1:  # of CORINE: in which pair of maps the change is
+			names = list(dict.fromkeys(r['region'] for r in res['by_pair']))
+			pairs = QLabel('\n'.join([tr('Hectares that differ between each two consecutive maps') + ': '
+			                          + (f'{name}: ' if len(names) > 1 else '') + '; '.join(
+				f"{r['year']}-{r['other_year']}, {r['ha']:,.1f}" for r in res['by_pair'] if r['region'] == name)
+			                          for name in names[:SUMMARY_LINES]] + (
+				[f'… {len(names) - SUMMARY_LINES} more'] if len(names) > SUMMARY_LINES else [])))
+			pairs.setObjectName('areas_pairs')
+			pairs.setWordWrap(True)
+			pairs.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+			lay.addWidget(pairs)
 		if kind == 'areas' and res.get('by_chance'):  # of a trend: the hectares that chance alone would give (classes.by_chance)
 			chance = QLabel(res['by_chance']['text'])
 			chance.setObjectName('areas_chance')
@@ -903,7 +918,7 @@ class ResultDialog(QDialog):
 			lay.addLayout(maps)
 		refs = references_box(res)
 		if refs:
-			if kind == 'recovery' and chart is not None:  # the room, for the two panels of its chart
+			if (kind == 'recovery' or changes) and chart is not None:  # the room, for its chart, seen whole
 				refs.setMaximumHeight(refs.minimumHeight())
 			lay.addWidget(refs)
 		row = QHBoxLayout()

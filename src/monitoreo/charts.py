@@ -504,10 +504,11 @@ def area_steps_png(rows, colours=None, path=None, title=None, dpi=120, source=No
 	return _png(fig, path)
 
 
-def sankey_png(flows, colours=None, path=None, title=None, names=('', ''), dpi=120, source=None):
+def sankey_png(flows, colours=None, path=None, title=None, names=('', ''), dpi=120, source=None, note=None):
 	"""PNG (bytes) of a Sankey diagram of FLOWS ([(from, to, hectares)]): the classes of the first year on the left and
 	those of the other on the right, each with its colour (COLOURS: {class: 'rrggbb'}), with a band of each flow
-	between them, as wide as its hectares; NAMES, the titles of both columns (the years)."""
+	between them, as wide as its hectares; NAMES, the titles of both columns (the years); NOTE, a line under the TITLE (what to
+	know to read it: see classes.chart_note)."""
 	from matplotlib.figure import Figure
 	from matplotlib.patches import PathPatch, Rectangle
 	from matplotlib.path import Path
@@ -558,8 +559,10 @@ def sankey_png(flows, colours=None, path=None, title=None, names=('', ''), dpi=1
 	ax.set_xlim(-0.35, 1.35)
 	ax.set_ylim(-0.02, 1.08)
 	ax.axis('off')
+	if note:  # under the title, over the years
+		ax.text(0.5, 1.0, textwrap.fill(note, 130), transform=ax.transAxes, ha='center', va='bottom', fontsize=8, color='#555555')
 	if title:
-		ax.set_title(textwrap.fill(title, 100), fontsize=10)
+		ax.set_title(textwrap.fill(title, 100), fontsize=10, pad=6 + (12 * len(textwrap.wrap(note, 130)) if note else 0))
 	fig.tight_layout(rect=(0, _with_source(fig, source), 1, 1))
 	return _png(fig, path)
 

@@ -2099,8 +2099,10 @@ axis_numbers <- function(x) if (length(x) == 2) as.numeric(unlist(x)) else NULL
 #' brown, above 0 green; blue and red for a temperature, purple and orange for the aerosols, the albedo and the clouds, blue and brown for the chlorophyll of the water) with the lines of ± its threshold, a panel per region; \code{mo_image_count()} the valid
 #' observations of each step as bars and the fraction of the region with data (coverage) as a red line on a right axis
 #' from 0 to 1, a panel per region; \code{mo_area_by_class()} the hectares of each class as horizontal bars with the
-#' colour of the class (its attribute classes) and its percent, a panel per region (with \code{other_year}, the 15
-#' largest changes of each region, from one class to another, in the colour of the class they go to; with \code{breaks} and
+#' colour of the class (its attribute classes) and its percent, a panel per region (with \code{other_year}, bars of the 15
+#' largest changes of each region, from one class to another, in the colour of the class they go to, and not the Sankey diagram or the
+#' stacked bars of the broad land covers of the other tools: for the Sankey diagram, \code{chart = "sankey.png"} in
+#' \code{mo_area_by_class()}; with \code{breaks} and
 #' \code{step}, the hectares of each class over time, a panel per class);
 #' \code{mo_burn_severity()} the hectares of each class with the colours of its legend, a panel per region, or, for
 #' the RBR, the range of the index in each region (minimum to maximum, thin; p10 to p90, thick; the median, a point);
@@ -3511,7 +3513,9 @@ area_summary <- function(items) {
 #' @param year with \code{landcover}, the year of the map (default: its last one).
 #' @param other_year with \code{landcover}, its changes from \code{year} to this year instead: the hectares of each
 #'   pair of classes (from_class, from_label, from_landcover, to_class, to_label, to_landcover, ha, percent), the
-#'   attributes by_landcover (each pair of broad land covers), changed_ha and unchanged_ha, and with \code{chart} a
+#'   attributes by_landcover (each pair of broad land covers), changed_ha and unchanged_ha, for CORINE by_pair (the hectares that
+#'   differ between each two consecutive maps of the period: region, year, other_year, ha, percent; its changes mix those on the
+#'   ground with changes of method of its maps, and a warning says it), and with \code{chart} a
 #'   Sankey diagram of the broad land covers (of the first feature of the region, named in its title, when it has
 #'   several).
 #' @param breaks the values where to cut the map of the variable, e.g. \code{c(0.2, 0.4, 0.6)}.
@@ -3533,7 +3537,7 @@ area_summary <- function(items) {
 #'   warning below 0.9 and no ha without data) with the attributes title, mode, unit, scale, by_landcover (the hectares of
 #'   each broad land cover), classes (class, label and colour of each class: the palette of its chart and maps), csv,
 #'   chart, references and credits (see \code{mo_references()}). \code{mo_plot()} draws the hectares of each class
-#'   with its colour (with \code{other_year}, the largest changes). With \code{breaks} and \code{step}, also the columns
+#'   with its colour (with \code{other_year}, bars of the largest changes, not the Sankey diagram of \code{chart}). With \code{breaks} and \code{step}, also the columns
 #'   date (the first day of the step), no_data_ha (the hectares of the region without data in it, which may be of any
 #'   class), n_images, and, when there are any, partial (1: only a part of the step, do not compare) and low_coverage
 #'   (1: the step sees less than 0.8 of what the best step of the region sees, too few hectares, or few of its days); and the attributes step,
@@ -3570,6 +3574,7 @@ area_summary <- function(items) {
 #' # its changes from 2006 to 2018, with a Sankey diagram of the broad land covers
 #' x <- mo_area_by_class(mo_wdpa(389011), landcover = "CORINE", year = 2006, other_year = 2018, chart = "sankey.png")
 #' attr(x, "changed_ha")
+#' attr(x, "by_pair")  # with more than two maps: 2006-2012 and 2012-2018
 #' # elevation bands
 #' mo_area_by_class(mo_wdpa(389011), "ELEVATION", "Copernicus", breaks = c(1500, 2000, 2500, 3000))
 #' # the water surface of a reservoir each September (NDWI above 0), and its lowest and highest years
@@ -3614,6 +3619,7 @@ mo_area_by_class <- function(region, variable = NULL, sensor = NULL, start = NUL
   }
   if (!is.null(res$fdr)) attr(df, "fdr") <- res$fdr
   if (!is.null(res$by_landcover)) attr(df, "by_landcover") <- rows_df(res$by_landcover)
+  if (!is.null(res$by_pair)) attr(df, "by_pair") <- rows_df(res$by_pair)  # of CORINE: each two consecutive maps
   if (!is.null(res$by_group)) attr(df, "by_group") <- rows_df(res$by_group)  # the biomes of the ecoregions
   for (k in c("changed_ha", "unchanged_ha")) if (!is.null(res[[k]])) attr(df, k) <- unlist(res[[k]])
   # the classes with their colours (class, label, colour), the palette of mo_plot() and of the maps

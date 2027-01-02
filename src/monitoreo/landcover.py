@@ -64,6 +64,10 @@ NAMES_ES = {'CORINE': {
 	'411': 'Humedales y zonas pantanosas', '412': 'Turberas y prados turbosos', '421': 'Marismas', '422': 'Salinas',
 	'423': 'Zonas llanas intermareales', '511': 'Cursos de agua', '512': 'Láminas de agua', '521': 'Lagunas costeras',
 	'522': 'Estuarios', '523': 'Mares y océanos'}}
+# the maps whose difference between two years mixes changes on the ground with changes of method and corrections of the maps (see
+# classes.method_warning): each map of CORINE is made by photointerpretation or from other national maps, which changed between
+# editions, and its producer maps the changes apart (CLC-Change), not as the difference of two maps
+METHOD_CHANGES = ('CORINE',)
 SHARE = 0.5  # a pixel is left out when the land covers excluded cover this share of it or more, or kept when those of classes do
 
 

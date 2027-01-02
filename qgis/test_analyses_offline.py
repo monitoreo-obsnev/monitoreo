@@ -34,7 +34,7 @@ from qgis.core import QgsApplication, QgsCoordinateReferenceSystem, QgsRectangle
 from qgis.gui import QgsMapCanvas, QgsMessageBar  # noqa: E402
 from qgis.PyQt.QtCore import QDate, Qt  # noqa: E402
 from qgis.PyQt.QtGui import QColor  # noqa: E402
-from qgis.PyQt.QtWidgets import QMainWindow, QPushButton, QTableWidget  # noqa: E402
+from qgis.PyQt.QtWidgets import QMainWindow, QPushButton, QTableWidget, QWidget  # noqa: E402
 
 from qgis_prefix import set_prefix  # noqa: E402
 
@@ -156,7 +156,8 @@ def area_by_class(region, csv=None, **opts):
 	calls.append(dict(opts, region=region, csv=csv, tool='area_by_class'))
 	if opts.get('other_year'):  # the changes of a land cover map over two features: Sierra Nevada, then Doñana
 		rows = [{'region': g, 'from_label': a, 'to_label': b, 'ha': ha, 'percent': p} for g, a, b, ha, p in
-		        (('Sierra Nevada', '311 Broad-leaved forest', '324 Transitional woodland-shrub', 15.0, 15.0),
+		        (('Sierra Nevada', '311 Broad-leaved forest', '311 Broad-leaved forest', 85.0, 85.0),
+		         ('Sierra Nevada', '311 Broad-leaved forest', '324 Transitional woodland-shrub', 15.0, 15.0),
 		         ('Doñana', '512 Water bodies', '512 Water bodies', 30.0, 100.0))]
 		with open(csv, 'w') as f:
 			f.write('region,from_label,to_label,ha,percent\n')
@@ -164,7 +165,9 @@ def area_by_class(region, csv=None, **opts):
 		        'year': opts['year'], 'other_year': opts['other_year'], 'classes': [], 'references': [], 'credits': [],
 		        'data_source': 'COPERNICUS/CORINE/V20/100m/2012; COPERNICUS/CORINE/V20/100m/2018',
 		        'changed_ha': {'Sierra Nevada': 15.0, 'Doñana': 0.0},
-		        'unchanged_ha': {'Sierra Nevada': 0.0, 'Doñana': 30.0},
+		        'unchanged_ha': {'Sierra Nevada': 85.0, 'Doñana': 30.0},
+		        'by_pair': [{'region': 'Sierra Nevada', 'year': a, 'other_year': b, 'ha': ha, 'percent': ha}
+		                    for a, b, ha in ((2000, 2006, 14.0), (2006, 2012, 1.0))],
 		        'by_landcover': [{'region': 'Doñana', 'from_label': 'Water', 'to_label': 'Water', 'ha': 30.0},
 		                         {'region': 'Sierra Nevada', 'from_label': 'Trees', 'to_label': 'Trees', 'ha': 15.0}]}
 	if opts.get('step') and opts.get('breaks'):  # the classes through time: the real rows and key figures of the package
@@ -195,9 +198,20 @@ def area_by_class(region, csv=None, **opts):
 
 
 services.area_by_class = area_by_class
+notes_drawn = []  # the lines under their titles
+
+
+def picture(path):
+	"""A PNG of the size of a Sankey diagram (9 x 5.5 inches)."""
+	from qgis.PyQt.QtGui import QPixmap
+	drawn = QPixmap(1080, 660)
+	drawn.fill()
+	assert drawn.save(path)
+
+
 sankeys = []  # the Sankey diagrams drawn (without matplotlib in the Python of QGIS), with their line «Data: ...»
-charts.sankey_png = lambda flows, colours=None, path=None, title=None, names=('', ''), source=None: sankeys.append(
-	(flows, title, source))
+charts.sankey_png = lambda flows, colours=None, path=None, title=None, names=('', ''), source=None, note=None: (
+	sankeys.append((flows, title, source)), notes_drawn.append(note), picture(path))
 for key in ('landcover_on', 'landcover_map', 'landcover_year', 'landcover_exclude', 'landcover_use', 'landcover_classes'):  # the defaults: no land cover mask
 	QgsSettings().remove('MonitorEO/' + key)
 
@@ -568,6 +582,14 @@ wait()
 assert (calls[-1]['year'], calls[-1]['other_year']) == (2012, 2018), calls[-1]
 assert sankeys[-1] == ([('Trees', 'Trees', 15.0)], 'Changes (Sierra Nevada)',  # the first feature, named
                        'COPERNICUS/CORINE/V20/100m/2012; COPERNICUS/CORINE/V20/100m/2018'), sankeys
+assert 'changes of method' in notes_drawn[-1] and '2000-2006, 14 ha (14 %)' in notes_drawn[-1], notes_drawn
+dlg = dock.series_dialogs[len(dock.series) - 1]
+table = dlg.findChild(QTableWidget, 'rows')  # the pairs of classes that changed first
+column = [table.horizontalHeaderItem(i).text() for i in range(table.columnCount())].index('Hectares')
+assert [table.item(i, column).text() for i in range(3)][0].startswith('15'), [table.item(i, column).text() for i in range(3)]
+assert '2000-2006, 14.0; 2006-2012, 1.0' in dlg.findChild(QWidget, 'areas_pairs').text()
+from monitoreo_qgis import results as results_module  # noqa: E402
+assert not dlg.findChildren(results_module.TallPicture) and dlg.findChildren(results_module.Picture)  # whole, without scrolling
 dock.area_change.setChecked(False)
 # a land cover map refuses the land cover mask and «Only the pixels where», as services.area_by_class
 made = len(calls)

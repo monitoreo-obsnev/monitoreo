@@ -1656,6 +1656,10 @@
             <translation>%n avisos: pulsa para leerlos</translation>
         </message>
         <message>
+            <source>Hectares that differ between each two consecutive maps</source>
+            <translation>Hectáreas distintas entre cada dos mapas seguidos</translation>
+        </message>
+        <message>
             <source>MonitorEO: time series and maps of Google Earth Engine</source>
             <translation>MonitorEO: series temporales y mapas de Google Earth Engine</translation>
         </message>

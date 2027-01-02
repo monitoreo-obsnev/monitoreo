@@ -1704,11 +1704,15 @@ test_that("mo_plot of the area of each class: its classes keep their colours; th
                              list(region = "park", from_class = 321L, from_label = "321 Natural grasslands",
                                   from_landcover = "grassland", to_class = 311L, to_label = "311 Broad-leaved forest",
                                   to_landcover = "trees", ha = 5, percent = 4)),
+                 by_pair = list(list(region = "park", year = 2006L, other_year = 2012L, ha = 20, percent = 16),
+                                list(region = "park", year = 2012L, other_year = 2018L, ha = 5, percent = 4)),
                  classes = answer$classes, references = list(), credits = list())
   answer$classes <- list(list(class = "trees", label = "Trees", colour = "397d49"),
                          list(class = "grassland", label = "Grassland", colour = "88b053"))
   x <- mo_area_by_class(mo_bbox(-3.45, 37.02, -3.30, 37.12), landcover = "CORINE", year = 2006, other_year = 2018)
   expect_equal(sent$other_year, 2018L)
+  expect_equal(attr(x, "by_pair")$ha, c(20, 5))
+  expect_equal(attr(x, "by_pair")$other_year, c(2012L, 2018L))
   p <- mo_plot(x)
   expect_equal(as.character(p$data$what), c("311 Broad-leaved forest -> 321 Natural grasslands",
                                             "321 Natural grasslands -> 311 Broad-leaved forest"))

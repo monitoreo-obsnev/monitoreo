@@ -195,7 +195,9 @@ on pixels more than twice as big as its own; one band, without \code{band_scale}
 
 \item{other_year}{with \code{landcover}, its changes from \code{year} to this year instead: the hectares of each
 pair of classes (from_class, from_label, from_landcover, to_class, to_label, to_landcover, ha, percent), the
-attributes by_landcover (each pair of broad land covers), changed_ha and unchanged_ha, and with \code{chart} a
+attributes by_landcover (each pair of broad land covers), changed_ha and unchanged_ha, for CORINE by_pair (the hectares that
+differ between each two consecutive maps of the period: region, year, other_year, ha, percent; its changes mix those on the
+ground with changes of method of its maps, and a warning says it), and with \code{chart} a
 Sankey diagram of the broad land covers (of the first feature of the region, named in its title, when it has
 several).}
 
@@ -210,7 +212,7 @@ A data.frame (region, class, label and, for a land cover map, map, year and land
   warning below 0.9 and no ha without data) with the attributes title, mode, unit, scale, by_landcover (the hectares of
   each broad land cover), classes (class, label and colour of each class: the palette of its chart and maps), csv,
   chart, references and credits (see \code{mo_references()}). \code{mo_plot()} draws the hectares of each class
-  with its colour (with \code{other_year}, the largest changes). With \code{breaks} and \code{step}, also the columns
+  with its colour (with \code{other_year}, bars of the largest changes, not the Sankey diagram of \code{chart}). With \code{breaks} and \code{step}, also the columns
   date (the first day of the step), no_data_ha (the hectares of the region without data in it, which may be of any
   class), n_images, and, when there are any, partial (1: only a part of the step, do not compare) and low_coverage
   (1: the step sees less than 0.8 of what the best step of the region sees, too few hectares, or few of its days); and the attributes step,
@@ -252,6 +254,7 @@ mo_area_by_class(mo_wdpa(389011), landcover = "CORINE", year = 2018)
 # its changes from 2006 to 2018, with a Sankey diagram of the broad land covers
 x <- mo_area_by_class(mo_wdpa(389011), landcover = "CORINE", year = 2006, other_year = 2018, chart = "sankey.png")
 attr(x, "changed_ha")
+attr(x, "by_pair")  # with more than two maps: 2006-2012 and 2012-2018
 # elevation bands
 mo_area_by_class(mo_wdpa(389011), "ELEVATION", "Copernicus", breaks = c(1500, 2000, 2500, 3000))
 # the water surface of a reservoir each September (NDWI above 0), and its lowest and highest years
