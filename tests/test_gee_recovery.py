@@ -382,15 +382,17 @@ def test_the_panel_has_the_recovery_in_both_languages():
 	ms = {'affected': recovery.of_series(affected, 'monthly', ev), 'control': recovery.of_series(control, 'monthly', ev)}
 	ms['difference'] = recovery.of_series(recovery.difference(affected, control, 'monthly'), 'monthly', ev,
 	                                      relative=False)
-	assert table[0] == ['Series', 'Region', 'direction', 'S95', 'minimum_effect', 'impact_pct', 'impact_mad', 'DIT_years',
+	assert table[0] == ['Series', 'Region', 'direction', 'n_reference', 'S95', 'minimum_effect', 'impact_pct', 'impact_mad', 'DIT_years',
 	                    'RRT_years', 'RET_years', 'recovered_pct']
 	assert [r[:3] for r in table[1:]] == [['affected', 'Map view', 'decrease'], ['control', 'Map view',
 	                                      ms['control']['direction']], ['difference', 'Map view - Map view', 'decrease']]
-	for i, k in enumerate(table[0][3:], 3):  # the numbers with 4 significant digits (num of ui.js)
+	assert [float(r[3]) for r in table[1:]] == [m['reference']['years'] for m in ms.values()]
+	for i, k in enumerate(table[0][4:], 4):  # the numbers with 4 significant digits (num of ui.js)
 		for row, m in zip(table[1:], ms.values()):
 			assert (row[i] == '' and m.get(k) is None) or float(row[i]) == pytest.approx(m[k], rel=1e-3), (k, row[i])
 	assert out['lines'][0]['cols'] == ['Date', 'affected', 'affected, without seasonality', 'affected, trend (STL)',
-	                                   'reference (median − MAD)', 'reference (median + MAD)', 'control']
+	                                   'reference (median − MAD)', 'reference (median + MAD)', 'control',
+	                                   *['no data: filled by interpolation'] * 2]  # March 2017, of the area and the control
 	assert out['lines'][1]['cols'][1:4] == ['difference', 'difference, without seasonality', 'difference, trend (STL)']
 	assert [x['rows'] for x in out['lines']] == [108, 108]
 	texts = out['result']['texts']

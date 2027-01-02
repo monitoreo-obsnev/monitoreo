@@ -186,7 +186,7 @@ with daily steps.}
 }
 \value{
 A data.frame with a row per series (affected, control, difference) and the columns series, region,
-  direction, reference_median, reference_mad, S95 (the extreme of the first year minus the median,
+  direction, n_reference (the years of the reference with data), reference_median, reference_mad, S95 (the extreme of the first year minus the median,
   negative a decrease), minimum_effect (the mildest effect of that year), impact (the same as S95), impact_pct,
   impact_mad, tINF, DIT_years, tREF, RRT_years,
   tEQ, RET_years, recovered_pct, z_min_first_year, z_max_first_year, steps_abs_z_over_2_after, sen_before, p_before,
@@ -198,7 +198,9 @@ A data.frame with a row per series (affected, control, difference) and the colum
   direction of the affected area, with a warning; its p_value, reference_years and share_of_affected),
   placebo (with \code{placebo}), series (the time series),
   event, unit, title, csv, chart, readme, references and credits. \code{mo_plot()} draws
-  the series with the event, the reference interval and the times tINF, tREF and tEQ.
+  the series with the event, the reference interval and the times tINF, tREF and tEQ; a gap is a thin dashed line,
+  never across the event. In the attribute metrics, reference_reason says why the metrics of a reference too short are
+  empty.
 }
 \description{
 The metrics of the post-fire trajectories of Marcos et al. (2023) of the time series of a variable over an affected
@@ -207,7 +209,10 @@ interpolation, is decomposed with a robust STL (Cleveland et al. 1990); on the d
 the reference (median and MAD of the \code{reference_years} before the event), S95 (the near-maximum
 impact of the first year), the minimum effect of that year, DIT (years to the inflection of the trend), RRT (years
 until it is back in the reference interval: the recovery time), RET (years to a new equilibrium), the share of the loss recovered in the last year, the standardized
-anomalies after the event and the Mann-Kendall test and Sen slope of the yearly means before and after it.
+anomalies after the event and the Mann-Kendall test and Sen slope of the yearly means before and after it, of the years
+with data only (at least a quarter of their steps), never of those filled by interpolation.
+With fewer than 3 years of the reference with data, or a MAD of 0, impact_mad, RRT and the share recovered are empty,
+and a warning says how many years have data, why, and what to change.
 }
 \section{References}{
  The result carries its references (with DOI): Marcos et al. (2023), Cleveland et al. (1990),

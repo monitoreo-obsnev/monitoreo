@@ -324,6 +324,7 @@ _ONLY_SIGNIFICANT = [
 	(r'at the false discovery rate q = (\S+) of Benjamini-Hochberg', r'con la tasa de falsos descubrimientos q = \1 de Benjamini-Hochberg'),
 	(r'\((\S+) of (\S+) pixels\)', r'(\1 de \2 píxeles)'), (r', no significant pixel', ', ningún píxel significativo'),
 	(r'the smallest q that keeps pixels is', 'el menor q que deja píxeles es'),
+	(r'^(\S+) with metrics; recovered \(an RRT\) not known$', r'\1 con métricas; recuperados (con RRT): no se sabe'),
 	(r'^(\S+) with metrics; recovered \(an RRT\)', r'\1 con métricas; recuperados (con RRT)')]
 _COVERS = {c['en'].lower(): c['es'].lower() for c in landcover.classes()}  # the broad land covers, as landcover.text writes them
 _WHERE = [

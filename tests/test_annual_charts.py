@@ -300,7 +300,7 @@ def test_the_table_of_the_recovery_shows_its_main_columns(tmp_path):
 	                                           for c in columns) + '\n'
 	out = _viewer({'id': 'a', 'chart': 'table', 'csv': 'a.csv', 'title': 'x'}, text)
 	main, every, again = out['tables']
-	assert len(columns) > 25 and len(main) == 9 and len(every) == len(columns) and again == main
+	assert len(columns) > 25 and len(main) == 10 and len(every) == len(columns) and again == main
 	assert out['button'] == 'Show all the columns'
 	assert main[:2] == ['Series', 'Region'] and any('DIT' in h for h in main) and any('RET' in h for h in main)
 	other = _viewer({'id': 'a', 'chart': 'table', 'csv': 'a.csv', 'title': 'x'}, 'region,mean,ha\npark,1,2\n')

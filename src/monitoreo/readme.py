@@ -83,18 +83,22 @@ COLUMNS = {
 	'impact': 'impact: the same value as S95 (negative: a decrease, as impact_pct and impact_mad){u}',
 	'impact_pct': 'the extreme of the first year (percentile 5 in a decrease, 95 in an increase) minus the reference '
 	              'median, in % of the median',
-	'impact_mad': 'the same difference in MADs of the reference',
+	'impact_mad': 'the same difference in MADs of the reference; empty with data in fewer than 3 reference years '
+	              '(n_reference) or a MAD of 0',
 	'tINF': 'date of the first inflection of the STL trend after the event',
 	'DIT_years': 'years from the event to tINF (time of the inflection of the disturbance)',
 	'tREF': 'date when the trend and the running median of a year are back in the reference interval (median ± MAD)',
-	'RRT_years': 'years from the event to tREF (recovery time); empty: not recovered yet',
+	'RRT_years': 'years from the event to tREF (recovery time); empty: not back in the reference interval or, with fewer '
+	             'than 3 in n_reference or a reference_mad of 0, not known',
 	'tEQ': 'date of the first of two consecutive stable yearly medians after tINF (new equilibrium)',
 	'RET_years': 'years from the event to tEQ (time to a new equilibrium)',
-	'recovered_pct': 'share of the initial loss recovered in the last year with data, in % (over 100: beyond the reference)',
+	'recovered_pct': 'share of the initial loss recovered in the last year with data, in % (over 100: beyond the '
+	                 'reference; empty as impact_mad, or with an impact within 1 MAD)',
 	'z_min_first_year': 'lowest standardized anomaly (z, against the same month of the years before) in the first year',
 	'z_max_first_year': 'highest standardized anomaly in the first year',
 	'steps_abs_z_over_2_after': 'steps after the event with |z| > 2',
-	'sen_before': 'Sen slope of the yearly means before the year of the event{uy}',
+	'sen_before': 'Sen slope of the yearly means before the year of the event, of the years with data (those filled by '
+	              'interpolation do not count; empty with fewer than 4){uy}',
 	'p_before': 'p-value of the Mann-Kendall test of the yearly means before the year of the event',
 	'sen_after': 'Sen slope of the yearly means after the year of the event{uy}',
 	'p_after': 'p-value of the Mann-Kendall test of the yearly means after the year of the event',
@@ -359,7 +363,7 @@ BANDS = dict({'value': ('Value of the variable', '{u}')}, **publish.BANDS)
 # the unit of each band in UDUNITS ({u}: that of the variable); the others are dimensionless ('1')
 BAND_UDUNITS = {'value': '{u}', 'slope': '{u} year-1', 'intercept': '{u}', 'difference': '{u}', 'reference': '{u}',
                 'other': '{u}', 'reference_median': '{u}', 'reference_mad': '{u}', 'S95': '{u}', 'impact': '{u}', 'impact_pct': '%',
-                'DIT_years': 'year', 'RRT_years': 'year', 'RET_years': 'year', 'recovered_pct': '%', 'n_years': '1', 'beyond_null': '1',
+                'DIT_years': 'year', 'RRT_years': 'year', 'RET_years': 'year', 'recovered_pct': '%', 'n_years': '1', 'n_reference': '1', 'beyond_null': '1',
                 'reference_std': '{u}', 'z': '1', 'p_value': '1', 'year': '1', 'magnitude': '{u}', 'duration_years': 'year',
                 'pre_value': '{u}', 'rate': '{u} year-1', 'rmse': '{u}', 'n_segments': '1',
                 'year_latest': '1'}
