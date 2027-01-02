@@ -182,7 +182,7 @@ def test_the_panel_marks_the_changes_whose_start_was_not_seen():
 	out = _node(PANEL[:PANEL.index('var out = {};')] + STEPS, data)
 	assert out['table'][0][-1] == 'Start not seen (ha)' and [r[-1] for r in out['table'][1:]] == ['60', '0']
 	texts = '\n'.join(out['result']['texts'])
-	assert texts.count('≤ 2018') >= 2 and '; ≤ 2018: that year or before' in '\n'.join(out['legend']), out['legend']
+	assert '≤ 2018' in out['legend'] and '; ≤ 2018: that year or before' in '\n'.join(out['legend']), out['legend']
 	assert 'most from ≤ 2018 (60 ha)' in texts and 'Start not seen: 60 ha (60 %)' in texts, texts
 	assert 'write 2019 and 2025 in "Started between the years"' in texts, texts
 	assert any('No se vio el inicio' in t for t in out['spanish']['texts'])

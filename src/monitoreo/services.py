@@ -2807,12 +2807,12 @@ def breaks_map(region, variable=None, sensor=None, start=None, end=None, metric=
 	if summary['in_a_gap'] and summary['in_a_gap'] >= 0.01 * summary['pixels']:  # a few pixels: only in the summary
 		gaps = [(r['years'], r['pixels']) for r in summary['starts'] if '-' in r['years']]
 		top = ', '.join(y for y, _ in sorted(gaps, key=lambda x: -x[1])[:3])
+		before = ', or before where its start was not seen' if any(
+			'-' in r['years'] and r.get('from_first') for r in summary['starts']) else ''
 		coverage._warn(f"the year of the change of {summary['in_a_gap']} pixels ({100 * summary['in_a_gap'] / summary['pixels']:.0f} "
 		               f'%) is not known: they have no value in some years before it is seen (most: {top}); their change '
 		               'started in one of those years (from the band year to the band year_latest)'
-		               + (', or before where its start was not seen' if any('-' in r['years'] and r.get('from_first')
-		                                                                   for r in summary['starts']) else ''),
-		               coverage.BreaksWarning)
+		               f'{before}', coverage.BreaksWarning)
 	return {'file': path, 'bands': list(breaks.BANDS), 'years': years, 'grid': grid.describe(), 'resolution': res,
 	        'native_resolution': native, 'summary': summary, 'direction': direction, 'min_magnitude': min_magnitude,
 	        'sort': sort, 'max_duration': max_duration, 'change_years': change_years,
