@@ -19,7 +19,6 @@ import datetime as dt
 import math
 import re
 import time
-import warnings
 
 import ee
 
@@ -337,7 +336,6 @@ def table(spec, regions, step='monthly', metric='mean', stat='mean', scale=None,
 		                                          tileScale=tile_scale)
 	img = ee.Image.cat([i.rename(band) for i, band in zip(images, bands)])
 	days = variable.sum_days(spec)  # images of several days: those with some of them in the step
-	n_images = ee.List([(composite.sharing(col, a, b, days) if days else col.filterDate(a, b)).size() for a, b in steps])
 	every = variable.unfiltered(spec, geom, scale)
 	if every is not None:  # the fraction of the images of its pixels that the sum of each step adds (observed), apart
 		shares = [composite.share(col, every, a, b, days).rename(f'observed{i}') for i, (a, b) in enumerate(steps)]
@@ -370,7 +368,7 @@ def table(spec, regions, step='monthly', metric='mean', stat='mean', scale=None,
 		whole = ee.Number(n).multiply((pixel / scale) ** 2).add(0.5).floor().max(1)
 		return ee.Algorithms.If(n, ee.Algorithms.If(ee.Number(n).gt(0), whole, 0), n)
 
-	def row(f, i, p, a):
+	def row(f, i, p, a, sizes):
 		n = pixels_of(f.get(counted[i]))
 		value = n if only_count else composite.ee_value_of(f, stat, out, p)
 		if common:  # back to the unit and the level of the variable
@@ -380,7 +378,7 @@ def table(spec, regions, step='monthly', metric='mean', stat='mean', scale=None,
 		if fine and str(stat).strip().lower() == 'sum':  # over the pixels of the data, not over the finer ones
 			value = ee.Algorithms.If(value, ee.Number(value).multiply((pixel / scale) ** 2), value)
 		props = {'region': f.get('name'), 'date': a, 'value': value, 'n_pixels': n,
-		         'n_images': n_images.get(i)}
+		         'n_images': sizes.get(i)}
 		if every is not None:
 			props['observed'] = f.get(f'observed{i}')
 		if coverage:  # the fraction of the pixels of the region with a value (none without its count)
@@ -394,7 +392,8 @@ def table(spec, regions, step='monthly', metric='mean', stat='mean', scale=None,
 
 	def rows(f):
 		f = ee.Feature(f)
-		return ee.FeatureCollection([row(f, i, p, a) for i, (p, (a, _)) in enumerate(zip(prefix, steps))])
+		sizes = variable.step_sizes(spec, f.geometry(), steps)  # the images of this region, not those of all of them
+		return ee.FeatureCollection([row(f, i, p, a, sizes) for i, (p, (a, _)) in enumerate(zip(prefix, steps))])
 
 	return stats.map(rows).flatten()
 
@@ -446,10 +445,9 @@ def days_seen(spec, regions, steps, scale=None):
 	if not _coverage.sees_days(spec, steps):
 		return {}
 	steps = _coverage.long_steps(steps)
-	apart = _coverage._notes.set(_coverage.Notes())  # the images again: their own warnings are already given
+	apart = _coverage._notes.set(_coverage.apart())  # the images again: their own warnings are already given
 	try:
-		with warnings.catch_warnings():
-			warnings.simplefilter('ignore')
+		with _coverage.silent():
 			geom = regions.geometry()
 			native = float(variable.native_scale(spec))
 			col = variable.collection(dict(spec, metric='mean'), geom, native)

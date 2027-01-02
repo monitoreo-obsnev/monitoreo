@@ -3759,7 +3759,7 @@ mo_download_variables <- function(recipe, area, folder, layer = NULL, only = NUL
 #'   before, whatever the test, with a warning when a significant trend is not so with it; the maps only have the test chosen. On a map, mk-ar1 takes 4 to 8 times as long as mk.
 #' @param tide \code{"m2"}: the trends of the yearly values without the tide, for salt marshes and tidal flats (Sentinel-2 or
 #'   Landsat, step \code{"annual"}, metric \code{"mean"}), as in \code{mo_time_series()}; not with \code{deseasonalize},
-#'   \code{common_pixels} or \code{min_coverage}.
+#'   \code{common_pixels}, \code{min_coverage} or \code{check_metric}.
 #' @param zones the trend of each zone of each feature instead, to know whether it depends on the elevation, the land
 #'   cover..., as in \code{mo_region_stats()}: the bands of a variable, e.g.
 #'   \code{list(variable = "ELEVATION", sensor = "Copernicus", breaks = c(2000, 2400))}, the classes of a categorical
@@ -3772,13 +3772,17 @@ mo_download_variables <- function(recipe, area, folder, layer = NULL, only = NUL
 #'   A zone under 1 \% of that area or under 30 pixels of the map of the zones stays in the table, but out of the pairs:
 #'   its values are of few pixels, and each pair more makes the correction of the others stricter. A warning and the
 #'   attribute small_zones name them; \code{all_pairs = TRUE} in the list compares them too.
+#' @param check_metric with \code{step = "annual"} and the metric mean or median, compute the trend with the other of the two
+#'   too, to know whether it depends on that choice (columns other_metric, slope_other and p_other, and a warning if the sign or the
+#'   significance changes). \code{NULL} (default): for the satellite variables of the catalog, not for the climate data nor the data
+#'   given by their ID, which may be totals; \code{TRUE}: for those too; \code{FALSE}: never (half of the computation).
 #' @return A data.frame (region, part (the part of the year as a number: the month, the 16-day period or 0 for
 #'   the year; that of \code{part} of the trend maps), key, label, n, tau, z, p_value, significant, slope (per year), intercept, first_year,
 #'   last_year, n_ratio (n/n* of hamed-rao and mk-ar1), r1 (the lag-1 autocorrelation removed by tfpw), p_ar1, phi, and, with
 #'   20 years with data or more, whether the slope changes within the period, e.g. a rise that stopped years ago: p_change (the p-value of that change,
 #'   Beaulieu et al. 2024) and, below \code{alpha}, change_year (about when, the last year before it), slope_until, p_until, slope_since and p_since (Sen's slope
 #'   and its p-value up to that year and after it) and value_until and value_since (those lines in change_year), and step_year (the first year after an abrupt step that fits at least as well), with a
-#'   warning that says it in words) with the attributes yearly (the yearly values, which \code{mo_plot()} draws with the line of each trend), chart and the attributes title, unit, ylabel (title of
+#'   warning that says it in words, and other_metric, slope_other and p_other (see \code{check_metric})) with the attributes yearly (the yearly values, which \code{mo_plot()} draws with the line of each trend), chart and the attributes title, unit, ylabel (title of
 #'   the y axis of the chart), scale, csv, references and credits (see \code{mo_references()}), and seasonal and
 #'   regional: data.frames of the seasonal Kendall test of each region over the parts of a monthly or 16-day step
 #'   (Hirsch et al. 1982; z_corrected and p_corrected with the covariance of the parts, Hirsch & Slack 1984) and of the
@@ -3853,7 +3857,7 @@ mo_trend_table <- function(region, variable = NULL, sensor = NULL, start, end, s
                            csv = NULL, chart = NULL, collection = NULL, where = NULL, image = NULL, band = NULL,
                            band_reducer = NULL, band_scale = NULL, band_offset = NULL, unit = NULL,
                            min_coverage = NULL, deseasonalize = FALSE, common_pixels = FALSE, zones = NULL,
-                           tide = NULL) {
+                           tide = NULL, check_metric = NULL) {
   check_data(variable, sensor, collection, image, band, band_scale, band_offset, unit, band_reducer = band_reducer)
   zones <- as_zones(zones)
   res <- services()$trend_table(region, variable, sensor, start, end, step, metric, stat, season = season,
@@ -3861,7 +3865,8 @@ mo_trend_table <- function(region, variable = NULL, sensor = NULL, start, end, s
                                 collection = collection, where = where, image = image, band = band,
                                 band_reducer = band_reducer, band_scale = band_scale, band_offset = band_offset,
                                 unit = unit, min_coverage = min_coverage, deseasonalize = deseasonalize,
-                                common_pixels = isTRUE(common_pixels), zones = zones, tide = tide)
+                                common_pixels = isTRUE(common_pixels), zones = zones, check_metric = check_metric,
+                                tide = tide)
   df <- rows_df(res$rows)
   attr(df, "yearly") <- rows_df(res$yearly, series_columns)
   if (length(res$tide)) attr(df, "tide") <- rows_df(res$tide)

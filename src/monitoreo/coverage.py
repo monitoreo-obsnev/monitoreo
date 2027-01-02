@@ -174,6 +174,11 @@ class TrendChangeWarning(DataDatesWarning):
 	DataDatesWarning, so that the tools show it with the warnings of the periods."""
 
 
+class MetricWarning(DataDatesWarning):
+	"""A trend depends on the metric of each year, the mean or the median (see trends.metric_warning), or that could not be
+	checked: a DataDatesWarning, so that the tools show it with the warnings of the periods."""
+
+
 class FewPixelsWarning(DataDatesWarning):
 	"""A region covers few pixels of coarse data, as those of the climate (see timeseries.few_pixels): a
 	DataDatesWarning, so that the tools show it with the warnings of the periods."""
@@ -505,15 +510,40 @@ class Notes:
 		return '; '.join(texts) or None
 
 
+class Quiet(Notes):
+	"""Notes of a computation made only to check another one, whose warnings are already given: it gives none."""
+
+	def warn(self, message):
+		return False
+
+
 _notes = contextvars.ContextVar('monitoreo_coverage_notes', default=None)
 _label = contextvars.ContextVar('monitoreo_coverage_label', default='')  # the start of the warnings (see labelled)
+
+
+def apart():
+	"""New Notes for a computation inside another one; Quiet inside a Quiet one."""
+	return Quiet() if isinstance(_notes.get(), Quiet) else Notes()
+
+
+@contextlib.contextmanager
+def silent():
+	"""While it lasts, no warning is shown: its caller has given them, or gives them later. Nothing to do inside Quiet, whose
+	computation runs in another thread: warnings.catch_warnings changes the filters of the whole process, and two threads that
+	enter it at once may leave them all ignored for good."""
+	if isinstance(_notes.get(), Quiet):
+		yield
+		return
+	with warnings.catch_warnings():
+		warnings.simplefilter('ignore')
+		yield
 
 
 @contextlib.contextmanager
 def collect():
 	"""Note, while it lasts, the warnings of the periods (check) and the data of the values (used) of a call of the
 	services: yields its Notes. A call inside another notes them for both."""
-	notes = Notes()
+	notes = apart()
 	token = _notes.set(notes)
 	try:
 		yield notes
@@ -1260,11 +1290,12 @@ def mark_partial(spec, rows, steps, left=(), left_out=False, today=None):
 	their n_images) and those whose pixel filters leave less than WHOLE_SUM of the images of the sum (observed, see
 	timeseries.table), which a warning names; with LEFT_OUT (the anomalies, the recovery, the trends and the comparisons),
 	without their value. The other rows as they are."""
-	images = {}  # those of the step with a value, or without any image: the same ones in every region
+	images, without = {}, {}  # {first day: images}, those of the region with the most: of the steps with a value, and of the others
 	for r in rows:
-		if r.get('n_images') is not None and (r.get('value') is not None or not r['n_images']):
-			day = str(r['date'])[:10]
-			images[day] = max(images.get(day, 0), r['n_images'])
+		if r.get('n_images') is not None:
+			day, those = str(r['date'])[:10], images if r.get('value') is not None else without
+			those[day] = max(those.get(day, 0), r['n_images'])
+	images.update({day: 0 for day, n in without.items() if not n and day not in images})  # without any image in any region
 	gaps = thin(spec, [s for s in steps if s[0] in images and s[0] not in left], images, today)
 	thin_warning(spec, gaps, left_out)
 	left = set(left) | {a for a, _ in gaps}
@@ -1667,16 +1698,15 @@ def _losses(spec, name, region, steps, scale=None):
 	from . import timeseries
 	days = sum((dt.date.fromisoformat(b) - dt.date.fromisoformat(a)).days for a, b in steps or [])
 	if region is not None and 0 < days <= LOSS_DAYS and removable(spec):
-		apart = _notes.set(Notes())  # the images again: their own warnings are already given
+		before = _notes.set(apart())  # the images again: their own warnings are already given
 		try:
-			with warnings.catch_warnings():
-				warnings.simplefilter('ignore')
+			with silent():
 				lost = timeseries.filter_losses(spec, region, steps, scale).get(name, {})
 			return lost if 'now' in lost and 'none' in lost else None
 		except Exception:  # e.g. too many pixels for one request
 			return None
 		finally:
-			_notes.reset(apart)
+			_notes.reset(before)
 	return None
 
 

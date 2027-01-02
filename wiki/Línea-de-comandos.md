@@ -510,6 +510,9 @@ La tabla da también `p_ar1`, el valor p corregido si cada año depende del ante
 qué tendencias dejan de ser significativas. `--test mk-ar1` (también en `areas --trend`) hace de esa corrección el test.
 `--test hamed-rao` y `--test tfpw` (columnas `n_ratio` o `r1`) dan más tendencias falsas con pocos años (ver [Conceptos](Conceptos#valores-anuales-autocorrelacionados-mk-ar1-hamed-rao-y-tfpw)).
 
+Con el paso anual, da también la tendencia con la otra métrica de cada año, la mediana si pediste la media o al revés (`slope_other`, `p_other`), y un
+aviso si cambia el signo o la significación. `--no-check-metric` no la calcula; `--check-metric` la calcula también con el clima y los datos dados por su ID (ver [Conceptos](Conceptos#depende-la-tendencia-de-la-métrica-de-cada-año)).
+
 Con 20 años con datos o más, la tabla dice además si la tendencia cambia dentro del periodo, p. ej. una subida que se paró hace años:
 `change_year`, y la pendiente y su valor p hasta entonces y desde entonces (`slope_since`, `p_since`), con un aviso en palabras (ver [Conceptos](Conceptos#cambia-la-tendencia-dentro-del-periodo)).
 

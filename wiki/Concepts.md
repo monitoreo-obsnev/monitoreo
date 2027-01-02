@@ -2075,8 +2075,10 @@ Metrics and statistics, for **any continuous variable** of the catalog (all but 
 and `BIOME`): `mean`, `median`, `min`,
 `max`, `std` (standard deviation), `cv` (coefficient of variation, in %) and percentiles `pN` (`p5`, `p25`, `p75`,
 `p95`, `p2.5`...); as a metric, also `sum`, `count` and `mode`. Each row of the time series also carries `n_images`, the
-images of that step (of the sum of ET and LE, those with some of their 8 days in it), and `n_pixels`, the valid pixels that went into the value: a value with few pixels (almost all
-cloudy) is unreliable. `n_pixels` is [not an area](#n_pixels-is-not-an-area). The snow cover frequency (SCF) and the cloud frequency (CF) only have the mean of their images
+images of that step over its region (of the sum of ET and LE, those with some of their 8 days in it), and `n_pixels`, the valid pixels that went into the value: a value with few pixels (almost all
+cloudy) is unreliable. With several regions in one call, such as a place and its control, `n_images` counts those of each region apart, the same as when it is
+computed alone. Until version 0.3.176 of the package, each region had the images of all of them together: 73 instead of 36 and 37 in the marshes of Santoña and Urdaibai in
+the summer of 2017 (WAVI of Sentinel-2). `n_images` counts scenes, not days: a region on two tiles of Sentinel-2 has two images in each pass. `n_pixels` is [not an area](#n_pixels-is-not-an-area). The snow cover frequency (SCF) and the cloud frequency (CF) only have the mean of their images
 as the metric, the snow cover days (SCD) the metric `days` and the snow melt-out day (SMOD) the metric `melt`, but any statistic over the region and between years; the fixed layers (elevation, slope, TWI,
 WorldClim) have no images nor metric, only the statistics of their map over the region (`region_stats`). The
 categorical layers (`ECOREGION`, `BIOME`) have class codes: their statistic over the region is the majority class
@@ -2762,7 +2764,8 @@ went to zero. **It can show a trend or remove one.**
 **Beware**:
 
 - It is for `step='annual'`, `metric='mean'` and the variables of Sentinel-2 and Landsat. It cannot be combined with the
-  control ring, the minimum coverage, the common pixels or the years from their months.
+  control ring, the minimum coverage, the common pixels or the years from their months. Its trends are not compared with
+  those of the median, which has the tide.
 - **Landsat is less reliable than Sentinel-2.** One satellite passes every 16 days, and then the cycle looks like a slow wave of
   half a year, which a summer without tide can imitate. The option asks it for a clearer cycle, 30 % instead of 10 % (in
   simulated series without tide, up to 5 % still passed). It also refuses the years in which the hour of Landsat changed by 15 minutes or
@@ -3161,8 +3164,7 @@ What to look at before comparing two steps:
   too low, or has data on few of its days, and they may be those of another time of the year; it is drawn hollow and left out of the key figures.
 - **Incomplete steps** (`partial`: 1): the period cuts the year or the month, or it is not over yet; also left out.
 - A step without any data has no hectares, not 0. A line under the table says why: there are no images in it, or none of their
-  pixels is valid (clouds, the pixel filters or the mask); with several regions it cannot tell these two causes apart, since the
-  images are counted over all of them together. With Landsat it also says when Landsat 7 may fill it: e.g. the summer of 2012, between Landsat 5
+  pixels is valid (clouds, the pixel filters or the mask); with several regions, it says it of each one. With Landsat it also says when Landsat 7 may fill it: e.g. the summer of 2012, between Landsat 5
   and Landsat 8 (`--landsat7-fill`, or `{'landsat7': 'fill'}`).
 
 The colours of the classes are those of the map of the variable at the middle of each class; the first and the last
@@ -3539,6 +3541,62 @@ the series without any change whose years depend on each other (φ 0.3 to 0.6; s
   50 % of those that stop at 70 %: it means that these data cannot tell both apart, not that it was a step. Look at the yearly values and use [the greatest change of each pixel](#the-greatest-change-of-each-pixel-landtrendr).
 - **It assumes one change at most**, and it does not know its cause: a change of satellite or of the number of images can imitate it.
 - It is not computed on each pixel of the trend maps nor in the [differences between zones](#trends-by-zones-does-the-trend-depend-on-the-elevation).
+
+### Does the trend depend on the metric of each year?
+
+The value of a year summarizes all its images, with their **mean** or their **median**. Both are reasonable, and sometimes they do not
+tell the same. An example: the vegetation (WAVI of Sentinel-2) of the CORINE wetlands in the Santoña Marshes (Spain), 1 July to 30 September, 2017 to 2026:
+
+| Metric of each year | Sen's slope per year | p (Mann-Kendall) |
+|---|---|---|
+| mean | +0.0022 | 0.032 |
+| median | −0.0005 | 0.86 |
+
+With the mean there is a "significant" trend; with the median, none. So, with the **annual** step and the metric mean or median, every trend
+table also computes that of the other one, on the same years, and a **warning** says it if the result changes:
+
+> the sign of the slope depends on how the images of each year are summarized: mean +0.0022 per year (p = 0.032), median -0.00054 per year
+> (p = 0.86). A slope with p >= 0.05 is not a trend the other way, but the significant one rests on that choice (...)
+
+| Column | What it is |
+|---|---|
+| `other_metric` | the other metric: `median` if you asked for the mean, `mean` if you asked for the median |
+| `slope_other`, `p_other` | Sen's slope and the p-value with it |
+
+| What happens | How to read it |
+|---|---|
+| Both say the same (no warning) | the trend does not depend on this choice. It does not prove that it is real: it may fail for other reasons |
+| Only one is significant, with the same sign | **weak evidence**, not a contradiction: 0.04 and 0.06 are almost the same evidence ([Gelman and Stern, 2006](https://doi.org/10.1198/000313006X152649)). Give both |
+| The sign changes and at least one is significant | do not report it as a change of the place. Look at the values of each year and each day: often a few images weigh a lot (clouds not filtered, haze, the tide, a flood), or some years have images of other dates |
+
+**Do not choose the metric by its p-value.** Trying both and giving only the significant one increases the false trends. Decide beforehand which one you
+use, and give the other as a check.
+
+**Which metric each tool uses by default, and why.**
+
+- **The series, the trends (table and map) and `compare_series` use the mean.** It uses every image, so with few a year and errors without extreme values it
+  varies less than the median (with normal errors and many images, the variance of the median is π/2, 1.57 times that of the mean). And means can be
+  chained: the mean over the pixels of the mean of each pixel is easy to interpret. In exchange, a single bad image moves it.
+- **The maps of a period and `compare_map` use the median.** In a map every pixel is seen, and a cloud not filtered in one image leaves a spot in the mean. The
+  median ignores it while the bad images of that pixel are fewer than half; so it is common in image composites
+  ([Flood, 2013](https://doi.org/10.3390/rs5126481)).
+- So the table of a comparison and its map may not agree. To compare them, ask for the same `metric` in both.
+
+**How often the result changes.** In 30 real series (10 places in Spain; NDVI of Sentinel-2, and NDVI and albedo of Landsat; July to September), 28 said
+the same with both, in 2 only one was significant and in none the sign changed. In simulated series with the same trend in both metrics (10 and 30
+years, 4 and 15 images a year, 10 % of the images with values too low), only one was significant in 0 to 26 % of the series, above all if the trend is
+weak for the years there are; the sign changed, with one of them significant, in less than 0.2 %. So a change of sign is rare by chance and worth a look; a crossing of
+p = 0.05 is not.
+
+**Limits.**
+
+- It only compares the mean and the median of each year, not the statistic of the pixels of the region (`stat`), the filters, the dates or the pixel size.
+- That both agree does not rule out that both fail: if more than half of the images of a year have the same problem, the median has it too.
+- The warning does not prove that the two trends differ. In Santoña, the trend of the yearly difference between the mean and the median is not significant
+  either (p = 0.21): ten years are not enough to know.
+- It is not computed with the monthly and 16-day steps, with other metrics (maximum, sum, percentiles), nor with the variables of one image or one metric a year (GPP,
+  snow). Nor, unless you ask for it with `check_metric=True`, with the climate, which has no gaps of clouds, or the data given by their ID, which may be totals.
+- It has a cost: Earth Engine computes the values of each year twice, at the same time. `check_metric=False` (`--no-check-metric`) removes it. QGIS and the apps always do it.
 
 ### Trends by zones: does the trend depend on the elevation?
 

@@ -143,7 +143,7 @@ def test_what_is_refused_before_earth_engine():
 	                   ({'variable': 'NDSI'}, 'not for NDSI'), ({'tide': 's2'}, 'unknown tide'), ({'min_coverage': 0}, 'min_coverage')):
 		with pytest.raises(ValueError, match=text):
 			services.time_series(**dict(CALL, tide='m2', **args) if 'tide' not in args else dict(CALL, **args))
-	for args in ({'deseasonalize': True}, {'common_pixels': True}, {'min_coverage': 0.5}):
+	for args in ({'deseasonalize': True}, {'common_pixels': True}, {'min_coverage': 0.5}, {'check_metric': True}):
 		with pytest.raises(ValueError, match=next(iter(args))):
 			services.trend_table(**dict(CALL, tide='m2', **args))
 

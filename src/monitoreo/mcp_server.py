@@ -1515,14 +1515,14 @@ def trend_table(region: dict, variable: Optional[str] = None, sensor: Optional[s
                 band_scale: Optional[float] = None, band_offset: Optional[float] = None, unit: Optional[str] = None,
                 where: Optional[list] = None, min_coverage: Optional[float] = None,
                 common_pixels: Optional[bool] = None, deseasonalize: bool = False, zones: Optional[dict] = None,
-                tide: Optional[str] = None):
+                tide: Optional[str] = None, check_metric: Optional[bool] = None):
 	"""Trends of a variable over each feature of a region: of the spatial STAT of the METRIC of each part of the year
 	(step 'monthly', '16-day' or 'annual'), Mann-Kendall (significant if p < alpha) and Sen's slope. Use 8 or more years.
 	test: 'mk', 'mk-ar1' (autocorrelated years), 'hamed-rao' or 'tfpw'. With 20 years or more, change_year: when the
-	slope changes, if it does; slope_since, p_since: the trend since then. deseasonalize (annual): each year from its
-	monthly anomalies. zones (as region_stats): the trend of each elevation band or land cover and zone_differences,
-	whether they differ. With 2 to 4 features, region_differences too. tide: as time_series. Required: region, start and end, and variable and sensor or
-	collection and band."""
+	slope changes, if so; slope_since, p_since: since then. slope_other, p_other (annual): with the other of mean/median.
+	deseasonalize (annual): each year from its monthly anomalies.
+	zones (as region_stats): by elevation band or land cover, and zone_differences. With 2 to 4 features,
+	region_differences too. tide: as time_series. Required: region, start and end, and variable and sensor or collection and band."""
 	source = _source(variable, sensor, collection, image, band, band_scale, band_offset, unit,
 	                 band_reducer=band_reducer)
 	_dates(variable, sensor, source, 'trends', start=start, end=end)
@@ -1532,7 +1532,8 @@ def trend_table(region: dict, variable: Optional[str] = None, sensor: Optional[s
 	res = services.trend_table(region, variable, sensor, start, end, step, metric, stat, season=season,
 	                           quality=quality, scale=scale, alpha=alpha, test=test, csv=_out(stem, 'csv'),
 	                           chart=_out(stem, 'png'), where=where, min_coverage=min_coverage, common_pixels=common_pixels,
-	                           deseasonalize=deseasonalize, zones=zones, tide=tide, **source)
+	                           deseasonalize=deseasonalize, zones=zones, check_metric=check_metric, tide=tide,
+	                           **source)
 	summary = {k: res.get(k) for k in ('title', 'unit', 'ylabel', 'scale', 'csv', 'chart')}
 	summary['slope_unit'] = f"{res['unit']} / year" if res.get('unit') else 'per year'  # data without a unit
 	summary['trends'] = res['rows']

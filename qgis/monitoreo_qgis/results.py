@@ -53,6 +53,7 @@ REGION_DIFFERENCE_COLUMNS = [('region', 'Region'), ('other_region', 'Other regio
                              ('slope', "Sen's slope of region − other region (per year)")] + DIFFERENCE_COLUMNS[6:]
 # the columns of some trend tests (monitoreo.trends.TESTS), shown when they have values, and the names of the tests
 TEST_COLUMNS = [('n_ratio', 'n/n*'), ('r1', 'r1 (TFPW)'), ('p_ar1', 'p (MK-AR1)'), ('phi', 'φ (MK-AR1)'),
+                ('other_metric', 'Other metric'), ('slope_other', "Sen's slope with it"), ('p_other', 'p with it'),
                 ('p_change', 'p of a change of slope'), ('change_year', 'Changes about'), ('slope_until', "Sen's slope until then"),
                 ('p_until', 'p until then'), ('slope_since', "Sen's slope since then"), ('p_since', 'p since then'),
                 ('step_year', 'Or a step in')]

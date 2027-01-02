@@ -1643,8 +1643,7 @@ def _seen_in_part(spec, rows, step, min_coverage, stat, regions, left_out=True, 
 def _common(spec, steps, reference, part_of, step):
 	"""{'common': timeseries.common_reference} of the STEPS of STEP against those of the REFERENCE, without its steps of a part
 	of their days (coverage.partial_sums), whose warning the analysis gives."""
-	with coverage.collect(), warnings.catch_warnings():
-		warnings.simplefilter('ignore')
+	with coverage.collect(), coverage.silent():
 		left = {a for a, _ in coverage.partial_sums(spec, reference, spec['metric'], left_out=True, step=step)}
 	return {'common': timeseries.common_reference(spec, steps, [s for s in reference if s[0] not in left], part_of)}
 
@@ -4212,7 +4211,7 @@ def _areas_by_step(region, variable, sensor, start, end, metric, season, quality
 	coarse = timeseries.is_coarse(spec, res)
 	by_step = classes.hectares_steps(images, [c for c, _, _ in legend], regions, timeseries.fine_pixel(
 		res, areas.max_area(regions)) if coarse else res, crs, progress)
-	rows = classes.step_rows(steps, by_step, legend, variables.step_counts(spec, geom, steps))
+	rows = classes.step_rows(steps, by_step, legend, variables.region_counts(spec, regions, steps))
 	# as the steps of a time series: a row per region and step, with its hectares with data as the value
 	n = len(legend)
 	names = [name for name, _ in by_step[0]] if by_step else []  # those of the region, also repeated: 'name' has them numbered
@@ -4755,15 +4754,15 @@ def download_variables(recipe, area, folder, layer=None, buffer=None, only=None,
 
 # Seasonal trends and comparison of periods ---------------------------------------------------------------------------
 
-def _seasonal_rows(spec, regions, step, metric, stat, scale, progress, common=None):
+def _seasonal_rows(spec, regions, step, metric, stat, scale, progress, common=None, days=True):
 	"""Regional values of each part of the year of STEP in each year: ([{region, part, year, date, value, n_pixels,
 	n_images, coverage}], scale), without the total of a part of its days or images. The steps that see a part of the region
 	are left out apart (_seen_in_part). With COMMON, on common pixels: against the steps of each part of COMMON, the spec of
-	the reference (SPEC itself in a trend)."""
+	the reference (SPEC itself in a trend). DAYS: with those that each step has data on (timeseries.days_seen)."""
 	bins = trends.seasonal_bins(spec, step)
 	part_year = {a: (p, y) for p, y, a, _ in bins}
 	rows, used = timeseries.series(spec, regions, step, metric, stat, scale, progress,
-	                               steps=[(a, b) for _, _, a, b in bins], coverage=True, days=True,
+	                               steps=[(a, b) for _, _, a, b in bins], coverage=True, days=days,
 	                               **(_common_parts(spec, common, step) if common else {}))
 	left = {a for a, _ in coverage.partial_sums(spec, [(a, b) for _, _, a, b in bins], metric, left_out=True,
 	                                           step=step)}
@@ -4791,7 +4790,7 @@ def _part(step, part):
 
 
 TREND_COLUMNS = ['region', 'part', 'key', 'label', 'n', 'tau', 'z', 'p_value', 'significant', 'slope', 'intercept',
-                 'first_year', 'last_year', 'n_ratio', 'r1', 'p_ar1', 'phi', *trends.CHANGE_COLUMNS]
+                 'first_year', 'last_year', 'n_ratio', 'r1', 'p_ar1', 'phi', *trends.CHANGE_COLUMNS, *trends.METRIC_COLUMNS]
 TREND_ZONE_COLUMNS = ['region', 'feature', 'zone', 'zone_label', 'zone_from', 'zone_to', 'zone_ha', 'zone_percent'] + TREND_COLUMNS[1:]
 ZONE_DIFFERENCE_COLUMNS = ['region', 'part', 'key', 'label', 'zone', 'zone_label', 'other_zone', 'other_zone_label', 'n',
                            'tau', 'z', 'p_value', 'p_adjusted', 'significant', 'slope', 'intercept', 'first_year',
@@ -4874,7 +4873,7 @@ def _zone_pixel(zones, cuts, spec):
 @_cited
 def trend_table(region, variable=None, sensor=None, start=None, end=None, step='annual', metric='mean', stat='mean',
                 season=None, quality=None, scale=None, alpha=0.05, test='mk', csv=None, chart=None, progress=None,
-                min_coverage=None, deseasonalize=False, common_pixels=False, zones=None, tide=None, **source):
+                min_coverage=None, deseasonalize=False, common_pixels=False, zones=None, tide=None, check_metric=None, **source):
 	"""Seasonal trends of a variable over each feature of REGION (see monitoreo.trends): the spatial STAT of the
 	METRIC of each part of the year of STEP ('monthly': 12 months, '16-day': 23 parts of 16 days, 'annual': the
 	year) in each year, and the trend of each part over the years (Mann-Kendall tau, Z and p-value, Sen's slope per
@@ -4890,13 +4889,17 @@ def trend_table(region, variable=None, sensor=None, start=None, end=None, step='
 	2002): see monitoreo.trends. Whatever TEST, each row has the p-value of mk-ar1 (p_ar1) and its phi, and a warning names the
 	trends significant with TEST that are not with mk-ar1. With 20 years with data or more, each row also says whether the
 	slope changes within the period (a trend that stopped): p_change and, below ALPHA, change_year and the trend until and since
-	it (slope_until, p_until, slope_since, p_since), with a warning in words (trends.slope_change). DESEASONALIZE (step 'annual' only): the value of each year is the mean of its monthly
+	it (slope_until, p_until, slope_since, p_since), with a warning in words (trends.slope_change). With the step 'annual' and the
+	METRIC mean or median, each row also has the trend with the other of the two (other_metric) on the same years, slope_other and p_other,
+	whether or not the first one is significant, and a warning says if the sign or the significance changes (trends.metric_warning). CHECK_METRIC:
+	False does not compute it (half of the computation); None (default) does for the satellite variables of the catalog, not for
+	the climate data nor the data given by their ID, which may be totals, and True for those too. DESEASONALIZE (step 'annual' only): the value of each year is the mean of its monthly
 	values as anomalies of each month (see trends.deseasonalized_years), not that of all its images, which weighs more
 	the months with more clear images (summer, for the LST of a mountain) and turns a change of the clear days into a
 	trend. Writes the trends to CSV and the chart of the yearly values with their Sen lines to CHART if given.
 	Returns {'rows': [{region, part, key, label, n, tau, z, p_value, significant (p < ALPHA), slope, intercept,
 	first_year, last_year, n_ratio (hamed-rao, mk-ar1), r1 (tfpw), p_ar1, phi, p_change, change_year, slope_until, p_until,
-	value_until, slope_since, p_since, value_since, step_year}], 'yearly': [{region, part, year, value, n_pixels, n_images,
+	value_until, slope_since, p_since, value_since, step_year, other_metric, slope_other, p_other}], 'yearly': [{region, part, year, value, n_pixels, n_images,
 	coverage}],
 	'seasonal': the seasonal Kendall test of each region over the parts of a monthly or 16-day STEP (Hirsch et al. 1982,
 	with the covariance of the parts of Hirsch & Slack 1984), 'regional': the regional Kendall test of each part over
@@ -4920,14 +4923,14 @@ def trend_table(region, variable=None, sensor=None, start=None, end=None, step='
 	zone_label, zone_ha, zone_percent, compared}]); 'all_pairs': True in ZONES compares them too.
 	TIDE ('m2'; step annual, metric mean, Sentinel-2 or Landsat): the trends of the yearly values without the tide, as in
 	time_series (the answer has 'tide' and 'tide_note' too, and yearly value_images); not with DESEASONALIZE, COMMON_PIXELS nor
-	MIN_COVERAGE."""
+	MIN_COVERAGE, and without the trend with the other metric (CHECK_METRIC), since the median of the images has the tide."""
 	check_stat(stat)  # before Earth Engine
 	test = trends.check_test(test)  # before computing
 	trends.check_deseasonalize(deseasonalize, step)
 	coverage.check_least(min_coverage)
 	common_pixels = timeseries.check_common(common_pixels, stat, metric, step)
 	tide = check_tide(tide, variable, sensor, step, metric, source, (start, end), season, quality, deseasonalize=deseasonalize, common_pixels=common_pixels,
-	                  min_coverage=min_coverage)
+	                  min_coverage=min_coverage, check_metric=variables.truthy(check_metric or False, 'check_metric'))
 	tidal = []
 	spec = make_spec(variable, sensor, start, end, metric=metric, season=season, quality=quality, **source)
 	variables.check_step(spec, 'monthly' if deseasonalize else step, metric)  # the melt-out day: one per year, as the GPP
@@ -4935,8 +4938,10 @@ def trend_table(region, variable=None, sensor=None, start=None, end=None, step='
 	zone_cuts = zones_of(zones)
 	if zone_cuts and not (isinstance(zone_cuts, dict) and zone_cuts.get('landcover')):
 		_zone_spec(zones, spec)  # refused before Earth Engine too
+	other = None if tide else _checked_metric(spec, metric, step, check_metric)  # (the median of the images has the tide)
 	regions = areas.region(region)
 	unit_step = 'monthly' if deseasonalize else step
+	beside = _Beside()  # the values with the other metric, computed at the same time
 
 	def values(spec, regions, scale, progress, keep=None):
 		if tide:
@@ -4945,50 +4950,66 @@ def trend_table(region, variable=None, sensor=None, start=None, end=None, step='
 			rows, partial, used, found = _tide_rows(spec, regions, stat, scale, progress, left_out=True)
 			tidal.extend(found)
 			return [dict(r, part=0) for r in rows], partial, used
+		if other:
+			beside.add(_seasonal_rows, dict(spec, metric=other), regions, unit_step, other, stat, scale, None,
+			           dict(spec, metric=other) if common_pixels else None, False)
 		rows, used = _seasonal_rows(spec, regions, unit_step, metric, stat, scale, progress, spec if common_pixels else None)
 		rows, partial = _seen_in_part(spec, [r for r in rows if keep is None or r['region'] in keep], unit_step, min_coverage,
 		                              stat, regions, scale=used, common=common_pixels,
 		                              steps=[(a, b) for _, _, a, b in trends.seasonal_bins(spec, unit_step)])
 		return rows, partial, used
+
+	def fill():  # quality landsat7 'fill'
+		variables.filled(spec, regions, [(a, b) for _, _, a, b in trends.seasonal_bins(spec, unit_step)], unit_step)
 	of_zone = {}  # {the name of a zone of a feature: its columns}
 	small = []
-	if zone_cuts:
-		used, yearly, partial_steps = scale or timeseries.auto_scale(spec, regions), [], []
-		legend, found, regions = _trend_zones(zones, spec, regions, used)
-		if not legend:
-			raise ValueError(f'no pixel of the region is in the zones ({zone_name(zones)}): give other zones or another region')
-		sizes = trends.zone_sizes(found, _zone_pixel(zones, zone_cuts, spec), zones.get('all_pairs') in (True, 'true'))
-		# quality landsat7 'fill': the same steps in every zone, those of the whole region
-		variables.filled(spec, regions, [(a, b) for _, _, a, b in trends.seasonal_bins(spec, unit_step)], unit_step)
-		where = spec.get('where') or []
-		for i, (z, label, lo, hi, condition) in enumerate(legend):
-			names = {f'{feature}: {label}': feature for feature in found if z in found[feature]}
-			of_zone.update({k: {'feature': v, 'zone': z, 'zone_label': label, 'zone_from': lo, 'zone_to': hi,
-			                    'zone_ha': sizes[v][z]['zone_ha'], 'zone_percent': sizes[v][z]['zone_percent']}
-			                for k, v in names.items()})
-			small += [dict({'region': v, 'zone': z, 'zone_label': label}, **{k: sizes[v][z][k] for k in (
-				'zone_ha', 'zone_percent', 'compared')}) for v in names.values() if sizes[v][z]['small']]
-			mine = regions.map(lambda f, label=label: f.set('name', ee.Algorithms.String(f.get('name')).cat(f': {label}')))
-			rows, partial, _ = values(dict(spec, where=([where] if isinstance(where, dict) else list(where)) + [condition]),
-			                          mine, used, progress and (lambda d, t, i=i: progress(i * t + d, len(legend) * t)), names)
-			yearly += rows
-			partial_steps += partial
-		yearly = [dict(r, **of_zone[r['region']]) for r in yearly]
-		units = yearly  # (deseasonalize: the months)
-		if deseasonalize:
-			yearly = [dict(r, **of_zone[r['region']]) for r in trends.deseasonalized_years(units)]
-		yearly.sort(key=lambda r: (r['feature'], r['zone'], r['year'], r['part']))
-	else:
-		yearly, partial_steps, used = values(spec, regions, scale, progress)
-		units = yearly
-		if deseasonalize:
-			yearly = trends.deseasonalized_years(yearly)
+	try:
+		if zone_cuts:
+			used, yearly, partial_steps = scale or timeseries.auto_scale(spec, regions), [], []
+			legend, found, regions = _trend_zones(zones, spec, regions, used)
+			if not legend:
+				raise ValueError(f'no pixel of the region is in the zones ({zone_name(zones)}): give other zones or another region')
+			sizes = trends.zone_sizes(found, _zone_pixel(zones, zone_cuts, spec), zones.get('all_pairs') in (True, 'true'))
+			fill()  # the same steps in every zone, those of the whole region
+			where = spec.get('where') or []
+			for i, (z, label, lo, hi, condition) in enumerate(legend):
+				names = {f'{feature}: {label}': feature for feature in found if z in found[feature]}
+				of_zone.update({k: {'feature': v, 'zone': z, 'zone_label': label, 'zone_from': lo, 'zone_to': hi,
+				                    'zone_ha': sizes[v][z]['zone_ha'], 'zone_percent': sizes[v][z]['zone_percent']}
+				                for k, v in names.items()})
+				small += [dict({'region': v, 'zone': z, 'zone_label': label}, **{k: sizes[v][z][k] for k in (
+					'zone_ha', 'zone_percent', 'compared')}) for v in names.values() if sizes[v][z]['small']]
+				mine = regions.map(lambda f, label=label: f.set('name', ee.Algorithms.String(f.get('name')).cat(f': {label}')))
+				rows, partial, _ = values(dict(spec, where=([where] if isinstance(where, dict) else list(where)) + [condition]),
+				                          mine, used, progress and (lambda d, t, i=i: progress(i * t + d, len(legend) * t)), names)
+				yearly += rows
+				partial_steps += partial
+			yearly = [dict(r, **of_zone[r['region']]) for r in yearly]
+			units = yearly  # (deseasonalize: the months)
+			if deseasonalize:
+				yearly = [dict(r, **of_zone[r['region']]) for r in trends.deseasonalized_years(units)]
+			yearly.sort(key=lambda r: (r['feature'], r['zone'], r['year'], r['part']))
+		else:
+			if other:
+				fill()  # before the two computations, which share them, so that their warning is given
+			yearly, partial_steps, used = values(spec, regions, scale, progress)
+			units = yearly
+			if deseasonalize:
+				yearly = trends.deseasonalized_years(yearly)
+	except BaseException:  # also if the user stops it
+		beside.stop()
+		raise
 	first = composite.windows(spec['period'], spec['season'])[0][0]
 	rows = trends.trend_rows(yearly, step, first, alpha=alpha, test=test)
 	if zone_cuts:
 		rows = sorted((dict(r, **of_zone[r['region']]) for r in rows), key=lambda r: (r['feature'], r['zone'], r['part']))
 	_test_warning(test)
 	unit = _unit(spec, stat)
+	if other:
+		rows = _with_other_metric(rows, beside, units, other, step, first, alpha, test, deseasonalize)
+		depend = trends.metric_warning(rows, metric, alpha, unit)
+		if depend:
+			coverage._warn(depend, coverage.MetricWarning)
 	changed = trends.change_warning(rows, alpha, unit, spec.get('season'))
 	if changed:
 		coverage._warn(changed, coverage.TrendChangeWarning)
@@ -5056,6 +5077,66 @@ def trend_table(region, variable=None, sensor=None, start=None, end=None, step='
 		except ImportError:  # no matplotlib
 			pass
 	return out
+
+
+def _checked_metric(spec, metric, step, check=None):
+	"""The metric with which trend_table also computes the trend of the METRIC of each year of SPEC (trends.other_metric), or None:
+	only with the step annual, and with CHECK None not for the climate data (a mean of days or months that are all there, not of the images
+	that the clouds leave), nor for the data outside the catalog, which may be totals. Never with one image or one metric per year."""
+	other = trends.other_metric(metric)
+	check = None if check is None else variables.truthy(check, 'check_metric')
+	if not other or step != 'annual' or check is False:
+		return None
+	if variables.kind(spec) != 'catalog':
+		return other if check else None
+	entry = variables.entry_of(spec)
+	if composite.is_yearly(entry) or entry.get('metric'):
+		return None
+	return other if check or entry.get('type_en') != 'Climate' else None
+
+
+class _Beside:
+	"""Computations made in another thread while the main ones go on, without their warnings (coverage.Quiet)."""
+
+	def __init__(self):
+		self.pool, self.tasks = None, []
+
+	def add(self, fn, *args):
+		import contextvars
+		from concurrent.futures import ThreadPoolExecutor
+		self.pool = self.pool or ThreadPoolExecutor(2)
+
+		def run():
+			coverage._notes.set(coverage.Quiet())
+			return fn(*args)
+		self.tasks.append(self.pool.submit(contextvars.copy_context().run, run))
+
+	def results(self):
+		"""Their answers, in order; the error of the first that failed."""
+		try:
+			return [t.result() for t in self.tasks]
+		finally:
+			self.stop()
+
+	def stop(self):
+		"""Do not start those that wait."""
+		if self.pool:
+			self.pool.shutdown(wait=False, cancel_futures=True)
+
+
+def _with_other_metric(rows, beside, units, other, step, first, alpha, test, deseasonalize):
+	"""The trends ROWS with those of the metric OTHER (trends.metric_columns), from the values of BESIDE in the same regions, parts
+	and years as UNITS, the values of ROWS that count; without them, and a warning, if Earth Engine could not compute them."""
+	kept = {(r['region'], r['part'], r['year']) for r in units if r['value'] is not None}
+	try:
+		found = [r for some, _ in beside.results() for r in some if (r['region'], r['part'], r['year']) in kept]
+	except Exception as e:  # the trend asked for is still there
+		coverage._warn(f'it could not be checked whether the trend depends on the metric: the {other} of each year could not be '
+		               f'computed ({_sentence(e)})', coverage.MetricWarning)
+		return rows
+	if deseasonalize:
+		found = trends.deseasonalized_years(found)
+	return trends.metric_columns(rows, trends.trend_rows(found, step, first, alpha=alpha, test=test, change=False), other)
 
 
 def _test_warning(test):

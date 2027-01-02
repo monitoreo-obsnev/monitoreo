@@ -613,6 +613,10 @@ t = mo.trend_table(sn, 'NDVI', 'Modis', '2005-01-01', '2024-12-31', step='monthl
 pd.DataFrame(t['rows'])[['label', 'p_value', 'p_ar1', 'phi']]
 ```
 
+**Does it depend on the metric?** With the annual step and the mean or the median of each year, each row also has the trend with the other one
+(`other_metric`, `slope_other`, `p_other`), with a warning if the sign or the significance changes. `check_metric=False` does not compute it;
+`check_metric=True` also computes it for the climate and the data given by their ID. See [Concepts](Concepts#does-the-trend-depend-on-the-metric-of-each-year).
+
 **Did it stop?** With 20 years with data or more, each row also tests whether the slope changes within the period: `p_change`, and, if it does,
 `change_year` (about when), `slope_until` and `p_until`, and `slope_since` and `p_since`, the trend since then, with a warning that says it in
 words. See [Concepts](Concepts#does-the-trend-change-within-the-period).

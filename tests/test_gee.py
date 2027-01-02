@@ -39,6 +39,10 @@ NORTH_FACES = {'variable': 'ASPECT', 'sensor': 'Copernicus', 'ref': 184, 'min': 
 COIN = {'bbox': [-4.9, 36.5, -4.6, 36.75]}  # the fire of Coín and Mijas, 30 August 2012
 COAST = {'bbox': [-4.6, 36.2, -4.0, 36.75]}  # the coast of Málaga, in the sea of Alborán
 RESERVOIR = {'bbox': [-4.21, 36.845, -4.13, 36.915]}  # the reservoir of La Viñuela (Málaga)
+TWO_PLACES = {'geojson': {'type': 'FeatureCollection', 'features': [
+	{'type': 'Feature', 'properties': {'name': name}, 'geometry': {'type': 'Polygon', 'coordinates': [
+		[[x, y], [x + 0.02, y], [x + 0.02, y + 0.02], [x, y + 0.02], [x, y]]]}}
+	for name, x, y in (('Santoña', -3.46, 43.42), ('Viñuela', -4.18, 36.87))]}}
 CHLA = {'ref': 17, 'period': ['2003-01-01', '2025-12-31'], 'season': ['02-01', '04-30']}
 
 NDWI_S2 = catalog.find('NDWI', 'Sentinel-2')['ref']
@@ -54,6 +58,11 @@ CASES = {
 	                                 'metric': 'mean', 'stat': 'mean', 'spec': {'ref': 19, 'period': ['2025-04-01', '2025-04-30']}},
 	'series_ndwi_s2_default': {'kind': 'series', 'region': {'bbox': [-3.70, 37.265, -3.66, 37.285]}, 'step': 'monthly',
 	                           'metric': 'mean', 'stat': 'mean', 'spec': {'ref': NDWI_S2, 'period': ['2023-06-01', '2023-06-30']}},
+	# two places far from each other: the images of each one (issue 590)
+	'series_s2_two_places': {'kind': 'series', 'region': TWO_PLACES, 'step': 'annual', 'metric': 'mean', 'stat': 'mean',
+	                         'spec': {'ref': NDWI_S2, 'period': ['2020-01-01', '2021-12-31'], 'season': ['07-01', '08-31']}},
+	'areas_water_two_places': {'kind': 'area_steps', 'region': TWO_PLACES, 'breaks': [0], 'step': 'annual', 'metric': 'median',
+	                           'spec': {'ref': NDWI_S2, 'period': ['2020-01-01', '2021-12-31'], 'season': ['07-01', '08-31']}},
 	# the sum of the ET and the LE of MODIS, whose images are of 8 days (sensors.image_days), and a sum that its pixel filters
 	# leave incomplete (coverage.mark_partial)
 	'series_et_sum': {'kind': 'series', 'region': GUAJARES, 'step': 'monthly', 'metric': 'sum', 'stat': 'mean',

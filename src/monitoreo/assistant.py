@@ -170,6 +170,7 @@ BIG_SHOWN = ('scale', 'vmin', 'vmax', 'crs')
 HIDDEN_IN = {'area_by_class': ('test', 'min_years', 'fdr'),
              'compare_map': ('interannual', 'fdr', 'detrend'), 'download_comparison': ('interannual', 'fdr', 'detrend'),
              'download_trend': ('min_years',),  # that of trend_map has it
+             'trend_table': ('check_metric',),  # made by itself where it makes sense
              'export_image_to_drive': ('interannual',)}
 RANGE = ('percentiles', 'vmin', 'vmax')  # the range of the colours of a map that the model or the user gave
 
@@ -1991,6 +1992,15 @@ def key_figures(item, lang='en'):
 		if yes and (r.get('p_ar1') or 0) >= alpha:  # it rests on taking the years as independent (trends.ar1_warning)
 			text += (', pero no si cada año depende del anterior (MK-AR1, ' if es else ', but not if each year depends on the one before (MK-AR1, '
 			         ) + p_text(r['p_ar1']) + ')'
+		depends = trends.metric_differs(r, alpha)  # on the metric of each year (trends.metric_warning)
+		if depends:
+			name = r['other_metric'] if not es else {'mean': 'media', 'median': 'mediana'}[r['other_metric']]
+			other = number(r['slope_other'], '+.3g')
+			sign = depends == 'sign'
+			text += (f"{', y cambia de signo' if sign else ''}{'' if sign else ', pero' if yes else ', aunque'} con la {name} de cada año"
+			         f"{'' if sign else ' no lo es' if yes else ' sí lo es'} ({other}{per_year}, {p_text(r['p_other'])})" if es else
+			         f"{', and it changes its sign' if sign else ''}{'' if sign else ', but it is not' if yes else ', though it is'} with the {name} of "
+			         f"each year ({other}{per_year}, {p_text(r['p_other'])})")
 		if r.get('n'):
 			crosses = composite.crosses_year(season)  # «2000-01 to 2024-25, 25 seasons»
 			years = [composite.year_name(r[k], season) for k in ('first_year', 'last_year')] \

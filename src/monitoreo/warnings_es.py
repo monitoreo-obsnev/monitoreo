@@ -376,6 +376,33 @@ def _change(m):
 	        + (f". Unas {m['k']} de las {m['n']} tendencias probadas pueden parecer que cambian por azar" if m['n'] else ''))
 
 
+# one trend of monitoreo.trends.metric_warning
+_SUMMARIES = re.compile(r'\b(?P<a>mean|median) (?P<sa>\S+(?: [^(;]+?)?) per year \((?P<pa>p [=<] [\d.e-]+)\), (?P<b>mean|median) '
+                        r'(?P<sb>\S+(?: [^(;]+?)?) per year \((?P<pb>p [=<] [\d.e-]+)\)')
+
+
+def _summaries(m):
+	es = {'mean': 'media', 'median': 'mediana'}
+
+	def said(text):
+		text = _SUMMARIES.sub(lambda c: f"{es[c['a']]} {_per_year(c['sa'])} ({_comma(c['pa'])}), {es[c['b']]} {_per_year(c['sb'])} ({_comma(c['pb'])})", text)
+		return re.sub(r'; and (\d+) more$', r'; y \1 más', text)
+	def of(k):
+		return f" (en {m[k]} de {m[k + 'n']} tendencias)" if m[k] else ''
+	out = []
+	if m['sign']:
+		out.append(f"el signo de la pendiente depende de cómo se resumen las imágenes de cada año{of('s')}: {said(m['sign'])}. Una pendiente con "
+		           f"p >= {_comma(m['b'])} no es una tendencia en sentido contrario, pero la significativa depende de esa elección: algunas imágenes de "
+		           'cada año (nubes, bruma, la marea, una inundación) o sus fechas pueden crearla. No la tomes como un cambio de la región antes de '
+		           'mirar los valores de cada año y de cada día')
+	if m['near']:
+		out.append(f"{'La' if out else 'la'} tendencia es significativa (p < {_comma(m['a'])}) con solo uno de los dos resúmenes de las imágenes de cada año, "
+		           f"sin cambiar de signo{of('k')}: {said(m['near'])}. Es un indicio débil, no una contradicción: dos resúmenes de la misma tendencia "
+		           'difieren así a menudo por azar, sobre todo si es débil (hasta en la cuarta parte de las series de nuestras simulaciones). Da los dos, '
+		           'y no elijas la métrica por su valor p')
+	return '. '.join(out)
+
+
 def _depend_common(m):
 	out = []
 	for kind, names in re.findall(r'the common trend of the (seasonal|regional) Kendall test(?: \((.+?)\))?(?= and the common trend of the | (?:is|are)$)', m['tests']):
@@ -893,6 +920,12 @@ RULES = [  # (the English text whole, a regular expression; the Spanish one, a t
 	 r'table)?: (?P<names>.+? %\)(?:; and \d+ more)?)\. (?:(?P<all>They are compared .+)|Each zone more .+? stricter(?P<option>\. To .+)?)', _small),
 	(r'the trend changes within the period \(p_change < (?P<a>[^)]+)\): (?P<said>.+?)(?:; and (?P<more>\d+) more)?\. The slope of the whole '
 	 r'period does not say .+? nothing changes(?:\. About (?P<k>\d+) of the (?P<n>\d+) trends tested .+)?', _change),
+	(r'(?=.)(?:the sign of the slope depends on how the images of each year are summarized(?: \(in (?P<s>\d+) of (?P<sn>\d+) trends\))?: (?P<sign>.+?)\. '
+	 r'A slope with p >= (?P<b>\S+) is not a trend .+? each day)?(?:\. )?(?:[Tt]he trend is significant \(p < (?P<a>[^)]+)\) with only one of the two '
+	 r'summaries of the images .+? of sign(?: \(in (?P<k>\d+) of (?P<kn>\d+) trends\))?: (?P<near>.+?)\. This is weak .+ p-value)?',
+	 _summaries),
+	(r'it could not be checked whether the trend depends on the metric: the (?P<m>\S+) of each year could not be computed \((?P<e>.+)\)',
+	 lambda m: f"no se pudo comprobar si la tendencia depende de la métrica: no se pudo calcular la {'media' if m['m'] == 'mean' else 'mediana'} de cada año ({m['e']})"),
 	(r'(?:(?:(?P<only>the only significant trend)(?: \((?P<name>.+?)\))?|(?P<k>\d+) of the (?P<n>\d+) significant trends(?: \((?P<names>.+?)\))?) (?:is|are) not significant with MK-AR1 \(p_ar1 >= (?P<a>[^)]+)\), which '
 	 r'.+?: (?P<t>\S+) may see .+? before ruling it out)?(?:; )?(?:the years of (?P<h>\d+) significant trends?(?: \((?P<high>.+)\))? depend much on the one '
 	 r'before \(phi above (?P<f>[^),]+), estimated from few years\): .+)?', _depend),

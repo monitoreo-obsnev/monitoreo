@@ -55,7 +55,7 @@ def reservoir(monkeypatch):
 	monkeypatch.setattr(services.timeseries, 'region_crs', lambda regions: 'EPSG:32630')
 	monkeypatch.setattr(services.variables, 'satellites', lambda *a, **k: None)
 	for name, fake in (('filled', lambda *a, **k: None), ('collection', lambda *a, **k: 'images'), ('mask', lambda *a, **k: None),
-	                   ('step_image', lambda spec, col, a, b: (a, b)), ('step_counts', lambda spec, geom, steps: {a: 6 for a, _ in steps})):
+	                   ('step_image', lambda spec, col, a, b: (a, b)), ('region_counts', lambda spec, regions, steps: [{a: 6 for a, _ in steps}])):
 		monkeypatch.setattr(services.variables, name, fake)
 	return asked
 
@@ -173,12 +173,12 @@ def test_why_a_step_is_empty():
 	none, some = {0: 0.0, 1: 0.0, classes.NO_DATA: 10.0}, {0: 6.0, 1: 4.0}
 	season = ['07-15', '08-31']
 	rows = classes.step_rows(steps, [[('a', some), ('b', none)], [('a', none), ('b', none)], [('a', some), ('b', some)]], legend,
-	                         {'2011-07-15': 5, '2012-07-15': 0, '2013-07-15': 4})
+	                         [{'2011-07-15': n, '2012-07-15': 0, '2013-07-15': 4} for n in (5, 3)])
 	items = classes.empty_steps(rows, 'annual', season, {'2012-07-15'})
 	assert [(i['region'], i['name'], i['n_images'], i['fill']) for i in items] == [
-		('a', '2012', 0, True), ('b', '2011', 5, False), ('b', '2012', 0, True)]
+		('a', '2012', 0, True), ('b', '2011', 3, False), ('b', '2012', 0, True)]
 	assert classes.empty_text(items, 2, season, '--landsat7-fill') == [
-		'b, 2011: no image over the region, or no valid pixel in it (clouds, the pixel filters or the mask)',  # counted over a and b
+		'b, 2011: no valid pixel in its images (clouds, the pixel filters or the mask)',  # its own images, not those of a
 		'2012: no images in the season; --landsat7-fill may fill it']
 	many = [dict(items[0], date=f'{y}-07-15', name=str(y), fill=False) for y in range(1990, 1998)]
 	assert classes.empty_text(many) == ['1990, 1991, 1992, 1993, 1994, 1995 and 2 more: no images']
@@ -217,7 +217,7 @@ def test_the_empty_year_of_landsat_is_said_under_the_table(reservoir, monkeypatc
 		out[2] = [('extent', {**{c: 0.0 for c in out[2][0][1]}, classes.NO_DATA: 1000.0})]
 		return out
 	monkeypatch.setattr(classes, 'hectares_steps', hectares)
-	monkeypatch.setattr(services.variables, 'step_counts', lambda spec, geom, steps: {a: 0 if a[:4] == '2012' else 6 for a, _ in steps})
+	monkeypatch.setattr(services.variables, 'region_counts', lambda spec, regions, steps: [{a: 0 if a[:4] == '2012' else 6 for a, _ in steps}])
 	monkeypatch.setattr(services, 'init', lambda *a, **k: 'project')
 	call = dict(CALL, variable='NDVI', sensor='Landsat', start='2010-01-01', end='2014-12-31')
 	with warnings.catch_warnings():
@@ -299,6 +299,7 @@ def test_the_step_that_an_older_version_did_not_use_is_not_in_its_report(reservo
 def test_two_features_with_the_same_name_do_not_share_their_images(reservoir, monkeypatch):
 	one = classes.hectares_steps
 	monkeypatch.setattr(classes, 'hectares_steps', lambda *a, **k: [[('Baza', by) for _, by in s * 2] for s in one(*a, **k)])
+	monkeypatch.setattr(services.variables, 'region_counts', lambda spec, regions, steps: [{a: n for a, _ in steps} for n in (6, 9)])
 	asked = []
 	monkeypatch.setattr(services.variables, 'satellites', lambda spec, region, items: asked.extend(items))
 	with warnings.catch_warnings():
@@ -306,6 +307,7 @@ def test_two_features_with_the_same_name_do_not_share_their_images(reservoir, mo
 		res = services.area_by_class(**CALL)
 	assert {p['region'] for p in res['partial_steps']} == {'Baza', 'Baza (2)'} and asked == []
 	assert {r['region'] for r in res['rows'] if r.get('low_coverage')} == {'Baza', 'Baza (2)'}
+	assert {(r['region'], r['n_images']) for r in res['rows']} == {('Baza', 6), ('Baza (2)', 9)}  # the images of each one
 
 
 @node
@@ -427,7 +429,7 @@ def test_the_app_has_the_same_rows_and_key_figures():
 		by = [[(g, {c: (7.3 * (i + 1) * (c + 2) + k) % 50 for c in (0, 1, 2)} | {classes.NO_DATA: 3.7 * i * (k + 1)})
 		       for k, g in enumerate(names)] for i in range(6)]
 		by[2] = [(g, {0: 0.0, 1: 0.0, 2: 0.0, classes.NO_DATA: 60.0}) for g in names]  # a step without data
-		images = {a: i for i, (a, _) in enumerate(when)}
+		images = [{a: 10 * k + i for i, (a, _) in enumerate(when)} for k in range(len(names))]
 		rows = classes.step_rows(when, by, legend, images)
 		marked = [dict(r, **({'partial': 1} if r['date'] == '2000-10-01' else {}),
 		               **({'low_coverage': 1} if r['date'] == '2004-10-01' else {})) for r in rows]
@@ -436,7 +438,7 @@ def test_the_app_has_the_same_rows_and_key_figures():
 	for hidden in (0.0, 30.0):  # the years without data of the second case hide the trend of the first
 		by = [[('a', {0: 50 - 2 * i - (i % 3), 1: 30 + (i * 7) % 5, 2: 20 + 2 * i, classes.NO_DATA: hidden * (i % 2) + hidden * i / 10})]
 		      for i in range(14)]
-		images = {a: i + 1 for i, (a, _) in enumerate(when)}
+		images = [{a: i + 1 for i, (a, _) in enumerate(when)}]
 		rows = classes.step_rows(when, by, legend, images)
 		marked = [dict(r, **({'low_coverage': 1} if r['date'][:4] in ('1987', '1990') else {})) for r in rows]
 		cases.append({'steps': when, 'by': by, 'legend': legend, 'images': images, 'marked': marked, 'season': SUMMER, 'want': rows})
@@ -454,8 +456,7 @@ def test_the_app_has_the_same_rows_and_key_figures():
 	assert [s['trend']['n'] for s in out['summary'][-1]] == [12, 12, 12] and out['summary'][0][0]['trend'] is None
 	for c, got in zip(cases[:2], out['empty']):
 		items = classes.empty_steps(c['marked'], 'annual', SNOW)
-		assert got == [{'regions': None, 'names': [items[0]['name']], 'none': False, 'fill': got[0]['fill'],
-		                'several': len({r['region'] for r in c['marked']}) > 1, 'scene': False}]
+		assert got == [{'regions': None, 'names': [items[0]['name']], 'none': False, 'fill': got[0]['fill'], 'scene': False}]
 	assert out['old'][1] and not out['old'][2] and not out['old'][3]
 
 
@@ -489,7 +490,7 @@ field(input.placeholder).opts.onChange('0');
 var asked = 0;
 answer = function () {  // first the images of each step, then the hectares of its classes
 	asked += 1;
-	if (asked === 1) return water.map(function () { return 6; });
+	if (asked === 1) return {features: [{properties: {n: water.map(function () { return 6; })}}]};
 	var p = {name: 'Map view'};
 	water.forEach(function (w, i) {
 		p['s' + i + 'c0'] = 1000 - w - (i === 2 ? 500 : 0);
@@ -506,7 +507,7 @@ out.charts = find(results, 'Chart').map(function (c) {
 asked = 0;
 answer = function () {  // from 5 ha of water in the first year to 300; the third one without images
 	asked += 1;
-	if (asked === 1) return water.map(function (w, i) { return i === 2 ? 0 : 6; });
+	if (asked === 1) return {features: [{properties: {n: water.map(function (w, i) { return i === 2 ? 0 : 6; })}}]};
 	var p = {name: 'Map view'};
 	water.forEach(function (w, i) {
 		var h = i === 2 ? 0 : i ? 300 : 5;

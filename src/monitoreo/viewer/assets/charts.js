@@ -15,7 +15,7 @@ MO.chart = (() => {
 		'rdnbr_min', 'rdnbr_max', 'ha', 'scale_m', 'mean', 'median', 'std', 'cv', 'p10', 'p90', 'min', 'max', 'percent',
 		'value_from', 'value_to', 'year', 'zone', 'zone_from', 'zone_to', 'zone_ha', 'zone_percent', 'p25', 'p50', 'p75', 'p5', 'p95', 'distance_m',
 		'lon', 'lat', 'elevation', 'n_pixels', 'doy', 'n_years', 'mode', 'group', 'count', 'n_ratio', 'r1', 'p_ar1', 'phi', 'p_change', 'change_year',
-		'slope_until', 'p_until', 'value_until', 'slope_since', 'p_since', 'value_since', 'step_year', 'observations', 'observations_all',
+		'slope_until', 'p_until', 'value_until', 'slope_since', 'p_since', 'value_since', 'step_year', 'slope_other', 'p_other', 'observations', 'observations_all',
 		'coverage', 'coverage_reference', 'coverage_other', 'partial', 'low_coverage', 'no_data_ha', 'by_chance_ha', 'reference_median', 'reference_mad', 'S95', 'minimum_effect', 'impact', 'impact_pct', 'impact_mad',
 		'DIT_years', 'RRT_years', 'RET_years', 'recovered_pct', 'z_min_first_year', 'z_max_first_year',
 		'steps_abs_z_over_2_after', 'sen_before', 'p_before', 'sen_after', 'p_after', 'amplitude_before',
@@ -39,6 +39,7 @@ MO.chart = (() => {
 		group_label: 'Bioma', count: 'Píxeles', n_ratio: 'n/n*', r1: 'r1 (TFPW)', p_ar1: 'p (MK-AR1)', phi: 'φ',
 		p_change: 'p del cambio de pendiente', change_year: 'Cambia hacia', slope_until: 'Pendiente hasta entonces', p_until: 'p hasta entonces',
 		slope_since: 'Pendiente desde entonces', p_since: 'p desde entonces', step_year: 'O un escalón en',
+		other_metric: 'Otra métrica', slope_other: 'Pendiente con ella', p_other: 'p con ella',
 		observations: 'Observaciones válidas por píxel con datos', observations_all: 'Observaciones válidas por píxel de la región', coverage: 'Cobertura',
 		coverage_reference: 'Cobertura (ref.)', coverage_other: 'Cobertura (otro)', partial: 'Paso incompleto (1)',
 		no_data_ha: 'Hectáreas sin datos', by_chance_ha: 'Hectáreas esperadas por azar', low_coverage: 'Ve menos región, o menos días, que los demás pasos (1)',
@@ -70,6 +71,7 @@ MO.chart = (() => {
 		group_label: 'Biome', count: 'Pixels', n_ratio: 'n/n*', r1: 'r1 (TFPW)', p_ar1: 'p (MK-AR1)', phi: 'φ',
 		p_change: 'p of the change of slope', change_year: 'Changes about', slope_until: 'Slope until then', p_until: 'p until then',
 		slope_since: 'Slope since then', p_since: 'p since then', step_year: 'Or a step in',
+		other_metric: 'Other metric', slope_other: 'Slope with it', p_other: 'p with it',
 		observations: 'Valid observations per pixel with data', observations_all: 'Valid observations per pixel of the region', coverage: 'Coverage',
 		coverage_reference: 'Coverage (ref.)', coverage_other: 'Coverage (other)', partial: 'Incomplete step (1)',
 		no_data_ha: 'Hectares without data', by_chance_ha: 'Hectares expected by chance', low_coverage: 'Sees less of the region, or of its days, than the other steps (1)',
@@ -84,13 +86,13 @@ MO.chart = (() => {
 		direction_given: 'Change given', unit: 'Unit', scale_m: 'Pixel size (m)',
 	};
 	// columns of some trend tests only, and of the tables made since the coverage: left out when they are empty
-	const OPTIONAL = ['n_ratio', 'r1', 'p_ar1', 'phi', 'p_change', 'change_year', 'slope_until', 'p_until', 'slope_since', 'p_since', 'step_year', 'observations_all', 'coverage', 'coverage_reference', 'coverage_other', 'partial', 'low_coverage'];
+	const OPTIONAL = ['n_ratio', 'r1', 'p_ar1', 'phi', 'other_metric', 'slope_other', 'p_other', 'p_change', 'change_year', 'slope_until', 'p_until', 'slope_since', 'p_since', 'step_year', 'observations_all', 'coverage', 'coverage_reference', 'coverage_other', 'partial', 'low_coverage'];
 	// the trend tests (monitoreo.trends.TEST_SHORT)
 	const TESTS = {mk: 'Mann-Kendall', 'mk-ar1': 'MK-AR1', 'hamed-rao': 'Hamed-Rao', tfpw: 'TFPW'};
 	const TABLES = {
 		series: ['region', 'date', 'value', 'n_images', 'n_pixels', 'coverage', 'partial', 'low_coverage'],
 		trends: ['region', 'label', 'slope', 'p_value', 'significant', 'p_ar1', 'phi', 'tau', 'z', 'n', 'intercept', 'first_year', 'last_year',
-			'n_ratio', 'r1', 'p_change', 'change_year', 'slope_until', 'p_until', 'slope_since', 'p_since', 'step_year'],
+			'n_ratio', 'r1', 'other_metric', 'slope_other', 'p_other', 'p_change', 'change_year', 'slope_until', 'p_until', 'slope_since', 'p_since', 'step_year'],
 		comparison: ['region', 'label', 'reference', 'other', 'difference', 'std_reference', 'std_other', 'n_reference',
 			'n_other', 'coverage_reference', 'coverage_other'],
 		burn_severity: ['region', 'label', 'class', 'dnbr_min', 'dnbr_max', 'rdnbr_min', 'rdnbr_max', 'ha'],
@@ -106,7 +108,7 @@ MO.chart = (() => {
 	const RECOVERY = ['series', 'region', 'impact', 'impact_pct', 'impact_mad', 'DIT_years', 'RRT_years', 'RET_years',
 		'recovered_pct'];
 	// the values of the recovery table in Spanish (its CSV has them in English)
-	const VALUES_ES = {affected: 'afectada', control: 'control', difference: 'diferencia', decrease: 'descenso', increase: 'aumento'};
+	const VALUES_ES = {affected: 'afectada', control: 'control', difference: 'diferencia', decrease: 'descenso', increase: 'aumento', mean: 'media', median: 'mediana'};
 	// the titles of the columns of a table that are not those of COLUMNS
 	const HEADS = {doy_profile: {label: L('Step of the year', 'Paso del año')}};
 	// the statistics of the RBR of each region (burn_severity with the index RBR, without classes): a table, with the
@@ -1039,8 +1041,8 @@ MO.chart = (() => {
 		const cell = (c, v) => season && c === 'date' && v ? stepName(v, result) :
 			named && ['year', 'first_year', 'last_year', 'change_year', 'step_year'].includes(c) && Number.isFinite(v) ? yearName(v, named) :
 			c === 'significant' ? (v ? L('yes', 'sí') : 'no') :
-			['p_value', 'p_ar1', 'p_before', 'p_after', 'p_change', 'p_until', 'p_since'].includes(c) ? MO.pValue(v) :
-			MO.es && ['series', 'direction', 'direction_given'].includes(c) ? (VALUES_ES[v] || v || '–') :
+			['p_value', 'p_ar1', 'p_before', 'p_after', 'p_change', 'p_until', 'p_since', 'p_other'].includes(c) ? MO.pValue(v) :
+			MO.es && ['series', 'direction', 'direction_given', 'other_metric'].includes(c) ? (VALUES_ES[v] || v || '–') :
 			typeof v === 'number' ? (['n', 'n_images', 'n_pixels', 'first_year', 'last_year', 'change_year', 'step_year', 'class', 'n_reference', 'n_other',
 				'doy', 'n_years'].includes(c) ? String(v) : MO.num(v)) : (v ?? '–');
 		return el('div', {class: 'table-wrap'}, el('table', {class: 'data'},

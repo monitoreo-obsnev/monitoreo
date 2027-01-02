@@ -147,6 +147,11 @@ COLUMNS = {
 	'value_since': 'value of that line in change_year{u}',
 	'step_year': 'first year after an abrupt step (a jump between two years) that fits the values at least as well as the change of slope: it may be that '
 	             'instead. Empty if the change of slope fits better, or there is none',
+	'other_metric': 'metric of each year (the mean or the median of its images) with which the trend was computed again, on the same years, to '
+	                'know whether it depends on that choice (step annual; empty if it was not)',
+	'slope_other': "Sen's slope with other_metric{uy}",
+	'p_other': 'p-value of the trend with other_metric, with the same test. One below alpha and the other above it is weak evidence, not a '
+	           'contradiction, if slope and slope_other have the same sign; do not choose the metric by its p-value',
 	'feature': 'feature of the region',
 	'other_zone': 'zone subtracted from the zone (its number or code, as zone)',
 	'other_zone_label': 'name of the zone subtracted',

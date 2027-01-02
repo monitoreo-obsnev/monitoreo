@@ -313,6 +313,8 @@ window.CAMPO_EN = {
  "Cambia hacia": "Changes about",
  "Pendiente de Sen hasta entonces (p)": "Sen's slope until then (p)",
  "Pendiente de Sen desde entonces (p)": "Sen's slope since then (p)",
+ "Pendiente de Sen con la media de cada año (p)": "Sen's slope with the mean of each year (p)",
+ "Pendiente de Sen con la mediana de cada año (p)": "Sen's slope with the median of each year (p)",
  "/año": "/year",
  "τ de Kendall": "Kendall's τ",
  "Significativa (p < {0})": "Significant (p < {0})",

@@ -213,6 +213,7 @@ LABELS = {
 	'RET (years)': 'RET (años)', 'Recovered (%)': 'Recuperado (%)', 'Step of the year': 'Paso del año',
 	'Day of the year': 'Día del año', 'Unit': 'Unidad', 'Years': 'Años', "Sen's slope": 'Pendiente de Sen',
 	"Kendall's τ": 'τ de Kendall', 'p-value': 'Valor p', 'p-value (MK-AR1)': 'Valor p (MK-AR1)', 'φ': 'φ', 'Significant': 'Significativa',
+	'Other metric': 'Otra métrica', "Sen's slope with it": 'Pendiente de Sen con ella', 'p-value with it': 'Valor p con ella',
 	'Changes about': 'Cambia hacia', "Sen's slope until then": 'Pendiente de Sen hasta entonces', 'p-value until then': 'Valor p hasta entonces',
 	"Sen's slope since then": 'Pendiente de Sen desde entonces', 'p-value since then': 'Valor p desde entonces', 'Or a step in': 'O un escalón en',
 	'Other zone': 'Otra zona', 'Other region': 'Otra región', 'Area (ha)': 'Superficie (ha)', "Sen's slope of the difference": 'Pendiente de Sen de la diferencia',
@@ -268,7 +269,7 @@ CELLS = {**{c['key']: c['es'].lower() for c in landcover.classes()}, 'year': 'a�
          'dimensionless': 'adimensional', 'decrease': 'descenso', 'increase': 'aumento', 'affected': 'afectada',
          'difference': 'diferencia', 'significant decrease': 'descenso significativo',
          'significant increase': 'aumento significativo', 'no significant trend': 'sin tendencia significativa',
-         'clouds': 'nubes', 'water': 'agua', 'snow': 'nieve', 'aerosols': 'aerosoles'}  # those that are only this text
+         'mean': 'media', 'median': 'mediana', 'clouds': 'nubes', 'water': 'agua', 'snow': 'nieve', 'aerosols': 'aerosoles'}  # those that are only this text
 RING_NAMES = {'affected': 'afectada', 'affected - control': 'afectada - control'}  # the regions of a control ring
 CELLS.update({c['en']: c['es'] for c in landcover.classes()})
 STATS = {'mean': 'media', 'median': 'mediana', 'minimum': 'mínimo', 'maximum': 'máximo',

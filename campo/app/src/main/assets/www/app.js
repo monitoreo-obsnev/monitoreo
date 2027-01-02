@@ -1368,6 +1368,9 @@
     var params = Object.assign({}, c.params, {step: 'annual', test: mo.checkTest(c.params.test || 'mk')});
     var years = sbins.map(function (b) { return [b[2], b[3]]; });
     return filledFirst(c, circleOf(p, r), years, scale, crs).then(function () { return new Promise(function (resolve, reject) {
+      // the trend with the other usual metric too, to know whether it depends on that choice (services._checked_metric)
+      var other = mo.checkedMetric(c.spec, c.params.metric, 'annual'), beside = other && mo.besideSeries();
+      if (beside) beside.add(mo.withMetric(c.spec, other), circleOf(p, r), 1, other, 'mean', scale, crs, undefined, years, sbins, null);
       mo.series(c.spec, circleOf(p, r), 1, c.params.metric, 'mean', scale, crs,
         years, function (error, rows) {
           if (error) return reject(new Error(error));
@@ -1380,12 +1383,18 @@
             });
             var yearly = marked.value;
             var t = mo.trendRows(yearly, 'annual', first, i18n.lang, undefined, undefined, params.test)[0];
-            var depend = [mo.testWarning(params.test, i18n.lang), t ? mo.ar1Warning([t], null, params.test, i18n.lang) : null,
+            if (beside) beside.done(function (found, failed) { try { finish(found, failed); } catch (err) { reject(err); } });
+            else finish(null, null);
+          } catch (err) { reject(err); }
+          function finish(found, failed) {
+            if (t && found) mo.otherMetricRows([t], found, yearly, other, 'annual', first, params.test);
+            var depend = [mo.testWarning(params.test, i18n.lang), failed ? mo.otherMetricFailed(other, failed, i18n.lang) : null,
+              t && found ? mo.metricWarning([t], c.params.metric, null, unitText(e, c.params.metric), i18n.lang) : null, t ? mo.ar1Warning([t], null, params.test, i18n.lang) : null,
               t ? mo.changeWarning([t], null, unitText(e, c.params.metric), c.spec.season, i18n.lang) : null].filter(Boolean);
             resolve({id: resultId('trend', p.id, params), kind: 'trend', params: params, scale: scale, crs: crs,
               project: project, source: c.source, warnings: c.warnings.concat(partial.warnings, marked.warnings, dust ? [dust] : [], depend, placeWarnings(e, [p]), meanWarnings(e, r, c.params.metric)), first: first, trend: t,
               years: yearly.map(function (x) { return Object.assign({year: x.year, value: x.value, n_images: x.n_images, coverage: x.coverage}, x.low_coverage ? {low_coverage: 1} : {}); })});
-          } catch (err) { reject(err); }
+          }
         }, progress, null, true, undefined, null, {left: Object.keys(partial.value)});  // with the coverage of each year, and the filter of the lowest one
     }); });
   }
@@ -1732,6 +1741,8 @@
         '<tr><td>' + esc(i18n.t('Significativa (p < {0})', dec('0.05'))) + '</td><td class="num">' + (t.significant ? i18n.t('sí') : i18n.t('no')) + '</td></tr>' +
         (typeof t.p_ar1 === 'number' ? '<tr><td>p (MK-AR1)</td><td class="num">' + num(t.p_ar1, 3) + '</td></tr>' +
           '<tr><td>' + i18n.t('φ (cuánto depende un año del anterior)') + '</td><td class="num">' + num(t.phi, 2) + '</td></tr>' : '') +
+        (typeof t.p_other === 'number' ? '<tr><td>' + i18n.t(t.other_metric === 'mean' ? 'Pendiente de Sen con la media de cada año (p)' : 'Pendiente de Sen con la mediana de cada año (p)') +
+          '</td><td class="num">' + num(t.slope_other) + ' ' + esc((ut || '') + i18n.t('/año')) + ' (' + num(t.p_other, 3) + ')</td></tr>' : '') +
         (mo.changeLine(t, t.change_year) === null ? '' : '<tr><td>' + i18n.t('Cambia hacia') + '</td><td class="num">' + yearText(t.change_year, r) + '</td></tr>' +
           [['until', 'Pendiente de Sen hasta entonces (p)'], ['since', 'Pendiente de Sen desde entonces (p)']].map(function (x) {
             return '<tr><td>' + i18n.t(x[1]) + '</td><td class="num"><b>' + num(t['slope_' + x[0]]) + '</b> ' + esc((ut || '') + i18n.t('/año')) + ' (' + num(t['p_' + x[0]], 3) + ')</td></tr>';
