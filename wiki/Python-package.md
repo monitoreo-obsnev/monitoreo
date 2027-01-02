@@ -796,7 +796,9 @@ r['summary']['starts']      # [{'years': '2016', 'ha': ..., 'abrupt_ha': ..., 'g
 ```
 
 `sort='fastest'` or `'newest'` takes another change of the pixels with several, and `change_years=(2012, 2020)` only
-those that start in those years.
+those that start in those years. A start with `from_first_ha` has changes that leave from the first year with data, whose
+start was not seen: `r['summary']['from_first_share']` is their part of the area, and above 0.2 a `BreaksWarning` gives the
+`change_years` that leave them out.
 
 ## 10. Read the GeoTIFF files
 

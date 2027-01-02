@@ -607,7 +607,9 @@ r$summary$starts      # las hectáreas por el año en que empieza el cambio, los
 ```
 
 `sort = "fastest"` (el más rápido) o `"newest"` (el último) toma otro cambio de los píxeles con varios, y
-`change_years = c(2012, 2020)` solo los que empiezan en esos años.
+`change_years = c(2012, 2020)` solo los que empiezan en esos años. `from_first_ha` es la parte de un inicio cuyos cambios
+salen del primer año con datos, así que nadie vio cuándo empezaron; por encima del 20 % de la superficie
+(`r$summary$from_first_share`) un aviso da los `change_years` que los dejan fuera.
 
 ## 8. Exportaciones y recetas
 

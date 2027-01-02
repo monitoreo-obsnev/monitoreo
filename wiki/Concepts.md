@@ -4605,6 +4605,42 @@ years or more). `recovery_threshold` (1: a recovery of a year allowed) and `pval
 filters (`--recovery-threshold` and `--pval-threshold` in the command line); look at the band `n_segments` after a
 change of them.
 
+**The date of a change that starts in the first year is not reliable.** LandTrendr fits its lines from the first value
+of the series to the last ([Kennedy et al. 2018](https://doi.org/10.3390/rs10050691)), so the first year with data of a
+pixel is always a vertex, whatever happened in it. A change that leaves from there is dated in the next year (`year`:
+1986 in a series from 1985), but it may be older than the images, or come from a low first year (an increase) or a high
+one (a decrease), e.g. one with a single image: there are no earlier years to tell. For the same reason, it may have
+lasted longer than its `duration_years`, the abrupt ones too. The tools say so:
+
+- the summary counts them (`from_first`, `from_first_share`) and the table has their hectares, **Start not seen (ha)**;
+- the legend and the texts write **≤ 1986** (that year or before) when the changes of that year are of this kind (95 %
+  at least);
+- a warning when they are more than 20 % of the area with a change, with the years to give in `change_years` to keep the
+  changes whose start was seen (`[1987, 2026]`), unless those years would also leave out more than 20 % of these. If
+  there are earlier images, it is better to start the series earlier.
+
+It is counted on each pixel: if the images of 1984 cover only a part of the region, the other pixels begin in 1985, and
+their changes without a start are dated in 1986.
+
+We checked it with the Landsat NDVI of the summers (1 July to 15 September, median, at 60 m) in seven areas of 12 × 11
+km of Spain, Portugal and France, some 700 pixels in each and `min_magnitude` 0.1: the same series started in 1990,
+1995, 2000 and 2005, compared with the one that starts in 1985. With the long series, their start moves by one year at
+most in:
+
+| Change of the short series | Increases | Decreases |
+|---|---|---|
+| Starts in its first year | 20 % (1,303 changes) | 19 % (648) |
+| Starts later | 44 % (2,446) | 71 % (4,111) |
+
+Of those that start in the first year, 59 % of the increases and 43 % of the decreases were older, and in the rest the
+long series has no change in that direction in those years. The percentages differ a lot between areas (2 to 64 % in the
+decreases of the first year), and the long series is a better reference, not the truth: it also starts in some year. Two
+consequences: the date of an **increase** is unsure even when it does not start in the first year (fewer than half keep
+it), so do not give it as that of an event; and the 20 % of the warning is a convention, as that of the pixels without a
+vertex, not a statistical threshold. In those seven areas, from 1985, 6 of the 7 maps of increases and 2 of the 7 of
+decreases are above it: in a map of increases, expect the warning. The same pixels count in the four start years, so the
+numbers of changes are not independent samples.
+
 **A fast recovery can also give a false gradual change**, with no warning. In a series of 1985 to 2026 made up for this
 test, at 0.8 except for 0.3 in 2006 and 2007, the default `recovery_threshold` (0.25) gives a decline of 0.13 in 22 years
 from 1986, and with `max_duration` 3 the pixel has no change; with 1, the fall of 2006, of 0.5 in one year. For the fires

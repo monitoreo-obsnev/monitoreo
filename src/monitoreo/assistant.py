@@ -4982,6 +4982,8 @@ class Assistant:
 				card['legend']['unit'] = report.unit_text(style.get('unit') if 'unit' in style else result.get('unit'))
 				if style.get('years'):
 					card['legend']['years'] = True
+					if style.get('open_start'):  # «≤ 1986»
+						card['legend']['open_start'] = True
 				if report.frames_log(drawn):  # the bar of each frame is in the animation
 					card['legend'].update(palette=None, text=f"{report._num(style.get('min'))} – {report._num(style.get('max'))} "
 					                                         f"{card['legend']['unit'] or ''}".rstrip())

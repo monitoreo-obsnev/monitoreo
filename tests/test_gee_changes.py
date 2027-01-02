@@ -80,7 +80,7 @@ def test_the_app_checks_and_sums_the_changes_as_the_package():
 	pixels = {'year': [1994] * 3 + [2011, 2011, 2016, 2016], 'year_latest': [1994] * 3 + [2013, 2013, 2016, 2016],
 	          'duration_years': [12] * 3 + [5, 6, 1, 3], 'magnitude': [-1] * 7}
 	want = breaks.summary({k: np.array(v, dtype=float) for k, v in pixels.items()}, {'modelled': 28, 'no_vertex': 9}, 9.0)
-	rows = [{k: r[k] for k in ('years', 'ha', 'abrupt_ha', 'gradual_ha')} for r in want['starts']]
+	rows = [dict({k: r[k] for k in ('years', 'ha', 'abrupt_ha', 'gradual_ha')}, from_first_ha=0) for r in want['starts']]
 	assert out['found']['starts'] == rows and out['found']['ha'] == want['ha']
 	assert out['found']['modelled_ha'] == 243 and out['found']['no_vertex_share'] == 80 / 243
 	assert (out['found']['first'], out['found']['last'], out['found']['in_a_gap_ha']) == (1994, 2016, 18)
@@ -116,6 +116,7 @@ out.half = (button('Change map').opts.onClick(), last());
 rowWith('Started between the years').children[1].opts.onChange('');
 answer = {features: [{properties: {groups: input.groups}}]};
 out.result = (button('Change map').opts.onClick(), last());
+out.legend = texts(legend);
 out.table = find(results, 'Chart', function (c) { return c.opts.type === 'Table'; })[0].opts.table;
 answer = {features: [{properties: {groups: input.groups.slice(0, 2)}}]};
 out.nothing = (button('Change map').opts.onClick(), last());
@@ -124,6 +125,67 @@ answer = {features: [{properties: {groups: input.groups}}]};
 out.spanish = (button('Mapa de cambios').opts.onClick(), last());
 process.stdout.write(JSON.stringify(out));
 """
+
+
+FIRST = r"""
+process.stdout.write(JSON.stringify(input.cases.map(function (groups) {
+	var f = mo.changeSummary([{properties: {groups: groups}}]);
+	return {found: f, open: mo.openStart(f), texts: f.starts.map(mo.changeYearsText), warnings: ['en', 'es'].map(function (l) {
+		return mo.changeWarnings({sort: 'greatest', direction: 'increase'}, 42, f, l, 2026);
+	}), chosen: mo.changeWarnings({sort: 'greatest', direction: 'increase', min_magnitude: 0.1, change_years: [1985, 1995]}, 42, f,
+		'en', 2026), limits: [mo.FROM_FIRST_SHARE, mo.FROM_FIRST_LEFT]};
+})));
+"""
+
+
+@node
+def test_the_changes_from_the_first_year_as_the_package():
+	"""Those whose start was not seen (2 more in the last digit of their class): the same hectares, «≤ 1986», warning and
+	years to give as monitoreo.breaks."""
+	# (year, years of its gap, abrupt, from the first year with a value, pixels)
+	cases = [[(1986, 0, 1, 1, 72), (1993, 0, 1, 0, 20), (2001, 0, 0, 0, 8)], [(1986, 0, 0, 1, 20), (1993, 0, 1, 0, 80)],
+	         [(1985, 0, 1, 1, 25), (1986, 0, 0, 1, 27), (2001, 0, 1, 0, 48)], [(1986, 2, 1, 1, 30), (2001, 0, 1, 0, 70)],
+	         [(1986, 0, 1, 1, 5)], [(1986, 0, 1, 1, 10), (1986, 0, 0, 0, 1)], [(1993, 0, 1, 0, 5)],
+	         [(1986, 0, 1, 1, 96), (1986, 0, 0, 0, 4)], [(1986, 0, 1, 1, 30), (1986, 2, 1, 1, 30)],
+	         [(1986, 0, 1, 1, 40), (2001, 0, 1, 0, 25), (2014, 0, 1, 1, 30), (2020, 0, 1, 0, 5)],
+	         [(1986, 0, 1, 1, 9), (1993, 0, 1, 0, 31)]]
+	groups = [[{'class': y * 1000 + gap * 10 + abrupt + 2 * first, 'sum': float(n)} for y, gap, abrupt, first, n in c]
+	          for c in cases]
+	for c, got in zip(cases, _node(CORE[:CORE.index('var found = ')] + FIRST, {'cases': groups})):
+		def column(value):
+			return np.concatenate([np.full(r[4], float(value(r))) for r in c])
+		lasts = column(lambda r: 1 if r[2] else 9)
+		want = breaks.summary({'year': column(lambda r: r[0]), 'year_latest': column(lambda r: r[0] + r[1]),
+		                       'duration_years': lasts, 'magnitude': column(lambda r: .2)},
+		                      {'modelled': 100, 'no_vertex': 0}, 1.0, lasts, column(lambda r: r[3]))
+		assert got['limits'] == [breaks.FROM_FIRST_SHARE, breaks.FROM_FIRST_LEFT]
+		assert got['found']['from_first_ha'] == want['from_first'] and got['found']['abrupt_ha'] == want['abrupt'], c
+		assert got['open'] == breaks.open_start(want) and got['texts'] == [breaks.years_text(r) for r in want['starts']], c
+		said = [[t for t in texts if 'not seen on' in t or 'No se vio' in t] for texts in got['warnings']]
+		text, year = breaks.first_text(want, 'increase', 2026), breaks.first_seen(want)
+		assert [len(t) for t in said] == [1 if text else 0] * 2, (c, said)
+		if text:
+			end = ', if there are images'
+			assert said[0][0].split(end)[0].lower() == text.split(end)[0].lower()
+			assert all((f' {year} ' in t[0]) == bool(year) and 'undefined' not in t[0] for t in said), said
+			assert (' and 1995 in' in got['chosen'][0]) == bool(year and year <= 1995), got['chosen']
+		gaps = [t for t in got['warnings'][0] if 'is not known' in t]
+		assert all(('or before' in t) == any(r[1] and r[3] for r in c) for t in gaps) and bool(gaps) == any(r[1] for r in c)
+
+
+@node
+def test_the_panel_marks_the_changes_whose_start_was_not_seen():
+	from test_themes import PANEL, _build
+	build = _build()
+	data = {'community': build.community_index(), 'other_themes': catalog.OTHER_THEMES, 'assets': {},
+	        'groups': [{'class': 2018003, 'sum': 60.0}, {'class': 2021001, 'sum': 40.0}]}
+	out = _node(PANEL[:PANEL.index('var out = {};')] + STEPS, data)
+	assert out['table'][0][-1] == 'Start not seen (ha)' and [r[-1] for r in out['table'][1:]] == ['60', '0']
+	texts = '\n'.join(out['result']['texts'])
+	assert '≤ 2018' in out['legend'] and '; ≤ 2018: that year or before' in '\n'.join(out['legend']), out['legend']
+	assert 'most from ≤ 2018 (60 ha)' in texts and 'Start not seen: 60 ha (60 %)' in texts, texts
+	assert 'write 2019 and 2025 in "Started between the years"' in texts, texts
+	assert any('No se vio el inicio' in t for t in out['spanish']['texts'])
 
 
 @node
@@ -143,6 +205,7 @@ def test_the_panel_has_the_change_map_in_both_languages():
 	assert out['table'][0] == ['First year of the change', 'ha', 'Abrupt, 3 years at most (ha)',
 	                           'Gradual, more than 3 years (ha)']
 	assert [r[0] for r in out['table'][1:]] == ['1994', '2011-2013', '2016']
+	assert 'Start not seen' not in texts
 	assert any('No pixel has such a change' in t for t in out['nothing']['texts'])
 	assert any('Bruscos (3 años como mucho): 27 ha' in t for t in out['spanish']['texts'])
 	assert any(t.startswith('⚠') and 'vértice' in t for t in out['spanish']['texts']), out['spanish']['texts']

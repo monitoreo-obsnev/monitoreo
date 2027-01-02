@@ -42,11 +42,11 @@ def _tif(path, pixels):
 	return str(path)
 
 
-def _publish(tmp_path, pixels=PIXELS, lang='en', **args):
+def _publish(tmp_path, pixels=PIXELS, lang='en', summary=None, **args):
 	tif = _tif(tmp_path / 'breaks.tif', pixels)
 	spec = {'id': 'breaks', 'lang': lang, 'title': 'When did it change?', 'summary': 'In 1994.',
 	        'region': {'name': 'Baza'}, 'results': [{'tool': 'breaks_map', 'args': dict(ARGS, **args),
-	                                                 'result': {'file': tif, 'bands': list(pixels), 'unit': ''}}]}
+	                                                 'result': {'file': tif, 'bands': list(pixels), 'unit': '', 'summary': summary}}]}
 	site = tmp_path / 'site'
 	rep = publish.publish(spec, site, tmp_path, log='')
 	folder = site / 'reports' / rep['id']
@@ -138,6 +138,19 @@ def test_the_two_bands_of_years_share_their_colours(tmp_path):
 def test_a_map_with_changes_of_a_single_year(tmp_path):
 	r, _ = _publish(tmp_path, dict(PIXELS, year=[ND, ND, 1994, 1994, 1994]))
 	assert r['bands'][0]['legend']['classes'] == [{'value': 1994, 'label': '1994', 'color': '#' + trends.YEARS[-1]}]
+
+
+@needs_node
+@pytest.mark.parametrize('lang, words', [('en', 'that year or before'), ('es', 'ese año o antes')])
+def test_the_first_year_whose_start_was_not_seen(tmp_path, lang, words):
+	"""«≤ 1986» in the legend of the band year when the summary says that those changes start at the first year with data."""
+	summary = {'starts': [{'years': '1986', 'pixels': 1, 'from_first': 1}, {'years': '1994', 'pixels': 1, 'from_first': 0}]}
+	r, _ = _publish(tmp_path, lang=lang, summary=summary)
+	legend = r['bands'][0]['legend']
+	assert legend['open_start'] and words in legend['how']
+	assert '≤ 1986' in _viewer(r, lang=lang)['year']['legend']
+	(tmp_path / 'plain').mkdir()
+	assert '≤ 1986' not in _viewer(_publish(tmp_path / 'plain', lang=lang)[0], lang=lang)['year']['legend']
 
 
 @needs_node

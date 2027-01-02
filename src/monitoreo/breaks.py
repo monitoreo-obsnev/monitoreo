@@ -29,6 +29,16 @@ surely fails them: in a gap of the images, at the start or at the end of the cha
 have had (it started in year_latest, and ended the year after the last value before its end), and the change passes
 change_years if any year from year to year_latest does.
 
+LandTrendr fits its segments from the first value of a pixel to the last (Kennedy et al. 2018), so its first vertex is
+always the first year with a value, whatever happened there. A change that starts at it (the internal band from_first) has no
+start that the images saw: it may be older than them, or come from a low or a high first year. Its band year is the next
+year, as of any other, but it only says "that year or before" (years_text: ≤ 1986). services.breaks_map counts those
+pixels, and warns above FROM_FIRST_SHARE of the pixels with a change. Measured with the summer NDVI of Landsat in seven
+areas of 12 x 11 km of Spain, Portugal and France, starting the same series in 1990, 1995, 2000 and 2005 and comparing
+it with that of 1985 to 2026 (min_magnitude 0.1): about one in five of those changes kept its start within a year,
+against seven in ten of the other decreases and four or five in ten of the other increases; the changes dated in the
+third year are few and no worse than the later ones. FROM_FIRST_SHARE is a convention, as NO_VERTEX_SHARE.
+
 A pixel without a change in that direction, or with fewer than MIN_OBSERVATIONS years with a value, has no value. A
 pixel whose model has no vertex inside the period (one segment: a straight line from its first year to its last) has
 no change either: its line is not a break, and a fire in the middle of the period on such a pixel would be read as a
@@ -61,6 +71,9 @@ RECOVERY_THRESHOLD = PARAMS['recoveryThreshold']
 PVAL_THRESHOLD = PARAMS['pvalThreshold']
 SHORT_SERIES = 15  # years: fewer, a warning (LandTrendr was built and tested on series of 20 years or more)
 NO_VERTEX_SHARE = 0.2  # a warning when more of the pixels with a model have no vertex
+FROM_FIRST_SHARE = 0.2  # a warning when more of the pixels with a change have it from their first year with a value
+FROM_FIRST_LEFT = 0.05  # change_years advised: from the year that leaves this share of them at most (first_seen); and «≤ 1986»
+# needs that at most this share of the changes of that year start later than the first year with a value (years_text)
 CHANGE_BANDS = ['year', 'magnitude', 'duration_years', 'pre_value', 'rate', 'year_latest']  # no value without a change
 # years: the changes that last this at most are abrupt in the summary, the longer ones gradual (LT-GEE maps as abrupt
 # disturbances those of less than 4 years: https://emapr.github.io/LT-GEE/working-with-outputs.html)
@@ -159,7 +172,8 @@ def image(yearly, direction='decrease', min_magnitude=None, max_segments=MAX_SEG
           change_years=None):
 	"""ee.Image of the BANDS of the change in DIRECTION of each pixel of YEARLY ([(year, ee.Image of one band, the value
 	of that year)]) with LandTrendr (see the module), the band 'shortest' (the fewest years that the change can have lasted,
-	which is duration_years without a gap of the images) and the band 'kept': 1 where the pixel has one that passes
+	which is duration_years without a gap of the images), the band 'from_first' (1 when it starts at the first year with a
+	value of the pixel, so its start was not seen) and the band 'kept': 1 where the pixel has one that passes
 	MIN_MAGNITUDE, MAX_DURATION and CHANGE_YEARS and starts at a vertex inside the period (the model has 2 segments or
 	more), else 0 (see split); of several, the one of SORT (SORTS). Masked where LandTrendr has no model or the pixel has
 	fewer than MIN_OBSERVATIONS years with a value (Earth Engine fits a line, or even a change, to 3 of them)."""
@@ -218,7 +232,9 @@ def image(yearly, direction='decrease', min_magnitude=None, max_segments=MAX_SEG
 		flat.select('latest').rename('year_latest'),
 	]).toFloat()
 	keep = flat.select('passes').eq(1).And(vertices.arrayLength(1).gte(3))  # a vertex inside: two segments at least
-	return out.addBands(flat.select('least').rename('shortest').toFloat()).addBands(keep.rename('kept').toFloat())
+	from_first = flat.select('start').eq(observed.arrayGet([0, 0]))
+	return out.addBands(flat.select('least').rename('shortest').toFloat()).addBands(
+		from_first.rename('from_first').toFloat()).addBands(keep.rename('kept').toFloat())
 
 
 def _first(segments, order):
@@ -248,28 +264,81 @@ def years_label(year, latest):
 	return f'{int(year)}' if not latest > year else f'{int(year)}-{int(latest)}'
 
 
-def summary(out, counts, pixel_ha=None, shortest=None):
+def years_text(row):
+	"""The years of ROW (of the 'starts' of summary) as the texts and the legends write them: its 'years', or '≤ 1986'
+	when its changes start at the first year with a value of their pixels (all but FROM_FIRST_LEFT of them), so that
+	their start was not seen."""
+	if row.get('from_first') and row['pixels'] - row['from_first'] <= FROM_FIRST_LEFT * row['pixels']:
+		return '≤ ' + row['years'].split('-')[-1]
+	return row['years']
+
+
+def open_start(found):
+	"""Whether the oldest year of the map of the summary FOUND is '≤ 1986' (as years_text), for its legend: not when its
+	colour also has changes in a gap of the images (1986-1988), which may have started after that year."""
+	rows = (found or {}).get('starts') or []
+	oldest = [r for r in rows if r['years'].split('-')[0] == rows[0]['years'].split('-')[0]]
+	pixels = sum(r['pixels'] for r in oldest)
+	unseen = sum(r.get('from_first') or 0 for r in oldest if '-' not in r['years'])
+	return unseen > 0 and pixels - unseen <= FROM_FIRST_LEFT * pixels
+
+
+def first_seen(found):
+	"""The first year to give in change_years for the changes whose start was seen: the earliest one that leaves at most
+	FROM_FIRST_LEFT of them from the first year with a value of their pixels; None without any, or when it would also leave
+	out more than FROM_FIRST_SHARE of the changes whose start was seen (pixels first seen in the middle of the series)."""
+	rows = [(int(r['years'].split('-')[-1]), r['pixels'], r.get('from_first') or 0) for r in found.get('starts') or []]
+	for year in sorted({r[0] + 1 for r in rows}):  # change_years keeps a change of 2011-2013 from 2013 on
+		left = [r for r in rows if r[0] >= year]
+		if left and sum(r[2] for r in left) <= FROM_FIRST_LEFT * sum(r[1] for r in left):
+			seen, lost = (sum(r[1] - r[2] for r in some) for some in (rows, [r for r in rows if r[0] < year]))
+			return year if lost <= FROM_FIRST_SHARE * seen else None
+	return None
+
+
+def first_text(found, direction, last):
+	"""The warning of the changes of the summary FOUND whose start was not seen, or None when they are FROM_FIRST_SHARE of
+	the pixels with a change at most. LAST: the last year of the series, or of the change_years given."""
+	share = found['from_first'] / found['pixels'] if found.get('from_first') else 0
+	if share <= FROM_FIRST_SHARE:
+		return None
+	top = sorted((r for r in found['starts'] if r.get('from_first')), key=lambda r: -r['from_first'])[:3]
+	year = first_seen(found)
+	year = year if year and year <= last else None
+	return (f"the start of the change was not seen on {int(100 * share + 0.5)} % of the area with a change (most dated in "
+	        f"{', '.join(r['years'] for r in top)}): it starts at the first year with data, where LandTrendr always puts a "
+	        f"vertex. It may be older, or come from a {'low' if direction == 'increase' else 'high'} first year: do not "
+	        'read that year as the date of the change. Give an earlier start, if there are images'
+	        + (f', or change_years [{year}, {last}], the changes whose start was seen' if year else ''))
+
+
+def summary(out, counts, pixel_ha=None, shortest=None, from_first=None):
 	"""The summary of the bands OUT and the COUNTS of split (SHORTEST: the band of image, else the duration without the gap
-	at its start): {'pixels' (with a change), 'years': {year: those whose
+	at its start; FROM_FIRST: that band of image): {'pixels' (with a change), 'years': {year: those whose
 	change starts that year at the earliest}, 'magnitude_median', 'abrupt_share' (those of duration_years 1),
 	'modelled', 'no_vertex', 'no_vertex_share'} and, with the years in a gap as 2011-2013 (years_label), 'starts':
 	[{'years', 'pixels', 'abrupt', 'gradual'}] (abrupt: those that can have lasted ABRUPT_YEARS
 	at most; the others gradual), their totals 'abrupt' and 'gradual', 'abrupt_max_years' and 'in_a_gap' (the pixels whose year is
-	one of several). With PIXEL_HA, the hectares of a pixel, 'ha' too, and in each of 'starts' (with
-	abrupt_ha and gradual_ha)."""
+	one of several). With FROM_FIRST, 'from_first' (the pixels whose change starts at their first year with a value) and
+	'from_first_share', and from_first in each of 'starts' if there are any. With PIXEL_HA, the hectares of a pixel, 'ha'
+	too, and in each of 'starts' (with abrupt_ha, gradual_ha and from_first_ha)."""
 	import numpy as np
 	have = np.isfinite(out['year'])
 	n = int(have.sum())
 	year, latest = out['year'][have].astype(int), out['year_latest'][have].astype(int)
 	abrupt = (out['duration_years'][have] - (latest - year) if shortest is None else shortest[have]) <= ABRUPT_YEARS
+	unseen = np.zeros(n, bool) if from_first is None else from_first[have] == 1
 	starts = []
 	for a, b in sorted(set(zip(year.tolist(), latest.tolist()))):
 		these = (year == a) & (latest == b)
 		row = {'years': years_label(a, b), 'pixels': int(these.sum()), 'abrupt': int((these & abrupt).sum()),
 		       'gradual': int((these & ~abrupt).sum())}
+		if unseen.any():
+			row['from_first'] = int((these & unseen).sum())
 		if pixel_ha:
 			row.update({k: round(row[n] * pixel_ha, 2) for k, n in (('ha', 'pixels'), ('abrupt_ha', 'abrupt'),
-			                                                        ('gradual_ha', 'gradual'))})
+			                                                        ('gradual_ha', 'gradual'), ('from_first_ha', 'from_first'))
+			            if n in row})
 		starts.append(row)
 	share = counts['no_vertex'] / counts['modelled'] if counts['modelled'] else None
 	res = {'pixels': n, 'years': {int(y): int((year == y).sum()) for y in sorted(set(year.tolist()))},
@@ -279,13 +348,15 @@ def summary(out, counts, pixel_ha=None, shortest=None):
 	       'no_vertex_share': round(share, 4) if share is not None else None,
 	       'starts': starts, 'abrupt': int(abrupt.sum()), 'gradual': int((~abrupt).sum()),
 	       'abrupt_max_years': ABRUPT_YEARS, 'in_a_gap': int((latest > year).sum())}
+	if from_first is not None:
+		res.update(from_first=int(unseen.sum()), from_first_share=round(float(unseen.mean()), 4) if n else None)
 	return dict(res, ha=round(n * pixel_ha, 2), pixel_ha=pixel_ha) if pixel_ha else res
 
 
 def main_years(found, kind='pixels', most=5):
 	"""[(years, pixels)] of the MOST years with most changes of the summary FOUND: of all of them, or of KIND 'abrupt'
-	or 'gradual'."""
-	rows = [(r['years'], r[kind]) for r in found.get('starts') or [] if r[kind]]
+	or 'gradual'; the years as years_text."""
+	rows = [(years_text(r), r[kind]) for r in found.get('starts') or [] if r[kind]]
 	return sorted(rows, key=lambda x: (-x[1], x[0]))[:most]
 
 
@@ -297,13 +368,16 @@ def amount(found, pixels):
 
 def sentences(found):
 	"""What the summary FOUND says of when the changes started, a sentence for the abrupt ones and one for the gradual
-	ones, with their main years: ['abrupt (3 years at most): 3,244 ha, most from 2016 (875 ha), ...', ...]."""
+	ones, with their main years, and one for those whose start was not seen: ['abrupt (3 years at most): 3,244 ha, most from 2016 (875 ha), ...', ...]."""
 	limit = found.get('abrupt_max_years', ABRUPT_YEARS)
 	out = []
 	for kind, words in (('abrupt', f'abrupt ({limit} years at most)'), ('gradual', f'gradual (more than {limit} years)')):
 		if found.get(kind):
 			top = ', '.join(f'{y} ({amount(found, n)})' for y, n in main_years(found, kind, 3))
 			out.append(f'{words}: {amount(found, found[kind])}, most from {top}')
+	if found.get('from_first'):
+		out.append(f"start not seen: {amount(found, found['from_first'])} ({int(100 * found['from_first'] / found['pixels'] + 0.5)} %), "
+		           'from the first year with data of their pixels (≤: that year or before); they may have lasted longer')
 	return out
 
 

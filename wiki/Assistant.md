@@ -1053,7 +1053,8 @@ of Sierra de Baza, summers of 1985 to 2025». The assistant makes the map with L
 first year of the change and without colour where there is none, and says the years with most hectares, the abrupt changes (3 years
 at most: a fire, a felling) apart from the gradual ones. Ask for «only the abrupt changes», «the newest change» or «those
 of 2012 to 2020» for another change of each pixel. It chooses a smallest change and tells you which: without one, the map
-shows the noise too. A year such as 2011-2013 means that there are no images between them. See
+shows the noise too. A year such as 2011-2013 means that there are no images between them, and «≤ 1986» that the change
+leaves from the first year with data: its start was not seen, and it may be older. See
 [Concepts](Concepts#the-greatest-change-of-each-pixel-landtrendr). A model on your computer (Ollama) cannot do it, and tells you the
 tool that does.
 

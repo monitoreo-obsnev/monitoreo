@@ -62,7 +62,8 @@ the PNOA orthophoto.
   [Concepts](Concepts#the-greatest-change-of-each-pixel-landtrendr)): the years are whole numbers, coloured from the
   first (light) to the last one with a change (dark), and the pixels with a model but without a change are grey, **No
   change detected** in the legend and in the click (with `min_magnitude`, *No change of at least 0.1 detected*: the
-  smaller ones have no value either). In any map, a pixel without a value in the layer shown is not painted, e.g. the
+  smaller ones have no value either). The first year has **≤** before it (≤ 1986) when its changes leave from the first
+  year with data: their start was not seen. In any map, a pixel without a value in the layer shown is not painted, e.g. the
   recovery time of a pixel that has not recovered.
 - **Lines over time for an area by class in steps** (`area_by_class` with `breaks` and `step`): the hectares of each class in
   each step, a panel per class (the first 8; the table has them all), with hollow points in the steps not to compare; of a

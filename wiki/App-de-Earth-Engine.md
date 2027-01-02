@@ -218,7 +218,8 @@ CSV). Con
   descenso lento del mismo píxel tapa) y **Empezado entre los años**. **Mapa de cambios** colorea los píxeles por el
   primer año de su cambio (**Consultar píxel** da las demás bandas) y da una tabla con las hectáreas de cada año, los
   cambios bruscos aparte de los graduales, y su CSV; un año como 2011-2013 es un hueco de las imágenes, y el cambio
-  empezó en uno de esos años. En un área grande las hectáreas salen de píxeles mayores que los del mapa (`breaks_map` en
+  empezó en uno de esos años, y **≤ 1986**, que salió del primer año con datos y su inicio no se vio (con más del 20 % de
+  la superficie así, un aviso da los años que elegir en **Empezado entre los años**). En un área grande las hectáreas salen de píxeles mayores que los del mapa (`breaks_map` en
   los parámetros; ver [Conceptos](Conceptos#el-mayor-cambio-de-cada-píxel-landtrendr)).
 - **Standardized anomalies (z)** (anomalías estandarizadas): con el **Step**, la **Metric of each step** y el
   **Statistic of the region** de **Time series**, un **Reference period** (periodo de referencia; al menos

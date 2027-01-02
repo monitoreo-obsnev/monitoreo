@@ -209,7 +209,8 @@ and with the ecoregions also a table of the hectares of each biome. See [Concept
   decline of the same pixel hides) and **Started between the years**. **Change map** colours the pixels by the first year
   of their change (**Query pixel** gives the other bands) and gives a table of the hectares of each year, the abrupt
   changes apart from the gradual ones, and its CSV; a year such as 2011-2013 means a gap of the images, and the change
-  started in one of those years. Over a large area the hectares come from bigger pixels than those of the map (`breaks_map`
+  started in one of those years, and **≤ 1986** that it left from the first year with data and its start was not seen (when
+  more than 20 % of the area is so, a warning gives the years for **Started between the years**). Over a large area the hectares come from bigger pixels than those of the map (`breaks_map`
   in the parameters; see [Concepts](Concepts#the-greatest-change-of-each-pixel-landtrendr)).
 - **Standardized anomalies (z)**: with the **Step**, **Metric of each step** and **Statistic of the region** of **Time
   series**, a **Reference period** (at least 3 years, as two dates or two years; empty: the whole period; one that begins before the period makes

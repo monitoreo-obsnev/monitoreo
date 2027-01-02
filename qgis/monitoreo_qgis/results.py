@@ -104,7 +104,7 @@ RECOVERY_COLUMNS = [('series', 'Series'), ('region', 'Region'), ('direction', 'D
                     ('RET_years', 'RET (years)'), ('recovered_pct', 'Recovered (%)')]
 # when the changes of a change map started (services.breaks_map, breaks.summary)
 CHANGE_COLUMNS = [('years', 'First year of the change'), ('ha', 'Hectares'), ('pixels', 'Pixels'),
-                  ('abrupt_ha', 'Abrupt, 3 years at most (ha)'), ('gradual_ha', 'Gradual, more than 3 years (ha)')]
+                  ('abrupt_ha', 'Abrupt, 3 years at most (ha)'), ('gradual_ha', 'Gradual, more than 3 years (ha)'), ('from_first_ha', 'Start not seen (ha)')]
 IMAGE_COLUMNS = [('region', 'Region'), ('date', 'Date'), ('n_images', 'Images'),
                  ('observations', 'Valid observations per pixel with data'),
                  ('observations_all', 'Valid observations per pixel of the region'), ('coverage', 'Coverage'), ('n_pixels', 'Pixels')]
@@ -780,7 +780,8 @@ class ResultDialog(QDialog):
 		elif kind == 'recovery':
 			rows, columns = res['rows'], RECOVERY_COLUMNS
 		elif kind == 'changes':  # the hectares that changed each year (services.breaks_map)
-			rows, columns = res['rows'], CHANGE_COLUMNS
+			rows = res['rows']
+			columns = [c for c in CHANGE_COLUMNS if c[0] != 'from_first_ha' or any(c[0] in r for r in rows)]
 		elif kind in ('zones', 'transect'):  # the bands of the elevation, or a profile along a line
 			rows = res['rows']
 			columns = [c for c in (ZONE_COLUMNS if kind == 'zones' else TRANSECT_COLUMNS) if any(c[0] in r for r in rows)]
