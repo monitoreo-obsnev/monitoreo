@@ -687,7 +687,7 @@ def land_warning(entry, water):
 
 # the map of the tidal wetlands of the world (tidal flats, salt marshes and mangroves, 1999-2019, 30 m, 60 N to 60 S) of Murray et al. 2022:
 # BAND, the probability (%) that a pixel was one in the last of its periods, 2017-2019. The limit of 50 is our convention
-TIDAL_LAND = {'image': 'JCU/Murray/GIC/global_tidal_wetland_change/2019', 'band': 'twprobabilityEnd', 'min': 50}
+TIDAL_LAND = {'image': 'JCU/Murray/GIC/global_tidal_wetland_change/2019', 'band': 'twprobabilityEnd', 'min': 50}  # pragma: allowlist secret (an ID of Earth Engine)
 TIDAL_SHARE = 0.05  # the fraction of a region of that land from which the warning is given (our convention)
 # not those whose values are only of the open water or of the snow
 NO_TIDE = ('Chl-a', 'NDSI', 'SCF', 'SCD', 'SMOD', 'CF')

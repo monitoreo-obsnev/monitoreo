@@ -100,5 +100,5 @@ _CONDA = _conda_prefix(_sys.prefix, _sys.base_prefix)
 if _CONDA:
 	_os.environ.update(_gdal_data(_os.environ, _CONDA))
 
-__version__ = "0.3.176"
-__released__ = "2027-01-01"
+__version__ = "0.3.177"
+__released__ = "2027-01-02"
