@@ -90,7 +90,8 @@ está el tuyo, dalo igualmente. `register` es dónde registrar uno
 
 ## 2. Elegir la variable
 
-Una variable con un solo sensor (`SPEI12`, de SPEIbase) no necesita `sensor`; el título del resultado lo dice.
+Una variable con un solo sensor (`SPEI12`, de SPEIbase) no necesita `sensor`, ni una con su colección
+(`variable='CF', collection='MODIS/061/MYD09GA'`, de Modis); el título del resultado lo dice.
 
 ```python
 mo.list_variables(sensor='Sentinel-2', text='NDVI')
@@ -293,7 +294,7 @@ mo.time_series({'wdpa_id': 389011}, 'NDSI', 'Modis', '2019-01-01', '2024-12-31',
 ```
 
 O el **perfil estacional**, una línea por variable: con `interannual`, la métrica entre años de cada paso del año
-(`mean`, `median`, `min`, `max`, `std`, `cv` o `pN`), y con `other_variable` (y `other_sensor`, por defecto `sensor`),
+(`mean`, `median`, `min`, `max`, `std`, `cv` o `pN`), y con `other_variable` (y `other_sensor`, por defecto el de `other_collection` o el único que tenga; si no, `sensor`),
 una segunda variable del catálogo en el eje derecho (ver
 [Conceptos](Conceptos#perfil-estacional-de-una-o-dos-variables)). La mediana de los años del NDSI y el NDVI mensuales
 de Sentinel-2 de 2018 a 2024, cada eje del mínimo al máximo de su variable (lo que se usa por defecto):
@@ -1051,7 +1052,8 @@ res = parameters.run(p, csv='ndvi_landsat.csv')   # calcularlo (res['not_applied
 | `community_themes(lang)`, `community_datasets(theme, text, kind, limit)` | Temas y conjuntos de datos del catálogo de la comunidad de GEE (sin Earth Engine) | listas |
 | `find_protected_areas(text, designation=None)` | Áreas protegidas de WDPA por nombre, con o sin tildes (`designation='ramsar'`: solo sitios Ramsar), primero las reservas estrictas y los parques nacionales (UICN Ia, Ib, II); `REP_AREA` de los polígonos donde WDPA da 0 (`AREA_FROM`: `GIS_AREA`); `VERTICES` del contorno, y `COARSE_OUTLINE: True` si son muy pocos para su tamaño ([Regiones](Conceptos#regiones)) | lista |
 | `find_admin_units(text, level=1, country=None)` | Unidades administrativas de FAO GAUL 2025 por nombre, con o sin tildes, con su código; nivel 3, los municipios de España (IGN, sin Earth Engine). En ambas, si ningún nombre tiene el texto, los más parecidos, con `closest: True` | lista |
-| `level_hint(rows, text, level=1, country=None)` | Tras una búsqueda de `find_admin_units` en el nivel 1 o 2 sin ese nombre (`rows`, su respuesta): la frase que dice que lo tiene un municipio de España, en el nivel 3, con su código (sin Earth Engine) | texto o `None` |
+| `island_hint(rows, text, island=None)` | Tras una búsqueda de `find_admin_units` sin ese nombre, en cualquier nivel: la frase que dice que una isla entera es la región `{'island_at': [lon, lat]}` (sin Earth Engine) | texto o `None` |
+| `level_hint(rows, text, level=1, country=None, island=None)` | Tras una búsqueda de `find_admin_units` en el nivel 1 o 2 sin ese nombre (`rows`, su respuesta): la frase que dice que lo tiene un municipio de España, en el nivel 3, con su código, y que una isla entera es la región `{'island_at': [lon, lat]}` (sin Earth Engine) | texto o `None` |
 | `find_seas(text, limit=20)` | [Océanos y mares](Conceptos#océanos-y-mares) (las áreas marinas de la OHI, Marine Regions) por su nombre en inglés, con su MRGID (sin Earth Engine) | lista (`MRGID`, `NAME`, `AREA_KM2`, `BOUNDS`) |
 | `areas.basins_in(bbox, level)`, `areas.save_region(region, path)` | Las cuencas de [HydroBASINS](Conceptos#regiones) de un nivel (1 a 12) en un rectángulo, para elegirlas en un mapa (`HYBAS_ID`, `NEXT_DOWN`, `UP_AREA` en km², ...); guardar cualquier región en un GeoPackage, GeoJSON o shapefile (EPSG:4326, con `name`, `id` 1, 2, ... y `hybas_id` de las cuencas): calculan en Earth Engine | GeoJSON; ruta |
 | `find_burnt_areas(region=None, country=None, start=None, end=None, min_area_ha=None, limit=50)` | Áreas quemadas de EFFIS que tocan una región o en un país (`'ES'`, `'PT'`), desde 2000, de mayor a menor; un `coverage.BurntAreasWarning` dice los años que no se han podido buscar ([perímetros oficiales](Conceptos#perímetros-oficiales)) | lista (`effis_id`, `firedate`, `finaldate`, `area_ha`, `country`, `province`, `commune`, `lastupdate`, `region`) |

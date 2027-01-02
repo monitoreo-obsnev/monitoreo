@@ -32,7 +32,8 @@ real and use the Sierra Nevada National Park (WDPA ID 389011).
    ```
 
    If the environment is of **micromamba**, which has no `conda` command, give R its program too; without it, reticulate says
-   *"Unable to find conda binary"* and uses another Python:
+   *"Unable to find conda binary"* and uses another Python. If that one has monitoreo too, `mo_init()` warns which one computes, and
+   with which version:
 
    ```r
    Sys.setenv(RETICULATE_CONDA = "/Users/ana/.local/bin/micromamba")   # echo $MAMBA_EXE in a terminal gives it
@@ -237,7 +238,7 @@ mo_plot(snow)
 
 With `doy = TRUE` and `interannual` (the metric between the years of each step of the year: `"mean"`, `"median"`,
 `"min"`, `"max"`, `"std"`, `"cv"` or `"pN"`) or `other_variable` (a second variable of the catalog, on the right axis,
-with `other_sensor`, by default `sensor`, and `other_metric`, by default its only metric or that of the left axis), the result is the **seasonal profile** instead, a line per variable (see
+with `other_sensor`, by default that of `other_collection` or the only one it has, else `sensor`, and `other_metric`, by default its only metric or that of the left axis), the result is the **seasonal profile** instead, a line per variable (see
 [Concepts](Concepts#seasonal-profile-of-one-or-two-variables)): a `data.frame` with a row per region, variable and
 step of the year (region, variable, part, doy, label, value and n_years). `ylim` and `other_ylim` (`c(min, max)`) set
 the left and right axes when you want them; by default, each axis goes from the minimum to the maximum of its variable:

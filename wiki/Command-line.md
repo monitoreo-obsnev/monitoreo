@@ -65,7 +65,9 @@ now also be `--collection` or `--terrain`, and the command stops with `ambiguous
 An error is two lines: what is wrong, and the command that gives its options (`see monitoreo series --help`).
 
 A variable with a single sensor does not need `--sensor` (`monitoreo series SPEI12`, of SPEIbase; also `NDCI`, `LAI`, `ET` or
-`GPP`): the title of the result says which one it is. One with several asks for it, and gives them.
+`GPP`): the title of the result says which one it is. Nor does one with one of its collections in `--collection`,
+which is of a single sensor (`monitoreo trend CF --collection MODIS/061/MYD09GA`, of Modis). Otherwise, one with several asks for it, and
+gives them.
 
 ## Find variables and areas
 
@@ -136,7 +138,8 @@ monitoreo units Granada --level 2 --country ESP
 
 `parks` and `units` search in any case and with or without accents (`monitoreo parks donana`). When no name contains the
 text (a typo: `monitoreo units Monachill --level 3`), they list the closest names and say they are suggestions; without
-any, they say so. A sensor Terra or Aqua for a variable of MODIS is an
+any, they say so. A whole island is seldom an administrative unit: it is the region `{"island_at": [lon, lat]}`, with a point of
+the island (La Gomera: `{"island_at": [-17.23, 28.12]}`). A sensor Terra or Aqua for a variable of MODIS is an
 error that says both are sensor `Modis` and gives the collection of Aqua (`--collection MODIS/061/MYD13Q1`).
 
 ```

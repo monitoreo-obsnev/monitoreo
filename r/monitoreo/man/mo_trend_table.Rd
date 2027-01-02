@@ -50,7 +50,7 @@ take \code{image}, \code{NULL} for any data of Earth Engine given by its ID inst
 slope and the aspect, \code{"ELEVATION"}, \code{"SLOPE"} and \code{"ASPECT"}, of the Copernicus DEM GLO-30) or
 \code{"MERIT Hydro"} (the topographic wetness index, \code{"TWI"}), \code{"ETH"} (the canopy height,
 \code{"CANOPY_HEIGHT"}), \code{"Hansen"} (the tree cover, \code{"TREE_COVER"}), or those of the climate (e.g.
-\code{"TerraClimate"}, \code{"SPEIbase"} for the SPEI; see \code{mo_variables()}); \code{NULL} for the only one
+\code{"TerraClimate"}, \code{"SPEIbase"} for the SPEI; see \code{mo_variables()}); \code{NULL} for that of \code{collection} or the only one
 of a variable that has one (the SPEI, the NDCI...), and with \code{collection} or \code{image} instead of
 \code{variable}.}
 
@@ -207,9 +207,9 @@ Landsat, step \code{"annual"}, metric \code{"mean"}), as in \code{mo_time_series
 \code{common_pixels}, \code{min_coverage} or \code{check_metric}.}
 
 \item{check_metric}{with \code{step = "annual"} and the metric mean or median, compute the trend with the other of the two
-  too, to know whether it depends on that choice (columns other_metric, slope_other and p_other, and a warning if the sign or the
-  significance changes). \code{NULL} (default): for the satellite variables of the catalog, not for the climate data nor the data
-  given by their ID, which may be totals; \code{TRUE}: for those too; \code{FALSE}: never (half of the computation).}
+too, to know whether it depends on that choice (columns other_metric, slope_other and p_other, and a warning if the sign or the
+significance changes). \code{NULL} (default): for the satellite variables of the catalog, not for the climate data nor the data
+given by their ID, which may be totals; \code{TRUE}: for those too; \code{FALSE}: never (half of the computation).}
 }
 \value{
 A data.frame (region, part (the part of the year as a number: the month, the 16-day period or 0 for

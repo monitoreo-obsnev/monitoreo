@@ -1239,7 +1239,7 @@ test_that("a computation without mo_init(), with the services of Python", {
 test_that("a Python of micromamba that reticulate cannot start: the message says to set RETICULATE_CONDA", {
   hint <- getFromNamespace("other_python", "monitoreo")
   text <- hint("/envs/mo/bin/python", "/usr/bin/python3", "")
-  expect_match(text, "RETICULATE_PYTHON is /envs/mo/bin/python, but reticulate could not start it", fixed = TRUE)
+  expect_match(text, "RETICULATE_PYTHON is /envs/mo/bin/python, but reticulate did not start it", fixed = TRUE)
   expect_match(text, 'RETICULATE_CONDA = "/path/to/micromamba"', fixed = TRUE)
   expect_match(hint("/envs/mo/bin/python", "/usr/bin/python3", "/opt/micromamba"), 'RETICULATE_CONDA = "/opt/micromamba"',
                fixed = TRUE)
@@ -1248,9 +1248,43 @@ test_that("a Python of micromamba that reticulate cannot start: the message says
   expect_null(hint("managed", "/usr/bin/python3", ""))
 })
 
+test_that("two virtual environments of the same Python are two Pythons, and a folder is that of its Python", {
+  hint <- getFromNamespace("other_python", "monitoreo")
+  skip_on_os("windows")  # links
+  dir <- tempfile()
+  python <- vapply(c("base", "a", "b"), function(e) {
+    dir.create(file.path(dir, e, "bin"), recursive = TRUE)
+    file.path(dir, e, "bin", "python")
+  }, "")
+  file.create(python[["base"]], file.path(dir, c("a", "b"), "pyvenv.cfg"))
+  file.symlink(python[["base"]], python[c("a", "b")])
+  expect_match(hint(python[["a"]], python[["b"]], ""), "did not start it", fixed = TRUE)
+  expect_match(hint(python[["a"]], python[["base"]], ""), "did not start it", fixed = TRUE)
+  expect_null(hint(python[["a"]], python[["a"]], ""))
+  expect_null(hint(dirname(python[["a"]]), python[["a"]], ""))
+})
+
+test_that("another Python that also has monitoreo: a warning, once, with its version", {
+  skip_if_no_python()
+  mo <- getFromNamespace(".mo", "monitoreo")
+  before <- mo$services
+  on.exit(mo$services <- before)
+  services <- getFromNamespace("services", "monitoreo")
+  mo$services <- NULL
+  local_mocked_bindings(other_python = function(...) "RETICULATE_PYTHON is A, but reticulate did not start it and uses B",
+                        version_check = function(py) NULL, quota_check = function(...) NULL, .package = "monitoreo")
+  expect_warning(services(), "uses B. Meanwhile, MonitorEO computes with the package monitoreo [0-9.]+ of that other Python")
+  expect_silent(services())
+  mo$services <- NULL
+  local_mocked_bindings(other_python = function(...) NULL, .package = "monitoreo")
+  expect_silent(services())
+})
+
 test_that("a variable with a single sensor does not ask for it", {
   skip_if_no_python()
   check <- getFromNamespace("check_data", "monitoreo")
+  expect_silent(check("CF", NULL, "MODIS/061/MYD09GA"))  # the sensor of its collection
+  expect_error(check("CF", NULL, "MODIS/061/MOD13Q1"), "the catalog has no CF of the collection", fixed = TRUE)
   expect_silent(check("SPEI12", NULL))
   expect_error(check("NDVI", NULL), "give the sensor of NDVI")
   expect_error(check("xqzzt", NULL), "it is not in the catalog")
@@ -1266,7 +1300,11 @@ test_that("a unit not found at level 1: the message says that a municipality of 
     expect_message(mo_admin_units("Isla Mayor"),
                    "There is a municipality of Spain with that name: use level 3 (Isla Mayor, 41902)", fixed = TRUE)
   }
-  expect_message(mo_admin_units("zzzz", country = "PRT"), "closest names")
+  expect_message(mo_admin_units("zzzz", country = "PRT"), "the closest names. For a whole island", fixed = TRUE)
+  local_mocked_bindings(services = function() list(find_admin_units = function(...) list(), level_hint = real$level_hint),
+                        .package = "monitoreo")
+  expect_message(mo_admin_units("La Gomera"), "38036). For a whole island, use the region mo_island(lon, lat)", fixed = TRUE)
+  expect_message(mo_admin_units("Lanzarote"), "spelling. For a whole island, use the region mo_island(lon, lat)", fixed = TRUE)
 })
 
 test_that("the dates of the data from Python, without Earth Engine: a period without images is an error", {

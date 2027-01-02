@@ -26,6 +26,18 @@ def test_every_sensor_taken_is_the_only_one():
 		assert only in (None, e['sensor'])
 
 
+@pytest.mark.parametrize('name, collection, sensor', [
+	('CF', 'MODIS/061/MYD09GA', 'Modis'), ('cf', 'COPERNICUS/S2_SR_HARMONIZED', 'Sentinel-2'), ('CF', 'MODIS/061/MOD13Q1', None),
+	('SPEI12', 'MODIS/061/MOD13Q1', 'SPEIbase'), ('xqzzt', 'MODIS/061/MYD09GA', None), ('CF', None, None)])
+def test_the_sensor_of_a_collection(name, collection, sensor):
+	assert catalog.only_sensor(name, collection) == sensor
+
+
+def test_every_collection_of_a_variable_says_its_sensor():
+	for e in catalog.variables():
+		assert catalog.only_sensor(e['index'], e['col']) == e['sensor'], (e['index'], e['col'])
+
+
 def _call(fn, *args, **kwargs):
 	sig = inspect.signature(fn)
 	args, kwargs = services.with_sensor(sig, args, kwargs)
@@ -40,6 +52,29 @@ def test_the_services_take_the_only_sensor():
 	assert 'other_sensor' not in _call(services.time_series, REGION, 'NDVI', 'Modis', other_variable='NDWI')  # that of the first
 	assert _call(services.time_series, REGION, 'SPEI12', 'Modis')['sensor'] == 'Modis'  # a wrong one is an error, not changed
 	assert 'sensor' not in _call(services.time_series, REGION, collection='CSIC/SPEI/2_11', band='SPEI_12_month')
+
+
+def test_the_services_take_the_sensor_of_the_collection():
+	aqua = 'MODIS/061/MYD09GA'
+	assert _call(services.trend_table, REGION, 'CF', collection=aqua)['sensor'] == 'Modis'
+	got = _call(services.time_series, REGION, 'NDVI', 'Landsat', other_variable='CF', other_collection=aqua)
+	assert got['sensor'] == 'Landsat' and got['other_sensor'] == 'Modis'
+	assert _call(services.trend_table, REGION, 'CF', 'Landsat', collection=aqua)['sensor'] == 'Landsat'  # an error, not changed
+	assert _call(mcp.trend_table, REGION, 'CF', collection=aqua)['sensor'] == 'Modis'
+	assert mcp._source('CF', None, aqua) == {'collection': aqua}
+	with pytest.raises(ValueError, match='the catalog has no CF of the collection MODIS/061/MOD13Q1; it has MODIS/061/MOD09GA, MODIS/061/MYD09GA'):
+		mcp._source('CF', None, 'MODIS/061/MOD13Q1')
+
+
+def test_the_command_line_takes_the_sensor_of_the_collection(offline, capsys):
+	calls, answer = offline
+	answer('time_series', {'rows': [{'region': 'a', 'date': '2003-01-01', 'value': 1, 'n_images': 1}], 'title': 'CF Modis',
+	                       'scale': 500, 'unit': '%', 'csv': None, 'chart': None})
+	cli.main(['series', 'CF', '--collection', 'MODIS/061/MYD09GA', *PERIOD])
+	assert calls[0]['sensor'] == 'Modis' and calls[0]['collection'] == 'MODIS/061/MYD09GA'
+	with pytest.raises(SystemExit):
+		cli.main(['series', 'CF', '--collection', 'MODIS/061/MOD13Q1', *PERIOD])
+	assert 'give the sensor of CF (--sensor): Modis, Sentinel-2, Landsat (the catalog has no CF of' in capsys.readouterr().err
 
 
 def test_the_mcp_server_names_its_files_with_the_only_sensor(monkeypatch, tmp_path):
@@ -64,6 +99,9 @@ def test_the_assistant_takes_the_only_sensor():
 	assert 'sensor' not in assistant.fix_args('time_series', {'variable': 'NDVI'}, tools)
 	got = assistant.fix_args('time_series', {'variable': 'NDVI', 'sensor': 'Modis', 'other_variable': 'SPEI12'}, tools)
 	assert got['other_sensor'] == 'SPEIbase'
+	tools[0]['function']['parameters']['properties']['collection'] = {'type': 'string'}
+	got = assistant.fix_args('time_series', {'variable': 'CF', 'collection': 'MODIS/061/MYD09GA'}, tools)
+	assert got['sensor'] == 'Modis' and got['collection'] == 'MODIS/061/MYD09GA'
 
 
 def test_the_true_colour_takes_the_only_sensor(monkeypatch):
