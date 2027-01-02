@@ -848,6 +848,7 @@ mo.map_layer({'wdpa_id': 389011}, 'SMOD', 'Sentinel-2', '2017-01-01', '2025-12-3
   `time_series(region, collection='MODIS/061/MOD11A1', band='Night_view_time', band_scale=0.1, unit='h', ...)`. No
   correction is applied: it would need the daily cycle of each cover
   ([Julien & Sobrino, 2021](https://doi.org/10.3390/rs13050925); [Wilson et al., 2023](https://doi.org/10.1117/12.2680308)).
+  The cloud frequency of MODIS gives a warning of its own: see [CF](#hour-of-the-clouds).
 - **The hour of the Landsat images**: Landsat 8 and 9 keep their hour (about 10:11 of local solar time at the equator), but
   Landsat 5 drifted all its life ([Zhang & Roy, 2016](https://doi.org/10.1016/j.rse.2016.08.022)) and Landsat 7 drifts
   since its last manoeuvre in 2017 ([Qiu et al., 2021](https://doi.org/10.1016/j.srs.2021.100026)). At their hour the
@@ -1233,6 +1234,26 @@ mo.map_layer({'wdpa_id': 555700945}, 'NDVI', 'Sentinel-2', '2023-06-01', '2023-0
   pixel filters: clouds are what it measures.
 - **How to read it**: MODIS, which passes every day (Terra in the morning, Aqua in the afternoon), gives the climate of
   clouds; Sentinel-2 and Landsat, every 5 to 16 days, only the cloudiness at the time they pass.
+- <a id="hour-of-the-clouds"></a>**The hour of Terra and Aqua**: clouds have a daily cycle, so their frequency at 9 h is not that at
+  11 h. Terra passes earlier each year since 2022, and Aqua later since 2023 (see [The hour of the MODIS images](#lst-land-surface-temperature)).
+  The drift of other satellites has given false trends of the clouds
+  ([Devasthale et al., 2012](https://doi.org/10.5194/amt-5-267-2012); [Norris and Evan, 2015](https://doi.org/10.1175/JTECH-D-14-00058.1)),
+  and that of Aqua already does with another property of the clouds, the number of their droplets, probably because the sun and the
+  view have other angles at its new hour ([Liu et al., 2026](https://doi.org/10.1029/2025GL120318)). So a trend, a comparison of periods or the anomalies of the CF of MODIS that go beyond 2021 (Terra)
+  or 2022 (Aqua) give a warning in every tool.
+  - **The direction of the false change depends on the place.** From June to September of 2003–2021, when both kept their
+    hour, Aqua (about 13 h) saw 15 points fewer clouds than Terra (about 11 h) on the coast of Lima, 7 more in Sierra
+    Nevada, 9 more around Manaus and the same (less than 1 point) in La Gomera and Doñana. An equal CF at those two hours does not say that it is
+    also equal at 9 or at 15 h.
+  - **What to do**: end the period in 2021 (Terra) or 2022 (Aqua) and compare both satellites. A change that is only in the later
+    years, or only in one of them, is not proof of a change of the climate. No correction is applied.
+  - **Example**: Sierra Nevada (36.90–37.25° N, 3.60–2.60° W), June to September. In the years that kept their hour both satellites
+    agree: the CF falls by 0.19 points a year with Terra (2001–2021, p = 0.24) and by 0.17 with Aqua (2003–2022, p = 0.35), neither
+    significant. Until 2026 they no longer do: Terra falls by 0.20 (p = 0.03; 0.06 if each year depends on the one before) and Aqua by
+    0.05 (p = 0.75). In 2026 Aqua saw 15.9 points more than Terra, the widest gap of the 24 years (1.3 to 12.0 in 2003–2021).
+    This suits the change of hour, but does not prove it: five more years also lower a p-value by themselves.
+- **Colours**: more clouds are neither better nor worse, so the changes of the CF go from purple (less) to orange (more), not from red
+  to green.
 
 ### Climate: precipitation, temperature and water balance
 
@@ -1798,7 +1819,7 @@ With any of them, `within` keeps only its part inside another region
   its code of the INE, 5 digits (`'18134'`, Monachil), and found by name without Earth Engine, in any case and with
   or without accents: `find_admin_units('monachil', level=3)`, `mo_admin_units("monachil", level = 3)`,
   `monitoreo units monachil --level 3`, level 3 in QGIS and the app, or the assistant. A search at level 1 or 2 that
-  finds nothing says when a municipality of Spain has the name (*use level 3 (Isla Mayor, 41902)*). Names repeat (Castejón,
+  finds nothing says when a municipality of Spain has the name (*use level 3 (Isla Mayor, 41902)*) and that a whole island (La Gomera) is the region `island_at`. Names repeat (Castejón,
   Torrent...): each one comes with its province. The shared lands (mancomunidades, facerías) are not municipalities,
   so they are not there. Every result of a municipality credits the IGN, and every municipality of the table carries
   the properties `source`, `citation`, `license`, `license_url` and `modifications`, which stay with the geometries
@@ -2179,7 +2200,7 @@ the value of a few years says less of a typical year. A step without a value in 
 on the right of the chart and ends on its left. Polygons of the same name (a protected area with several
 designations) stay apart: the second one is `Sierra Nevada (2)`, as in the results viewer.
 
-**Two variables, two y axes.** `other_variable` (and `other_sensor`, by default the sensor of the first one, and
+**Two variables, two y axes.** `other_variable` (and `other_sensor`, by default that of `other_collection` or the only one it has, else that of the first one, and
 `other_collection`, when several collections have it: e.g. `MODIS/061/MYD09A1`, the NDWI of MODIS of Aqua) adds a
 second variable of the catalog on the **right axis**: e.g. the NDSI and the NDVI, to see when the snow goes and the
 vegetation greens. It is computed exactly as the first one: the same region, period, season, step, metric, statistic,
@@ -2259,8 +2280,8 @@ the region instead of a colour ramp, and its GeoTIFF, the codes of the classes, 
 
 A **change** (the slope of a trend, a difference between periods, a z) has a ramp symmetric around 0: from red (less) to
 green (more), or, for a **temperature** (`LST`, `LST_NIGHT`, `TMEAN`, `TMIN`, `TMAX`), from blue (cooler) to red (warmer), the
-usual colours of the maps of warming, which people who do not tell red from green can read too. For the aerosols (`ARSL`) and the
-albedo (`ALBEDO`), whose increase is neither good nor bad by itself, it goes from purple (less) to orange (more). For the chlorophyll of the water (`NDCI`,
+usual colours of the maps of warming, which people who do not tell red from green can read too. For the aerosols (`ARSL`), the
+albedo (`ALBEDO`) and the cloud frequency (`CF`), whose increase is neither good nor bad by itself, it goes from purple (less) to orange (more). For the chlorophyll of the water (`NDCI`,
 `Chl-a`), whose increase is often a problem, it goes from blue (less) to brown (more), without the green that reads as an improvement.
 
 The **pixels of the region without data** have no colour: in a figure (`map_figure`) they are hatched in grey, with «no data» and

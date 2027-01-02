@@ -518,8 +518,9 @@ of the confusion.
 `RETICULATE_PYTHON` to the path of the Python of the conda environment **before** `library(monitoreo)` (best in
 `~/.Renviron`) and restart R, or install the package in the Python of reticulate with `mo_install()`.
 
-**"RETICULATE_PYTHON is ..., but reticulate could not start it and uses ..."** (or *"Unable to find conda binary"*). The
-environment is of micromamba, without the `conda` command that reticulate looks for. Set also `RETICULATE_CONDA` to the path of
+**"RETICULATE_PYTHON is ..., but reticulate did not start it and uses ..."** (or *"Unable to find conda binary"*). R does not
+compute with the Python that you chose: it is an error if the other one has no monitoreo, and a warning if it has, with the version
+that computes, maybe not the one you expect. Usually the environment is of micromamba, without the `conda` command that reticulate looks for. Set also `RETICULATE_CONDA` to the path of
 the micromamba program (`echo $MAMBA_EXE` in a terminal gives it), in `~/.Renviron`, and restart R.
 
 **Searches with accents or special letters find nothing** (`mo_protected_areas("Doñana")`). The R session is not in UTF-8

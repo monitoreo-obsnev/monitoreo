@@ -25256,12 +25256,31 @@ var MonitorEO = (function () {
 		return m && name.indexOf('LST') === 0 ? [m[0], m[1], name] : null;
 	}
 
+	// coverage.clouds_drift_of: 'MOD' or 'MYD' if the entry E is the cloud frequency of MODIS; or null
+	function cloudsOfModis(e) {
+		var m = e && !e.custom && e.index === 'CF' && /(?:^|\/)(MOD|MYD)09GA$/.exec(String(e.col || ''));
+		return m ? m[1] : null;
+	}
+
+	// coverage._clouds_drift: the warning of driftWarning for the cloud frequency of the satellite OF ('MOD' or 'MYD'), of a change
+	// that reaches YEAR; it does not say the direction of the false change, which depends on the place
+	function cloudsDrift(of, year) {
+		var drift = ORBIT_DRIFT[of], terra = of === 'MOD', other = ORBIT_DRIFT[terra ? 'MYD' : 'MOD'];
+		return 'The orbit of ' + drift.satellite + ' drifts since ' + (drift.last + 1) + ', so MODIS sees the clouds ' +
+			(terra ? 'earlier' : 'later') + ' each year: about ' + drift.day[1] + ' local solar time in the summer of 2026, instead of ' +
+			drift.day[0] + ' until ' + drift.last + '. Clouds have a daily cycle, so part of a change that reaches ' + year +
+			' can come from the hour, not from the climate; whether it adds or takes away clouds depends on the place and the season. ' +
+			'End the period in ' + drift.last + ', and compare it with ' + other.satellite + ' (' + (terra ? 'MYD' : 'MOD') + '09GA, until ' +
+			other.last + '), which passes at another hour: a change that is only in the years after those, or only in one of the two, is ' +
+			'not proof of a change of the climate.';
+	}
+
 	// coverage.drift_warning: the warning that a change between years (a trend, a comparison of periods, anomalies) of
-	// the land surface temperature of MODIS (that of the entry E, of the catalog or by its ID) over PERIODS ([[start,
-	// end], ...], with SEASON) reaches the years in which its satellite passes at another hour; that of Landsat, read with
-	// QUALITY, is hourWarning; or null
+	// the land surface temperature of MODIS (that of the entry E, of the catalog or by its ID) or of its cloud frequency over
+	// PERIODS ([[start, end], ...], with SEASON) reaches the years in which its satellite passes at another hour; that of
+	// Landsat, read with QUALITY, is hourWarning; or null
 	function driftWarning(e, periods, season, quality) {
-		var m = lstOfModis(e);
+		var clouds = cloudsOfModis(e), m = clouds ? [clouds, clouds, 'CF'] : lstOfModis(e);
 		if (!m) return hourWarning(e, periods, season, quality);
 		var name = String(m[2]);
 		// the products 21A1D and 21A1N, of the day and of the night, have the same band, LST_1KM
@@ -25272,6 +25291,7 @@ var MonitorEO = (function () {
 			return Number(iso(addDays(wins[wins.length - 1][2], -1)).slice(0, 4));
 		}));
 		if (last <= drift.last) return null;
+		if (clouds) return cloudsDrift(clouds, last);
 		var hours = drift[night ? 'night' : 'day'];
 		var why = terra ? (night ? ', when the surface has cooled less, which adds a false warming' :
 			', when the surface has warmed less, which adds a false cooling') :
@@ -27499,7 +27519,7 @@ var MonitorEO = (function () {
 	// trends.DIVERGING_NEUTRAL, NEUTRAL and sensors.is_neutral: from purple (less) to orange (more), neither better nor worse
 	var DIVERGING_NEUTRAL = ['2d004b', '542788', '8073ac', 'b2abd2', 'd8daeb', 'f7f7f7', 'fee0b6', 'fdb863', 'e08214',
 		'b35806', '7f3b08'];
-	var NEUTRAL = ['ARSL', 'ALBEDO'];
+	var NEUTRAL = ['ARSL', 'ALBEDO', 'CF'];
 	function isNeutral(e) {
 		if (!e) return false;
 		if (!e.custom) return NEUTRAL.indexOf(e.index) >= 0;
@@ -32226,8 +32246,9 @@ var MonitorEO = (function () {
 			level3Help: 'Los municipios de Espa\u00f1a del Instituto Geogr\u00e1fico Nacional (sus unidades administrativas ' +
 				'INSPIRE, CC BY 4.0 ign.es). Busca por el nombre, sin importar may\u00fasculas ni tildes, o por el c\u00f3digo del ' +
 				'INE (5 d\u00edgitos, p. ej. 18134).',
-			countryHint: 'Pa\u00eds (ISO3, opcional)', chooseUnit: 'Elige la unidad', noUnit: 'Ninguna unidad tiene ese texto en su nombre (las tildes no importan): prueba con otra graf\u00eda o con el otro nivel.',
+			countryHint: 'Pa\u00eds (ISO3, opcional)', chooseUnit: 'Elige la unidad', noUnit: 'Ninguna unidad tiene ese texto en su nombre (las tildes no importan): prueba con otra graf\u00eda o con el otro nivel. Para una isla entera, elige el tipo de regi\u00f3n Isla.',
 			unitAtLevel3: 'Ninguna unidad de este nivel tiene ese texto en su nombre, pero s\u00ed lo tiene en Espa\u00f1a alg\u00fan municipio: usa el nivel 3 (%s).',
+			wholeIsland: 'Para una isla entera, elige el tipo de regi\u00f3n Isla.',
 			islandHelp: 'Pulsa en el mapa sobre la isla (de m\u00e1s de 1 km\u00b2).', ramsar: 'Solo sitios Ramsar',
 			mode_sea: 'Mar u oc\u00e9ano (IHO)', seaHint: 'Nombre en ingl\u00e9s, p. ej. Alboran', chooseSea: 'Elige el mar',
 			noSea: 'Ning\u00fan mar con ese nombre: escr\u00edbelo en ingl\u00e9s (Alboran, Biscay, Mediterranean...).',
@@ -32765,8 +32786,9 @@ var MonitorEO = (function () {
 			level3Help: 'The municipalities of Spain of the Instituto Geogr\u00e1fico Nacional (its INSPIRE administrative ' +
 				'units, CC BY 4.0 ign.es). Search by name, whatever the case and accents, or by the code of the INE (5 ' +
 				'digits, e.g. 18134).',
-			countryHint: 'Country (ISO3, optional)', chooseUnit: 'Choose the unit', noUnit: 'No unit has that text in its name (accents do not matter): try another spelling or the other level.',
+			countryHint: 'Country (ISO3, optional)', chooseUnit: 'Choose the unit', noUnit: 'No unit has that text in its name (accents do not matter): try another spelling or the other level. For a whole island, choose the kind of region Island.',
 			unitAtLevel3: 'No unit of this level has that text in its name, but a municipality of Spain has it: use level 3 (%s).',
+			wholeIsland: 'For a whole island, choose the kind of region Island.',
 			islandHelp: 'Click on the map over the island (of more than 1 km\u00b2).', ramsar: 'Ramsar sites only',
 			mode_sea: 'Sea or ocean (IHO)', seaHint: 'Name in English, e.g. Alboran', chooseSea: 'Choose the sea',
 			noSea: 'No sea with that name: write it in English (Alboran, Biscay, Mediterranean...).',
@@ -34177,7 +34199,8 @@ var MonitorEO = (function () {
 
 	// No unit of LEVEL (1 or 2) has the text searched: the notice says if a municipality of Spain has it
 	// (municipalities.level_hint), at level 3, unless the country given is another one: those of that very name or, if
-	// none, those that contain it (or the one of that code of the INE)
+	// none, those that contain it (or the one of that code of the INE); and that a whole island is another kind of region,
+	// unless it is the very name of a municipality out of the islands (municipalities.ISLAND_PROVINCES), or a code
 	function unitAtLevel3(level) {
 		var country = String(state.adminCountry || '').trim().toUpperCase(), text = state.adminText;
 		if ((country && country !== 'ESP') || /^\s*([0-9]{0,4}|[0-9]{6,})\s*$/.test(text)) return regionNotice(t('noUnit'), true);
@@ -34188,9 +34211,12 @@ var MonitorEO = (function () {
 			var same = found.filter(function (p) { return String(p.order).charAt(0) === '0'; });  // see findMunicipalities
 			if (same.length) found = same;
 			if (!found.length) return regionNotice(t('noUnit'), true);
+			var island = !/^\s*[0-9]+\s*$/.test(text) && (!same.length || same.some(function (p) {
+				return ['07', '35', '38'].indexOf(String(p.code).slice(0, 2)) >= 0;
+			}));
 			regionNotice(fmt(t('unitAtLevel3'), found.slice(0, 3).map(function (p) {
 				return p.name + (found.length > 1 ? ' (' + p.province + ')' : '') + ', ' + p.code;
-			}).join('; ') + (found.length > 3 ? '...' : '')), true);
+			}).join('; ') + (found.length > 3 ? '...' : '')) + (island ? ' ' + t('wholeIsland') : ''), true);
 		});
 	}
 
@@ -35138,7 +35164,7 @@ var MonitorEO = (function () {
 		if (text) mo.withNotes(runNotes, function () { mo.noteWarning(text); });
 	}
 
-	// The warning of the change of the hour of MODIS or Landsat in a change between years of the LST (mo.driftWarning) over PERIODS
+	// The warning of the change of the hour of MODIS or Landsat in a change between years of the LST or the clouds (mo.driftWarning) over PERIODS
 	// (default: that of the panel), with those of the computation that is starting
 	function noteDrift(e, periods) {
 		var text = mo.driftWarning(e, periods || [state.period], state.seasonOn ? state.season : null, state.quality);

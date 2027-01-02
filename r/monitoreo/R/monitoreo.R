@@ -264,7 +264,7 @@ percentiles_arg <- function(percentiles) {
 #'   slope and the aspect, \code{"ELEVATION"}, \code{"SLOPE"} and \code{"ASPECT"}, of the Copernicus DEM GLO-30) or
 #'   \code{"MERIT Hydro"} (the topographic wetness index, \code{"TWI"}), \code{"ETH"} (the canopy height,
 #'   \code{"CANOPY_HEIGHT"}), \code{"Hansen"} (the tree cover, \code{"TREE_COVER"}), or those of the climate (e.g.
-#'   \code{"TerraClimate"}, \code{"SPEIbase"} for the SPEI; see \code{mo_variables()}); \code{NULL} for the only one
+#'   \code{"TerraClimate"}, \code{"SPEIbase"} for the SPEI; see \code{mo_variables()}); \code{NULL} for that of \code{collection} or the only one
 #'   of a variable that has one (the SPEI, the NDCI...), and with \code{collection} or \code{image} instead of
 #'   \code{variable}.
 #' @param collection with \code{variable}, the Earth Engine collection when the variable of the sensor is in several,
@@ -420,8 +420,8 @@ check_data <- function(variable, sensor, collection = NULL, image = NULL, band =
       stop(variable, " is not a variable of the catalog (mo_variables()): give an ID of Earth Engine as collection or ",
            "image (mo_asset() says which), with band, instead of variable", call. = FALSE)
     }
-    if (!has(sensor) && is.null(only_sensor(variable))) {  # monitoreo.services takes the only one it has
-      stop("give the sensor of ", variable, ": ", sensors_text(variable), call. = FALSE)
+    if (!has(sensor) && is.null(only_sensor(variable, collection))) {  # monitoreo.services takes it
+      stop("give the sensor of ", variable, ": ", sensors_text(variable, collection), call. = FALSE)
     }
     if (length(custom) > 0) {
       stop(paste(custom, collapse = ", "), ": only for the data of Earth Engine given by its ID (collection or image ",
@@ -483,10 +483,21 @@ check_data <- function(variable, sensor, collection = NULL, image = NULL, band =
 # goes on with another Python). micromamba writes its own path in MAMBA_EXE.
 other_python <- function(wanted = Sys.getenv("RETICULATE_PYTHON"), used = reticulate::py_config()$python,
                          micromamba = Sys.getenv("MAMBA_EXE")) {
-  path <- function(x) normalizePath(x, winslash = "/", mustWork = FALSE)
-  if (!nzchar(wanted) || wanted == "managed" || is.null(used) || path(wanted) == path(used)) return(NULL)
-  paste0("RETICULATE_PYTHON is ", wanted, ", but reticulate could not start it and uses ", used, ". ",
+  if (!nzchar(wanted) || wanted == "managed" || is.null(used) || identical(python_id(wanted), python_id(used))) return(NULL)
+  paste0("RETICULATE_PYTHON is ", wanted, ", but reticulate did not start it and uses ", used,
+         ". Set it in a new session of R, before library(monitoreo), to the path of the program python, not of its folder. ",
          micromamba_hint(micromamba))
+}
+
+# What tells the Python PATH from another one: its file, without links, and its virtual environment, if it is of one (those
+# made from the same Python link to the same file). As reticulate, PATH can be a folder or, on Windows, go without .exe.
+python_id <- function(path) {
+  path <- sub("[/\\\\]+$", "", path.expand(path))
+  if (dir.exists(path)) path <- file.path(path, "python")
+  if (!file.exists(path) && file.exists(paste0(path, ".exe"))) path <- paste0(path, ".exe")
+  env <- dirname(dirname(path))
+  c(normalizePath(path, winslash = "/", mustWork = FALSE),
+    if (file.exists(file.path(env, "pyvenv.cfg"))) normalizePath(env, winslash = "/"))
 }
 
 # What a Python of micromamba needs in reticulate. MICROMAMBA: the path of the program, '' if not known.
@@ -515,7 +526,12 @@ services <- function() {
     # the warnings of the periods come as R warnings (data_warnings), not also as Python warnings on the console
     tryCatch(reticulate::import("warnings")$filterwarnings(
       "ignore", category = reticulate::import("monitoreo.coverage")$DataDatesWarning), error = function(e) NULL)
-    version_check(reticulate::import("monitoreo", convert = TRUE)$`__version__`)  # once, after the rest
+    version <- reticulate::import("monitoreo", convert = TRUE)$`__version__`
+    if (!is.null(other)) {  # another Python that has monitoreo too: it computes, perhaps with another version
+      warning(other, ". Meanwhile, MonitorEO computes with the package monitoreo ", version, " of that other Python",
+              call. = FALSE)
+    }
+    version_check(version)  # once, after the rest
   }
   quota_check(.mo$services)
   do.call(on.exit, list(quote(quota_check(.mo$services)), add = TRUE), envir = parent.frame())
@@ -986,24 +1002,35 @@ mo_find_datasets <- function(text = NULL, start = NULL, end = NULL, bbox = NULL,
   rows_df(rows)
 }
 
-# The sensor of VARIABLE when the catalog has only one (catalog.only_sensor: SPEI12 is of SPEIbase), or NULL
-only_sensor <- function(variable) {
-  tryCatch(reticulate::import("monitoreo.catalog", convert = TRUE)$only_sensor(variable), error = function(e) NULL)
+# The sensor of VARIABLE when the catalog has only one (catalog.only_sensor: SPEI12 is of SPEIbase) or COLLECTION is of one
+# (CF of MODIS/061/MYD09GA is of Modis), or NULL
+only_sensor <- function(variable, collection = NULL) {
+  # without a collection, as a Python package older than this one takes it
+  only <- function(...) reticulate::import("monitoreo.catalog", convert = TRUE)$only_sensor(...)
+  tryCatch(if (is.null(collection)) only(variable) else only(variable, collection), error = function(e) NULL)
 }
 
 # The sensors of VARIABLE (or the closest variables), for the error of a call without its sensor (catalog.sensors_text)
-sensors_text <- function(variable) {
-  tryCatch(reticulate::import("monitoreo.catalog", convert = TRUE)$sensors_text(variable, "mo_variables()"),
+sensors_text <- function(variable, collection = NULL) {
+  sensors <- function(...) reticulate::import("monitoreo.catalog", convert = TRUE)$sensors_text(...)
+  tryCatch(if (is.null(collection)) sensors(variable, "mo_variables()") else sensors(variable, "mo_variables()", collection),
            error = function(e) "mo_variables() gives those of each variable")
 }
 
+# The HINT of services.level_hint with the region of a whole island as R writes it
+island_text <- function(hint) {
+  if (!is.null(hint)) sub('{"island_at": [lon, lat]}', "mo_island(lon, lat)", hint, fixed = TRUE)
+}
+
 # Tell that no name of WHAT (the areas searched) contains TEXT, when ROWS, those found, are only the closest names (a
-# typo) or none; with HINT, where the name is (services.level_hint), instead of another spelling
-not_contained <- function(rows, text, what, hint = NULL) {
+# typo) or none; with HINT, where the name is (services.level_hint), instead of another spelling; MORE: what to add
+# without HINT
+not_contained <- function(rows, text, what, hint = NULL, more = NULL) {
   if (length(rows) > 0 && !isTRUE(rows[[1]]$closest)) return(invisible())
   message("No ", what, " has \"", text, "\" in its name",
           if (!is.null(hint)) paste0(". ", hint, if (length(rows) > 0) ". The closest names of this level:") else
-            if (length(rows) > 0) ": the closest names" else ", nor a similar one: try another spelling")
+            if (length(rows) > 0) ": the closest names" else ", nor a similar one: try another spelling",
+          if (is.null(hint) && !is.null(more)) paste0(". ", more))
 }
 
 #' Protected areas of the World Database on Protected Areas (WDPA)
@@ -1042,7 +1069,8 @@ mo_protected_areas <- function(text, limit = 20, designation = NULL) {
 #' @return A data.frame of the units whose name contains \code{text}, with their code (GAUL1_CODE or GAUL2_CODE, or
 #'   ADMIN3_CODE, the code of the INE of a municipality, for \code{mo_admin()}), names, country (ISO3_CODE) and full
 #'   name (DISP_EN). When none does, those with the closest names (a typo), with a message and the column closest; the
-#'   message also says when a municipality of Spain, at level 3, has that name.
+#'   message also says when a municipality of Spain, at level 3, has that name, and that a whole island (La Gomera) is
+#'   \code{mo_island(lon, lat)}.
 #' @references FAO (2025). Global Administrative Unit Layers (GAUL) [Data set]. Food and Agriculture Organization of
 #'   the United Nations. Licence: CC BY 4.0. \url{https://data.apps.fao.org}
 #' @examples
@@ -1054,7 +1082,9 @@ mo_protected_areas <- function(text, limit = 20, designation = NULL) {
 mo_admin_units <- function(text, level = 1, country = NULL, limit = 20) {
   rows <- services()$find_admin_units(text, as.integer(level), country, as.integer(limit))
   not_contained(rows, text, if (as.integer(level) == 3L) "municipality of Spain" else
-    paste("administrative unit of level", as.integer(level)), services()$level_hint(rows, text, as.integer(level), country))
+    paste("administrative unit of level", as.integer(level)), 
+    island_text(services()$level_hint(rows, text, as.integer(level), country)),
+    more = if (!grepl("^\\s*[0-9]+\\s*$", text)) "For a whole island, use the region mo_island(lon, lat) (a point in it)")
   rows_df(rows)
 }
 
@@ -2059,7 +2089,7 @@ axis_numbers <- function(x) if (length(x) == 2) as.numeric(unlist(x)) else NULL
 #' series of each feature with the date of the event (black), the reference interval of the affected area (median ±
 #' MAD, grey) and its times tINF, tREF and tEQ (dashed), with the steps without data as a thin dashed line between those
 #' measured, never across the event; \code{mo_anomalies()} the z of each step as bars (below 0
-#' brown, above 0 green; blue and red for a temperature, purple and orange for the aerosols and the albedo, blue and brown for the chlorophyll of the water) with the lines of ± its threshold, a panel per region; \code{mo_image_count()} the valid
+#' brown, above 0 green; blue and red for a temperature, purple and orange for the aerosols, the albedo and the clouds, blue and brown for the chlorophyll of the water) with the lines of ± its threshold, a panel per region; \code{mo_image_count()} the valid
 #' observations of each step as bars and the fraction of the region with data (coverage) as a red line on a right axis
 #' from 0 to 1, a panel per region; \code{mo_area_by_class()} the hectares of each class as horizontal bars with the
 #' colour of the class (its attribute classes) and its percent, a panel per region (with \code{other_year}, the 15

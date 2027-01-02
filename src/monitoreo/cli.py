@@ -244,7 +244,7 @@ BURN_COLLECTIONS = ('MODIS/061/MOD09GA', 'MODIS/061/MYD09GA')
 PERCENTILES_HELP = ('the two percentiles of the values of the map over the region between which its colour ramp is '
                     'stretched (default: 1 99)')
 SENSOR_HELP = ('the sensor of VARIABLE, e.g. Sentinel-2 (monitoreo list gives those of each variable); not needed if it '
-               'has only one')
+               'has only one, or with --collection')
 # the metrics of the images and the statistics of the region, for any variable (composite.METRICS)
 ONLY_METRIC_HELP = 'or the only metric of a variable that has one: mean of SCF and CF, days of SCD, melt of SMOD'
 STEP_HELP = 'default monthly (annual for SMOD, GPP and NPP: one value per year)'
@@ -292,7 +292,7 @@ def _source_options(p, image=False):
 	p.add_argument('--collection', metavar='ID',
 	               help='instead of VARIABLE and --sensor: the ID of a collection of images of Earth Engine with dates, '
 	                    'aggregated in time like a variable (e.g. IDAHO_EPSCOR/TERRACLIMATE; monitoreo asset ID '
-	                    'describes it); with VARIABLE, one of the collections of that variable in the catalog')
+	                    'describes it); with VARIABLE, one of the collections of that variable in the catalog, which says the sensor')
 	if image:
 		p.add_argument('--image', metavar='ID',
 		               help='instead of VARIABLE and --sensor: the ID of an image of Earth Engine, or of a collection of '
@@ -534,10 +534,11 @@ def _source(args, parser):
 			parser.error(f'{args.variable} is not a variable of the catalog (monitoreo list): give an ID of Earth Engine '
 			             f'with {ids} and --band, instead of VARIABLE (monitoreo asset ID says which)')
 		from . import catalog
-		args.sensor = args.sensor or catalog.only_sensor(args.variable)  # the only one it has: the title names it
+		args.sensor = args.sensor or catalog.only_sensor(args.variable, args.collection)  # its only one, or that of
+		# --collection (CF of MODIS/061/MYD09GA: Modis): the title names it
 		if not args.sensor:
 			parser.error(f'give the sensor of {args.variable} (--sensor): '
-			             + catalog.sensors_text(args.variable, 'monitoreo list'))
+			             + catalog.sensors_text(args.variable, 'monitoreo list', args.collection))
 		if given:
 			parser.error(f"{', '.join(SOURCE_OPTIONS[k] for k in given)}: only for the data of Earth Engine given by "
 			             f'its ID ({ids} instead of VARIABLE and --sensor)')
@@ -1090,7 +1091,8 @@ def _main(argv):
 	               help='with --doy: a second variable of the catalog on a right y axis of the profile (e.g. NDVI, with '
 	                    'NDSI as VARIABLE), computed as VARIABLE: the same region, period, step, metrics and pixel '
 	                    'filters')
-	p.add_argument('--other-sensor', help='the sensor of --other-variable (default: its only one, else --sensor)')
+	p.add_argument('--other-sensor', help='the sensor of --other-variable (default: that of --other-collection or its '
+	                                       'only one, else --sensor)')
 	p.add_argument('--tide', choices=('m2',), help=TIDE_HELP)
 	p.add_argument('--other-collection', metavar='ID',
 	               help='the collection of --other-variable, when several have it (e.g. MODIS/061/MYD09A1, the NDWI of '
@@ -2058,15 +2060,16 @@ def _accuracy(args, services):
 		print(f'NOTE: {n}')
 
 
-def _not_contained(rows, text, what, hint=None):
+def _not_contained(rows, text, what, hint=None, more=None):
 	"""Say, on the standard error, that no name of WHAT (the areas searched) contains TEXT, when ROWS, those found, are
-	only the closest names (a typo?) or none; with HINT, where it is (services.level_hint), instead of another spelling."""
+	only the closest names (a typo?) or none; with HINT, where it is (services.level_hint), instead of another spelling. MORE: what to add without HINT (services.island_hint)."""
 	if rows and not rows[0].get('closest'):
 		return
 	sys.stdout.flush()
+	more = f'. {more}' if more and not hint else ''
 	print(f'No {what} has {text!r} in its name' + (f'. {hint}' if hint else '') + (
 		': the closest names' if rows and not hint else '. The closest names of this level:' if rows else
-		'' if hint else ', nor a similar one: try another spelling'), file=sys.stderr)
+		'' if hint else ', nor a similar one: try another spelling') + more, file=sys.stderr)
 
 
 def _compute(args, services):
@@ -2093,7 +2096,8 @@ def _compute(args, services):
 			sys.exit(f'ERROR: {e}')
 		_not_contained(units, args.text, 'municipality of Spain' if args.level == 3 else
 		               f'administrative unit of level {args.level}' + (f' of {args.country.upper()}' if args.country else ''),
-		               services.level_hint(units, args.text, args.level, args.country))
+		               services.level_hint(units, args.text, args.level, args.country),
+		               services.island_hint(units, args.text))
 		_table(_fmt(units), [code, 'DISP_EN', 'ISO3_CODE'])
 		return
 	if args.cmd == 'burnt':

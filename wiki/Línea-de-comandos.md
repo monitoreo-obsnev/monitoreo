@@ -65,7 +65,9 @@ ahora también podrían ser `--collection` o `--terrain`, y la orden se para con
 Un error son dos líneas: qué está mal y la orden que da sus opciones (`see monitoreo series --help`).
 
 Una variable con un solo sensor no necesita `--sensor` (`monitoreo series SPEI12`, de SPEIbase; también `NDCI`, `LAI`, `ET` o
-`GPP`): el título del resultado dice cuál es. Una con varios lo pide, y los da.
+`GPP`): el título del resultado dice cuál es. Tampoco si `--collection` da una de sus
+colecciones, que es de un solo sensor (`monitoreo trend CF --collection MODIS/061/MYD09GA`, de Modis). Si no, una con varios lo
+pide, y los da.
 
 ## Buscar variables y áreas
 
@@ -137,7 +139,8 @@ monitoreo units Granada --level 2 --country ESP
 
 `parks` y `units` buscan en mayúsculas o minúsculas y con o sin tildes (`monitoreo parks donana`). Cuando ningún nombre
 contiene el texto (una errata: `monitoreo units Monachill --level 3`), listan los nombres más parecidos y avisan de que son
-sugerencias; si tampoco los hay, lo dicen. Un sensor Terra o Aqua para una
+sugerencias; si tampoco los hay, lo dicen. Una isla entera no suele ser una unidad administrativa: es la región
+`{"island_at": [lon, lat]}`, con un punto de la isla (La Gomera: `{"island_at": [-17.23, 28.12]}`). Un sensor Terra o Aqua para una
 variable de MODIS es un error que dice que los dos son el sensor `Modis` y da la colección de Aqua
 (`--collection MODIS/061/MYD13Q1`).
 

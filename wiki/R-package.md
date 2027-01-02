@@ -32,7 +32,8 @@ real and use the Sierra Nevada National Park (WDPA ID 389011).
    ```
 
    If the environment is of **micromamba**, which has no `conda` command, give R its program too; without it, reticulate says
-   *"Unable to find conda binary"* and uses another Python:
+   *"Unable to find conda binary"* and uses another Python. If that one has monitoreo too, `mo_init()` warns which one computes, and
+   with which version:
 
    ```r
    Sys.setenv(RETICULATE_CONDA = "/Users/ana/.local/bin/micromamba")   # echo $MAMBA_EXE in a terminal gives it
@@ -207,7 +208,7 @@ A part of a result keeps these attributes (its title, unit, references, credits,
 | Result | Chart of `mo_plot()` |
 |---|---|
 | `mo_recovery_metrics()` | The series of each feature, the date of the event (black), the reference interval of the affected area (median ± MAD, grey) and its times tINF, tREF and tEQ (dashed) |
-| `mo_anomalies()` | The z of each step (not the value) as bars, below 0 brown and above 0 green (blue and red for a temperature, purple and orange for the ARSL and the ALBEDO, blue and brown for the chlorophyll of the water), with the lines of ± the threshold; a panel per region |
+| `mo_anomalies()` | The z of each step (not the value) as bars, below 0 brown and above 0 green (blue and red for a temperature, purple and orange for the ARSL, the ALBEDO and the CF, blue and brown for the chlorophyll of the water), with the lines of ± the threshold; a panel per region |
 | `mo_image_count()` | The valid observations per pixel of each step as bars, and the coverage (fraction of the region with data) as a red line on a right axis from 0 to 1; a panel per region |
 | `mo_area_by_class()` | The hectares of each class in its colour, with its %, a panel per region; with `other_year`, the 15 largest changes from one class to another, in the colour of the class they go to. The colours are in the attribute `classes` (class, label, colour) |
 | `mo_burn_severity()` | The hectares of each class in the colours of its legend, a panel per region; for the RBR, its range in each region (minimum to maximum, p10 to p90 and the median) |
@@ -237,7 +238,7 @@ mo_plot(snow)
 
 With `doy = TRUE` and `interannual` (the metric between the years of each step of the year: `"mean"`, `"median"`,
 `"min"`, `"max"`, `"std"`, `"cv"` or `"pN"`) or `other_variable` (a second variable of the catalog, on the right axis,
-with `other_sensor`, by default `sensor`, and `other_metric`, by default its only metric or that of the left axis), the result is the **seasonal profile** instead, a line per variable (see
+with `other_sensor`, by default that of `other_collection` or the only one it has, else `sensor`, and `other_metric`, by default its only metric or that of the left axis), the result is the **seasonal profile** instead, a line per variable (see
 [Concepts](Concepts#seasonal-profile-of-one-or-two-variables)): a `data.frame` with a row per region, variable and
 step of the year (region, variable, part, doy, label, value and n_years). `ylim` and `other_ylim` (`c(min, max)`) set
 the left and right axes when you want them; by default, each axis goes from the minimum to the maximum of its variable:

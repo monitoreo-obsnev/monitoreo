@@ -39,7 +39,7 @@ The other results of MonitorEO have their own charts, as those of Python: \code{
 series of each feature with the date of the event (black), the reference interval of the affected area (median ±
 MAD, grey) and its times tINF, tREF and tEQ (dashed), with the steps without data as a thin dashed line between those
 measured, never across the event; \code{mo_anomalies()} the z of each step as bars (below 0
-brown, above 0 green; blue and red for a temperature, purple and orange for the aerosols and the albedo, blue and brown for the chlorophyll of the water) with the lines of ± its threshold, a panel per region; \code{mo_image_count()} the valid
+brown, above 0 green; blue and red for a temperature, purple and orange for the aerosols, the albedo and the clouds, blue and brown for the chlorophyll of the water) with the lines of ± its threshold, a panel per region; \code{mo_image_count()} the valid
 observations of each step as bars and the fraction of the region with data (coverage) as a red line on a right axis
 from 0 to 1, a panel per region; \code{mo_area_by_class()} the hectares of each class as horizontal bars with the
 colour of the class (its attribute classes) and its percent, a panel per region (with \code{other_year}, the 15
