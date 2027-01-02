@@ -448,6 +448,20 @@ perdiendo humedad el bosque en los veranos desde 1985, y cómo le fue en la sequ
 terminado. Si la pregunta no da un final y un resultado por años aun así acaba antes de ese verano, un aviso
 lo dice. Para parar antes, escribe el último año: *"de 1985 a 2020"*.
 
+Una pregunta sin ningún año también queda abierta: *"¿Se están cerrando con matorral los pastos de montaña? ¿Desde cuándo?"*, hecha el 2
+de enero de 2027, llega hasta el verano de 2026. Solo cambia el final de los resultados por años. Si el asistente ha elegido solo una parte del registro (por ejemplo, su primera mitad), se queda así, con el aviso.
+
+**Lo que el asistente no puede decidir por ti.** MonitorEO comprueba los cálculos que pide el modelo de lenguaje:
+
+- La [corrección topográfica](Conceptos#corrección-topográfica) multiplica el cálculo. Solo se usa si la pides, si comparas laderas de
+  distinta orientación (umbrías y solanas) o si preguntas por fechas de invierno; si no, se quita. Para tenerla, escribe *"con corrección topográfica"*.
+- Si un cálculo es **demasiado grande para Earth Engine**, el mensaje lo dice, y el mismo no se vuelve a enviar en esa respuesta: el
+  asistente prueba uno más ligero, o te lo propone. El resultado que sale de ahí dice primero en qué se diferencia, por ejemplo *"el primer
+  intento de este cálculo era demasiado grande para Earth Engine, así que este resultado se ha calculado de otra forma: sin la corrección
+  topográfica"*. En tu siguiente mensaje puedes volver a pedir el primero.
+- Si el asistente se queda solo con el terreno por encima o por debajo de una **altitud que no has dado**, un aviso del resultado lo
+  dice. Pide la zona entera, o la tendencia por franjas de altitud: lo que buscas puede estar pasando en el terreno que queda fuera.
+
 Una comparación de dos periodos tiene también su línea clave, con la media de cada periodo, su diferencia y los años de
 cada uno: *"Resultado 2: 0,460 (2018-2020, 3 años) a 0,383 (2021-2025, 5 años), diferencia -0,077 (-16,7 %)"*. El
 porcentaje es respecto al primer periodo, y no aparece en unidades sin un cero verdadero (°C, días del año). La línea

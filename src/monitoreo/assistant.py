@@ -63,8 +63,8 @@ import warnings
 import webbrowser
 import zipfile
 
-from . import __released__, __version__, _gdal_data, about, anomalies, areas, catalog, classes, composite, countries, documents, engine, fire
-from . import logs, manual, placenames, recovery, report, coverage, report_es, services, tides, timeseries, trends, warnings_es
+from . import __released__, __version__, _gdal_data, about, anomalies, areas, assistant_calls, catalog, classes, composite, countries, documents, engine
+from . import fire, logs, manual, placenames, recovery, report, coverage, report_es, services, tides, timeseries, trends, warnings_es
 from .variable import bands_of, check_rgb, pin_where
 from .publish import MONTHS, MONTHS_ES, STEPS_ES, _stat_es as stat_es, significant_text, stretch_text_es
 from .report_es import region_text_es
@@ -677,7 +677,13 @@ the last complete season in all of them (by years; up to today by months), also 
 one cannot (its data begin later, or have ended), say which years it covers and why. A season that crosses the new year \
 counts in the year in which it starts: the snow cover days of 2025 (October 2025 to May 2026) and the melt-out day of 2026 are of \
 the same winter. By years with a season, end on the last day of a season, never inside one: the snow cover days of the seasons \
-2000 to 2024 end on 2025-05-31, not on 2024-12-31, which would count its first three months as a whole season.
+2000 to 2024 end on 2025-05-31, not on 2024-12-31, which would count its first three months as a whole season. A question without \
+any year («since when are the pastures closing?») is the same: the whole record, to the last complete season before today.
+- Do not add options that the user did not ask for: no topographic correction (see above when), and no limit of elevation of your own. «The \
+mountain pastures of the park» are its pastures (a land cover), at any elevation: compute them all and, if the elevation matters, their \
+trend by elevation bands. If you do add a limit, say that you chose it and offer the whole area or the bands.
+- When a computation is too large for Earth Engine, never send the same one again: send the lighter one that the answer names, and say \
+what you changed; if that changes what the user asked for, propose it and wait.
 - When the user asks whether something rises or falls and a trend of it is computed, name its result («result 1»): \
 the page writes its slope and its p-value under your answer, so never say that they cannot be known. The same with a \
 comparison of two periods of its series: the page writes the mean of each period and their difference.
@@ -984,7 +990,29 @@ OWN_END = re.compile(r'\b(?:up to|before (?:the|last)|except|excluding|without (
                      r'últim[oa]s? (?:\w+ )?(?:temporadas?|inviernos?|veranos?|años?|primaveras?|otoños?)|'
                      r'(?:temporada|invierno|verano|año) pasad[oa]|first \w+ (?:years|seasons)|primer[oa]s \w+ (?:años|temporadas)|'
                      r'(?:anterior|previ[oa])(?:es|s)? a)\b', re.I)
-CHOICE = re.compile(r'^(?:Calcula lo que he pedido|Compute what I asked for)\b')  # the message of a click on an area of a search
+CHOICE = assistant_calls.CHOICE
+_UNITS = r'(?:años?|years?|seasons?|temporadas?|veranos?|summers?|inviernos?|winters?|primaveras?|springs?|otoños?|autumns?)'
+_LEAVE = (r'(?:sin|without|salvo|excepto|except|no\s+(?:uses|cuentes|incluyas|consideres|tengas\s+en\s+cuenta)|quit\w+|descart\w+|omit\w*|ignor\w+|skip\w*|'
+          r'drop\w*|remove\w*|exclu\w+|dej\w+\s+fuera|leav\w+\s+out)')
+# «in the last 20 years», «las últimas décadas»: a period that goes on up to now, not an end (unless they are left out: see _own_words)
+RECENT = re.compile(rf'(?P<not>\b(?:{_LEAVE}|antes|before|hasta|until|menos|up\s+to)\b[^.,;?]{{0,20}})?\b(?:últim[oa]s?|last|past|recent)\s+(?:[\w-]+\s+){{0,2}}?'
+                    r'(?:años|veranos|inviernos|primaveras|otoños|temporadas|décadas?|years|summers|winters|springs|autumns|seasons|decades?)\b', re.I)
+# «without the reservoir», «sin las zonas urbanas»: of OWN_END, but not of the time
+_PLACE_OUT = re.compile(rf'\b(?:sin|without|excluding|except|excepto|salvo|excluyendo|quitando)\s+(?:el|la|los|las|the)\s+(?!(?:\w+\s+){{0,3}}?(?:{_UNITS}|últim[oa]s?|last)\b)', re.I)
+# in a question without any year: years left out, or a part of the record («in the nineties», «a year less»)
+LEFT_OUT = re.compile(
+	rf'\b{_LEAVE}\s+(?:\w+\s+){{0,3}}?(?:{_UNITS}|últim[oa]s?|last)\b|\b(?:un|una|one|a|two|dos|tres|three|\d+)\s+{_UNITS}\s+(?:menos|less|fewer|earlier|antes)\b|'
+	rf'\b{_UNITS}\s+(?:siguientes|posteriores|after|following|before|prior|leading)\b|\b(?:following|next)\s+(?:\w+\s+)?{_UNITS}\b|'
+	r'\b(?:anterior(?:es)?|previ[oa]s?)\s+al?\b|\b(?:primer[oa]?s?|first)\s+(?:\w+\s+)?(?:décadas?|decades?|años|years|mitad|half)\b|'
+	rf'\b(?:hasta|until|till|through|thru)\s+(?:\w+\s+){{0,3}}?(?:{_UNITS}|' + '|'.join([*(m.lower() for m in trends.MONTHS), *MONTHS_ES]) + r')\b|'
+	rf'\b(?:termin[ae]\w*|acab(?:e|en|ando)|ending|ends?|finish\w*)\s+(?:(?:\w+\s+){{0,3}}?{_UNITS})\b|'
+	r'\b(?:19|20)?\d0s\b|\baños\s+(?:\d0|ochenta|noventa)\b|\blos\s+(?:80|90|ochenta|noventa)\b(?!\s+(?!y\b|a\b|en\b|hasta\b)\w)|'
+	r'\b(?:eighties|nineties)\b|\bsiglo\s+(?:pasado|xx)\b|\blast\s+century\b|'
+	# «del 85 al 24», «from '85 to '24»; not «del 10 al 15 de septiembre» nor «de 10 a 20 hectáreas»
+	r"(?:\b(?:del?|desde|from|since|entre|between)\s+(?:el\s+)?|')'?\d{2}\s*(?:-|–|al?|to|hasta|y|and)\s*(?:el\s+)?'?\d{2}\b(?!\s*(?:%|(?!(?:y|en|in|para|for|con|with)\b)\w))", re.I)
+# an end, perhaps («up to the fire», «before the plantation», «hasta la cumbre»): the end of the model stays, and early_end says it
+DOUBT = re.compile(rf'{UNTIL.pattern}|\bbefore\b|\bantes\b', re.I)
+SHORT_RECORD = 3  # years: a series shorter than this is of an event or of some years that the model chose, not open
 
 
 def last_image(args):
@@ -1059,6 +1087,46 @@ def _chosen_end(args, said, text):
 	return bool(OWN_END.search(TO_NOW.sub(' ', text)) or (asked and asked[-1] != text))
 
 
+def _model_end(args, said, tool, now):
+	"""Whether the end of the call ARGS of TOOL, by years, is one that only the model chose: the question of the user (the last of
+	SAID, see assistant_calls.question_of) gives no year at all nor an end in other words («since when are the pastures closing?»), and
+	no message names the year of that end. None if the question is so but the end may be a part of the record that the model wants, or
+	one that the user gave in words that are not clear (DOUBT): it is not changed, and early_end says it."""
+	question = assistant_calls.question_of(said)
+	plain = TO_NOW.sub(' ', assistant_calls.without_heights(' . '.join(t for t in question if not CHOICE.match(t))))
+	plain = _PLACE_OUT.sub(' ', RECENT.sub(lambda m: m[0] if m['not'] else ' ', plain))
+	if not question or open_step(tool, args) != 'annual' or YEAR.search(plain) or LEFT_OUT.search(plain):
+		return False
+	try:
+		first, last = int(str(args['start'])[:4]), int(str(args['end'])[:4])
+	except (KeyError, ValueError):  # without a period, or with a date that the tool will refuse
+		return False
+	if {last, last - 1} & {int(y) for t in said for y in YEAR.findall(t)}:  # «and with the EVI?», after «from 1985 to 2024»
+		return False
+	if last - first < SHORT_RECORD:
+		return False
+	if DOUBT.search(plain):
+		return None
+	if OWN_END.search(plain):
+		return False
+	return True if last >= now.year - FORGOTTEN else None
+
+
+def _to_last_whole(args, tool, now, careful=True):
+	"""ARGS of a call of TOOL by years up to its last complete season, also when it ends inside the one in progress (not the
+	anomalies, which leave it out themselves) or, without a season and with CAREFUL, up to the last whole year if it ends before; None
+	without a season and not CAREFUL, or if it is not known."""
+	season = services.season_used(args.get('variable'), args.get('sensor'), args.get('season'))
+	whole = last_whole(args, season, now) if season or careful else None
+	end = args['end']
+	if whole and season:
+		begun = tool != 'anomalies' and [a for _, a, _ in composite.windows((args['start'], max(end, whole)), season) if a.isoformat() > whole]
+		return {**args, 'end': whole} if end < whole or begun else args
+	if careful:
+		return {**args, 'end': whole} if whole and end < whole else args
+	return None
+
+
 def _from_since(args, year):
 	"""Whether the call ARGS begins in the YEAR that the user asks for, or where its data begin; None if it cannot be known
 	(unknown data, or a date that the tool will refuse)."""
@@ -1081,11 +1149,15 @@ def open_end(args, said, today=None, tool=None, cloud=False):
 	(OPEN_SERIES), not by days, that end at most FORGOTTEN years ago, if that message is the last one and gives no end in other
 	words (OWN_END); by years without a season, only up to the last whole year. So does that of any model when the message names
 	more years, which may be those of another call: «since 1985, and how was the drought of 2022 and 2023?» lost the summer of
-	2026. There, an end in one of those years is not one that the user asked for, however long ago."""
+	2026. There, an end in one of those years is not one that the user asked for, however long ago.
+	A question without any year («since when are the pastures closing?») is open too: by years, the end that only the model chose
+	(_model_end) goes up to the last complete season or year."""
 	now = today or dt.date.today()
 	today = min(now.isoformat(), last_image(args) or '9999')
 	end, start = args.get('end'), args.get('start')
 	found = open_since(said)
+	if isinstance(end, str) and not found and _model_end(args, said, tool, now):
+		return _to_last_whole(args, tool, now)
 	if not isinstance(end, str) or not found:
 		return args
 	text, year, others = found
@@ -1103,13 +1175,9 @@ def open_end(args, said, today=None, tool=None, cloud=False):
 		if last < now.year - FORGOTTEN and last not in others:
 			return args
 	if step == 'annual':
-		season = services.season_used(args.get('variable'), args.get('sensor'), args.get('season'))
-		whole = last_whole(args, season, now) if season or careful else None
-		if whole and season:
-			begun = tool != 'anomalies' and [a for _, a, _ in composite.windows((start, max(end, whole)), season) if a.isoformat() > whole]
-			return {**args, 'end': whole} if end < whole or begun else args
-		if careful:
-			return {**args, 'end': whole} if whole and end < whole else args
+		whole = _to_last_whole(args, tool, now, careful)
+		if whole:
+			return whole
 	if careful and end >= (now.replace(day=1) - dt.timedelta(days=1)).isoformat():  # its months are whole
 		return args
 	return {**args, 'end': today} if end < today else args
@@ -1117,10 +1185,12 @@ def open_end(args, said, today=None, tool=None, cloud=False):
 
 def early_end(args, said, tool, today=None):
 	"""The warning of a result by years of TOOL whose period (ARGS) ends before the last complete season or year of its data
-	although the user asked for one with no end («since 1985»: open_since) and gave none in other words; None otherwise. The
-	end is that of the model, which open_end left."""
+	although the user asked for one with no end («since 1985»: open_since; or a question without any year: _model_end) and gave none in
+	other words; None otherwise. The end is that of the model, which open_end left."""
 	found = open_since(said)
-	if not found or open_step(tool, args) != 'annual' or not isinstance(args.get('end'), str) or _chosen_end(args, said, found[0]) \
+	if not found and isinstance(args.get('end'), str) and _model_end(args, said, tool, today or dt.date.today()) is not False:
+		found = None, None, []
+	elif not found or open_step(tool, args) != 'annual' or not isinstance(args.get('end'), str) or _chosen_end(args, said, found[0]) \
 			or not _from_since(args, found[1]):
 		return None
 	if str(args.get('start'))[:4].isdigit() and int(args['start'][:4]) in found[2]:  # the call of one of the other years
@@ -3616,6 +3686,8 @@ class Assistant:
 		self.quota_warned = set()  # the warnings of restricted mode of Earth Engine shown in this conversation (run_tool)
 		self.quota_note = None  # one of them for the model, with the answer of the tool that brought it (_tool_message)
 		self.end_note = ''  # and the end that open_end gave to the call (run_tool)
+		self.too_large = []  # the computations of this message too large for Earth Engine, (tool, args, the end that
+		# the model gave): not sent again as they are
 		self.report_choice = None  # what the user asked in the chat for the report (report_contents); None: everything
 		self.held, self.holding, self.round = [], False, 0  # the errors that the model may correct (see chat and run_tool)
 
@@ -3940,7 +4012,7 @@ class Assistant:
 			self.messages.append({'role': 'user', 'content': note, 'document': True})
 		self.messages.append({'role': 'user', 'content': text})
 		self.question = self.question or said
-		self.waiting, self.figures = False, []
+		self.waiting, self.figures, self.too_large = False, [], []
 		self.active = None  # each message of the user tries the first provider of the settings again
 		for _ in range(MAX_STEPS):
 			yield {'type': 'status', 'text': f'The model ({self.model_name()}) is thinking…'}
@@ -4020,9 +4092,13 @@ class Assistant:
 				args['text'] = search_name(args['text'])
 			args = self.with_layer(args)
 			if name in RESULTS + TOLD + TASKS:
-				asked = args.get('end')
-				args = open_end(args, self.said(), tool=name, cloud=self.cloud())
+				asked, kind = args.get('end'), 'trend_table' if name == 'trend_map' else name
+				if not any(t == kind for t, *_ in self.too_large):  # a shorter period after one too large: as the model gives it
+					args = open_end(args, self.said(), tool=name, cloud=self.cloud())
 				self.end_note = end_note(args, asked) if args.get('end') != asked else ''
+				light = assistant_calls.without_topographic(args, self.said(), self.accepted())
+				if light is not args:
+					args, self.end_note = light, self.end_note + assistant_calls.TOPOGRAPHIC_LEFT_OUT
 			region = args.get('region', args.get('area'))  # area: download_variables
 			if region is not None and name in RESULTS + TOLD + TASKS:  # badly written ({"boxes": null}): the model corrects
 				try:  # it, before its title is made and before the user sees «Computing»
@@ -4091,6 +4167,10 @@ class Assistant:
 			async for event in self.trend_result_map(name, same, kept, part, again=True):
 				yield event
 			return
+		if name in RESULTS + TOLD and any(assistant_calls.same_call(tool, args) in (
+				assistant_calls.same_call(t, a), assistant_calls.same_call(t, {**a, 'end': end})) for t, a, end in self.too_large):
+			self._tool_message(name, f'Error: not computed again. {assistant_calls.lighter_text(args)}')
+			return
 		if name in RESULTS + TOLD:
 			yield {'type': 'running', 'text': f'Computing in Google Earth Engine: {title}…',
 			       'text_es': f'Calculando en Google Earth Engine: {self.titled_es(tool, args) or title}…',
@@ -4116,15 +4196,23 @@ class Assistant:
 			if not failed:  # that of an error goes in it
 				yield {'type': 'quota_warning', 'text': quota, 'text_es': warnings_es.spanish(quota)}
 		if error:
-			what = f'The computation «{title}»' if name in RESULTS + TOLD else f'The request {name}'
-			event = {'type': 'error', 'text': f"{what} has failed: {re.sub(r'^[A-Za-z]+Error: ', '', error)}" +
-			                                  (f' {quota}' if failed else '')}
+			computed, said = name in RESULTS + TOLD, re.sub(r'^(?:Error executing tool \w+: )?(?:(?:[A-Za-z]+Error|EEException): )*', '', error)
+			large = computed and assistant_calls.TOO_LARGE.search(error)
+			if large:
+				self.too_large.append((tool, args, asked))
+				text, text_es = assistant_calls.too_large_texts(title, self.titled_es(tool, args), args, said)
+			else:
+				what = f'The computation «{title}»' if computed else f'The request {name}'
+				what_es = f'El cálculo «{self.titled_es(tool, args) or title}»' if computed else f'La petición {name}'
+				text, text_es = f'{what} has failed: {said}', f'{what_es} ha fallado: {said}'
+			event = {'type': 'error', 'text': text + (f' {quota}' if failed else ''),
+			         'text_es': text_es + (f' {warnings_es.spanish(quota) or quota}' if failed else '')}
 			if self.holding and ARGUMENT_ERROR.match(error):  # the model may correct it: shown at the end if it does not
 				self.held.append((tool, _asked(args), self.round, event))
 				yield {'type': 'withdrawn'}  # the page takes its «Computing» away
 			else:
 				yield event
-			self._tool_message(name, f'Error: {error}')
+			self._tool_message(name, f'Error: {error}' + (f' {assistant_calls.lighter_text(args)}' if large else ''))
 			return
 		self.corrected(tool, args)
 		if name in ADVICE:
@@ -4191,8 +4279,12 @@ class Assistant:
 		text = pixels_warning(item, self.results, self.region_name)
 		more = [t for t in (text, unfinished(result, args) if tool == 'anomalies' else None, early_end(args, self.said(), tool),
 		                      greenness_warning(tool, args, self.results, self.said())) if t]
-		if more and isinstance(result.get('warnings') or [], list):  # in its card, the report and what the model gets
-			result['warnings'] = [*(result.get('warnings') or []), *more]
+		limits = assistant_calls.own_elevation(args, self.said(), self.accepted())
+		other = next((t for of, a, _ in reversed(self.too_large) if of == tool and (t := assistant_calls.changed_text(a, args, self.said()))), None)
+		# first what the user did not ask for, or asked for and did not get: it changes what the result says
+		first = [t for t in (other, assistant_calls.elevation_text(limits) if limits else None) if t]
+		if (first or more) and isinstance(result, dict) and isinstance(result.get('warnings') or [], list):  # in its card, the report and what the model gets
+			result['warnings'] = [*first, *(result.get('warnings') or []), *more]
 		if tool in CHARTS_ES and item['image'] and item['title_es']:  # its chart in Spanish, for the page and the report
 			item['image_es'] = await asyncio.to_thread(chart_es, item)
 		self.results.append(item)
@@ -5295,6 +5387,19 @@ class Assistant:
 		"""The messages of the user, without the notes of the application (see chat) nor the text of their documents
 		(document_message): what they wrote."""
 		return [m['content'].split(NOTE)[0] for m in self.messages if m['role'] == 'user' and not m.get('document')]
+
+	def accepted(self):
+		"""The texts of the model that the user accepted with their next message («yes»: assistant_calls.accepts), by the
+		number of that message in said: {number: text}."""
+		out, offer, n = {}, '', 0
+		for m in self.messages:
+			if m['role'] == 'assistant':
+				offer = m.get('content') or offer
+			elif m['role'] == 'user' and not m.get('document'):
+				if offer and assistant_calls.accepts(m['content'].split(NOTE)[0]):
+					out[n] = offer
+				offer, n = '', n + 1
+		return out
 
 	def user_language(self):
 		"""'es' or 'en': the language of the user, of their last message that tells it («ok» or «1» do not)."""

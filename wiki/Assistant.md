@@ -444,6 +444,20 @@ The same with the series, the anomalies and the area by class of each year, also
 moisture in the summers since 1985, and how was it in the drought of 2022 and 2023?"* covers up to the last summer that is over.
 If the question gives no end and a result by years still stops before that summer, a warning says so. To stop earlier, write the last year: *"from 1985 to 2020"*.
 
+A question without any year is open too: *"Are the mountain pastures closing with shrubs? Since when?"*, asked on 2 January 2027, covers up
+to the summer of 2026. Only the results by years change their end. If the assistant chose only a part of the record (for example its first half), it stays, with the warning.
+
+**What the assistant may not decide for you.** MonitorEO checks the computations that the language model asks for:
+
+- The [topographic correction](Concepts#topographic-correction) multiplies the computation. It is used only if you ask for it, if you
+  compare slopes of different aspect (north and south faces) or if you ask about winter dates; otherwise it is removed. To have it, write *"with the topographic correction"*.
+- If a computation is **too large for Earth Engine**, the message says so, and the same one is not sent again in that answer: the
+  assistant tries a lighter one or proposes it to you. The result that comes of it says first what it has different, for example *"the first attempt at
+  this computation was too large for Earth Engine, so this result is computed differently: without the topographic correction"*. In your
+  next message you can ask for the first one again.
+- If the assistant keeps only the land above or below an **elevation that you did not give**, a warning of the result says it. Ask for the
+  whole area, or for the trend by elevation bands: what you look for may be happening in the land left out.
+
 A comparison of two periods has its key line too, with the mean of each period, their difference and the years of each:
 *"Result 2: 0.460 (2018-2020, 3 years) to 0.383 (2021-2025, 5 years), difference -0.077 (-16.7 %)"*. The percentage is of
 the first period, and is left out in units without a true zero (°C, days of the year). The line describes the change; it
