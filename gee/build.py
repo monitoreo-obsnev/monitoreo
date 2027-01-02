@@ -16,7 +16,7 @@
 The app is published from the git repository of its scripts in Earth Engine, users/monitoreo-obsnev/monitoreo (see
 modules and gee/push_app.py): Earth Engine refuses any file of a repository over 512 KiB and monitoreo_app.js is
 bigger, so there the app is the script app (ui.js), which requires the module core (core.js), which requires the
-modules of the catalog catalog_1, catalog_2... They are written from the catalog.js, core.js and ui.js there are, without Earth Engine:
+module recovery (a block of core.js, see split_core) and the modules of the catalog catalog_1, catalog_2... They are written from the catalog.js, core.js and ui.js there are, without Earth Engine:
 
   python gee/build.py --modules DIR
 
@@ -66,7 +66,8 @@ REPO = 'users/monitoreo-obsnev/monitoreo'  # the git repository of the scripts o
 MAX_FILE = 524288  # bytes: the biggest file Earth Engine takes in a push to a repository (measured; any push size)
 LIMIT = 516096  # bytes of each file of the repository of the app (504 KiB), with a margin of 8 KiB under MAX_FILE: core.js
 # and ui.js together took 515,822 bytes on 2026-11-27, so they are two files since then (the module core and the app)
-MODULE = re.compile(r'app|core|catalog_[0-9]+')  # the names of the files that modules writes
+MODULE = re.compile(r'app|core|recovery|catalog_[0-9]+')  # the names of the files that modules writes
+BLOCK = re.compile(r'^\t// gee/build\.py: the module (\w+) begins here.*?\n(.*?)^\t// gee/build\.py: the module \1 ends here\n', re.M | re.S)
 # the tables of the regions whose credits the app shows (core.js, CITED_REGIONS): the administrative units, FAO GAUL
 # 2025 (levels 1 and 2) and the municipalities of Spain of the IGN (level 3), and the seas of the IHO (Marine Regions)
 ADMIN_DATASETS = [areas.GAUL[1], areas.GAUL[2], municipalities.ASSET, seas.ASSET]
@@ -258,24 +259,85 @@ def catalog_modules(data, limit=LIMIT):
 	return out
 
 
-def without_comments(text):
+def without_comments(text, indent=True):
 	"""The JavaScript TEXT without its lines that are only a comment (//), a quarter of core.js, nor the tabs its lines start
-	with (22 KB): they do not fit in a file of the repository of the app (LIMIT) with the rest. The comments after code stay."""
-	return re.sub(r'^\t+', '', re.sub(r'^[ \t]*//.*\n', '', text, flags=re.M), flags=re.M)
+	with (22 KB; not with INDENT False): they do not fit in a file of the repository of the app (LIMIT) with the rest. The
+	comments after code stay."""
+	text = re.sub(r'^[ \t]*//.*\n', '', text, flags=re.M)
+	return re.sub(r'^\t+', '', text, flags=re.M) if indent else text
+
+
+def _plain(text):
+	"""TEXT, lines of core.js, to look for its names: without comments nor the texts of its strings, and the declarations of
+	several lines (var A = 1, and B = 2 in the next one) in one."""
+	text = re.sub(r"'(?:[^'\\\n]|\\.)*'", "''", without_comments(text, False))
+	text = re.sub(r'[ \t]*(?<![:\\])//.*$', '', text, flags=re.M)
+	return re.sub(r'^\tvar .*(?:(?<=,)\n\t\t+[A-Za-z_$][\w$]* = .*)+', lambda m: re.sub(r',\n\t+', ', ', m.group(0)), text, flags=re.M)
+
+
+def _declared(text):
+	"""({functions}, {variables}) that TEXT, lines of core.js, declares in the scope of the core (with one tab): also those after
+	a comma (var A = 1, B = 2) and those without a value."""
+	lines = re.findall(r'^\tvar (.*)$', text, re.M)
+	return set(re.findall(r'^\tfunction (\w+)\(', text, re.M)), {
+		n for line in lines for n in re.findall(r'(?:^|, )(\w+)(?= = |[,;])', re.sub(r"'[^']*'|\[[^\]]*\]|\{[^}]*\}", '0', line))
+		if not n[0].isdigit()}
+
+
+def _reassigned(name, text):
+	"""Whether TEXT, lines of core.js, gives the variable NAME another value after its declaration, or declares it without one."""
+	return bool(re.search(rf'^\t(?!var ).*(?<![\w.])(?<!var ){name} *(?:[-+*/|]?=(?!=)|\+\+|--)', text, re.M) or
+	            re.search(rf'^\tvar (?:.*, )?{name}[,;]', text, re.M))
+
+
+def split_core(text):
+	"""(core, {name: text}): core.js (TEXT) without the blocks between its lines «gee/build.py: the module NAME begins here» and
+	«... ends here», and those blocks as modules, all without comments and in ASCII. The module of a block sets exports.make, a
+	function of the functions and constants of the core that the block uses (an object), which gives those of the block; in its
+	place, the core calls it and declares them, so that the rest of core.js does not change. core.js stays whole for the
+	field app, monitoreo_app.js and the tests. ValueError if a block uses ee or CATALOG, or a variable that the core declares
+	after it or that changes, or if a variable above it takes its value from the block (the module would have its first value)."""
+	parts, found = {}, list(BLOCK.finditer(text))
+	for m in found:
+		name, block, before = m.group(1), _plain(m.group(2)), _plain(text[:m.start()])
+		outside = before + _plain(text[m.end():])
+		words = set(re.findall(r'(?<![\w.])[A-Za-z_$][\w$]*', block))
+		functions, variables = _declared(block)
+		core_functions, core_variables = _declared(outside)
+		above = _declared(before)[1]
+		own, uses = sorted(functions | variables), sorted((core_functions | core_variables) & words - functions - variables)
+		local = lambda n, piece: re.search(rf'^\t\t+.*\bvar (?:[^;\n]*, )?{n}\b|function *\w*\([^)]*\b{n}\b', piece, re.M)  # noqa: E731
+		pieces = re.split(r'^(?=\t(?:function|var)\b)', block, flags=re.M)  # a name of the core can be that of a variable of a function
+		uses = [n for n in uses if n not in core_variables or any(
+			re.search(rf'(?<![\w.$]){n}(?![\w$])', p) and not local(n, p) for p in pieces)]
+		wrong = sorted(words & {'ee', 'CATALOG'}) + [n for n in uses if n in core_variables and (
+			n not in above or _reassigned(n, outside))] + [n for n in sorted(variables) if _reassigned(n, block + outside)] + [
+			n for n in own if re.search(rf'^\tvar .*(?<![\w.$]){n}(?![\w$]| *:)', before, re.M)]
+		if wrong:
+			raise ValueError(f"the module {name} of core.js cannot have {', '.join(wrong)}: move its lines of begin and end")
+		lines = lambda names, sep, form: textwrap.fill(sep.join(form.format(n) for n in names), 117, break_long_words=False)  # noqa: E731
+		parts[name] = ('exports.make = function (core) {\n' + lines(uses, ', ', '{0}=core.{0}').join(('var ', ';\n')) +
+		               without_comments(ascii_js(m.group(2))) + 'return {\n' + lines(own, ', ', '{0}:{0}') + '\n};\n};\n')
+		call = f"var {name}Module = {name}Made({{\n" + lines(uses, ', ', '{0}:{0}') + '\n});\nvar ' + lines(
+			own, ', ', '{0}=' + name + 'Module.{0}') + ';\n'
+		text = text.replace(m.group(0), call)
+	return without_comments(ascii_js(text)), parts
 
 
 def modules(repo=REPO, limit=LIMIT):
 	"""The files of the git repository REPO of the app in Earth Engine, {name: text}, from the catalog.js, core.js and
 	ui.js there are (without Earth Engine): app, the script published (ui.js, with the MonitorEO of the module core);
 	core, the module of core.js (the catalog filled from the modules of the catalog, then core.js without the lines that are
-	only a comment nor its indentation, which it exports as MonitorEO); and catalog_1, catalog_2..., the modules of the catalog (catalog_modules). Earth Engine refuses any file
-	over 512 KiB (MAX_FILE), so each is in ASCII (with the \\u escapes of monitoreo_app.js) and of at most LIMIT bytes.
+	only a comment nor its indentation, which it exports as MonitorEO); recovery, the block of core.js with the metrics of the
+	recovery, which the core requires too (split_core); and catalog_1, catalog_2..., the modules of the catalog
+	(catalog_modules). Earth Engine refuses any file over 512 KiB (MAX_FILE), so each is in ASCII (with the \\u escapes of monitoreo_app.js) and of at most LIMIT bytes.
 	Each file requires the modules by their literal paths (REPO:core, REPO:catalog_1), as Earth Engine needs to bundle
 	them when it publishes the app. ValueError if a file does not fit in LIMIT."""
 	if not re.fullmatch(r'[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)+', repo):
 		raise ValueError(f'{repo!r} is not the path of a repository of Earth Engine (e.g. {REPO})')
 	parts = catalog_modules(read_catalog(), limit)
 	names = [f'catalog_{n}' for n in range(1, len(parts) + 1)]
+	text, blocks = split_core(_read('core.js'))
 	requires = ',\n'.join(f"\trequire('{repo}:{name}')" for name in names)
 	source = ('// Written by gee/build.py from catalog.js, core.js and ui.js of\n'
 	          '// https://github.com/monitoreo-obsnev/monitoreo: do not edit. Earth Engine refuses any file of a\n'
@@ -289,9 +351,11 @@ def modules(repo=REPO, limit=LIMIT):
 	        'var CATALOG = {};\n'
 	        f'[\n{requires}\n].forEach(function (m) {{\n'
 	        '\tfor (var key in m.part) CATALOG[key] = m.part[key];\n'
-	        '});\n\n')
+	        '});\n' + ''.join(f"var {name}Made = require('{repo}:{name}').make;\n" for name in blocks) + '\n')
 	files = {'app': app + ascii_js(_read('ui.js')),
-	         'core': core + without_comments(ascii_js(_read('core.js'))) + '\nexports.MonitorEO = MonitorEO;\n'}
+	         'core': core + text + '\nexports.MonitorEO = MonitorEO;\n'}
+	files.update((name, f'// MonitorEO for Earth Engine Apps: the module {name} of the repository {repo}, required by its\n'
+	              '// module core.\n' + source + part) for name, part in blocks.items())
 	files.update(zip(names, parts))
 	for name, text in files.items():
 		if len(text.encode('ascii')) > limit:
