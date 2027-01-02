@@ -143,6 +143,11 @@ class LandInRegionWarning(DataDatesWarning):
 	the tools show it with the warnings of the periods."""
 
 
+class TideWarning(DataDatesWarning):
+	"""Part of a region is land that the tide can cover, in the images of Sentinel-2 or Landsat (see tide_warning), or the tide could not
+	be taken out of the yearly values (monitoreo.tides): a DataDatesWarning, so that the tools show it with the warnings of the periods."""
+
+
 class AnomalyReferenceWarning(DataDatesWarning):
 	"""The reference of the standardized anomalies is short, or bounds the z of its own steps (see
 	anomalies.warnings_of): a DataDatesWarning, so that the tools show it with the warnings of the periods."""
@@ -636,6 +641,37 @@ def land_warning(entry, water):
 	return (f'{head}: on land its values are not of the chlorophyll of the water, and they can change which year is the highest or the '
 	        'lowest. Keep only the water with the condition where NDWI (Sentinel-2) >= 0, [{"variable": "NDWI", "sensor": "Sentinel-2", '
 	        '"min": 0}], one mask for the whole period, or give the outline of the water.')
+
+
+# The land that the tide covers ------------------------------------------------------------------------------------------
+
+# the map of the tidal wetlands of the world (tidal flats, salt marshes and mangroves, 1999-2019, 30 m, 60 N to 60 S) of Murray et al. 2022:
+# BAND, the probability (%) that a pixel was one in the last of its periods, 2017-2019. The limit of 50 is our convention
+TIDAL_LAND = {'image': 'JCU/Murray/GIC/global_tidal_wetland_change/2019', 'band': 'twprobabilityEnd', 'min': 50}
+TIDAL_SHARE = 0.05  # the fraction of a region of that land from which the warning is given (our convention)
+# not those whose values are only of the open water or of the snow
+NO_TIDE = ('Chl-a', 'NDSI', 'SCF', 'SCD', 'SMOD', 'CF')
+
+
+def tide_counts(entry, metric=None):
+	"""Whether the tide of each image changes the values of the variable of the catalog ENTRY, with METRIC, over tidal land: those of the
+	surface of Sentinel-2 and Landsat (tides.SENSORS), which pass at a fixed hour (not NO_TIDE)."""
+	from . import tides
+	return bool(entry) and not entry.get('static') and entry.get('sensor') in tides.SENSORS and entry.get('index') not in NO_TIDE \
+		and str(metric).strip().lower() != 'count'
+
+
+def tide_warning(share):
+	"""The warning that the tide of each image is in the changes of a region, from SHARE, the fraction of its pixels that are tidal
+	land (TIDAL_LAND): None under TIDAL_SHARE, or without it."""
+	if share is None or share < TIDAL_SHARE:
+		return None
+	return (f'About {round(100 * share)} % of the region is land that the tide can cover (tidal flats, salt marshes and mangroves of the map of '
+	        'Murray et al. 2022). Sentinel-2 and Landsat pass at about the same hour, so the tide of their images goes round every 14.8 days, and '
+	        'each year or step has the tides that its clear images caught: part of a change can be of the water and not of the vegetation. The '
+	        'median and the percentile 90 do not correct it. In an annual series or trend table of the metric mean, the option tide m2 '
+	        'estimates that cycle and takes it out; else, look at the daily series. Where there is hardly any tide (most of the '
+	        'Mediterranean, land behind a dyke), ignore this.')
 
 
 # The hour of the satellites of MODIS --------------------------------------------------------------------------------

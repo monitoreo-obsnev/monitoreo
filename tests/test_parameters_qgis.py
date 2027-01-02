@@ -258,6 +258,7 @@ def _panel(plugin, monkeypatch, tmp_path):
 	p.view_zenith, p.view_zenith_degrees = _Check(True), _Spin(float(sensors.VIEW_ZENITH_DEFAULT))
 	p.view_zenith.enabled = False
 	p.min_coverage, p.common_pixels = _Combo(d.MIN_COVERAGE), _Check(False)  # as each analysis, not on common pixels
+	p.tide = _Check(False)
 	# the control ring of the series and the recovery: off, 150 m off the region, 1500 m wide
 	p.ring_on, p.ring_gap, p.ring_width = _Check(False), _Spin(150.0), _Spin(1500.0)
 	p.ring_exclude = _Text('')  # and nothing left out of it

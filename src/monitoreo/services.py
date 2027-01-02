@@ -64,7 +64,7 @@ import warnings
 
 import ee
 
-from . import accuracy, animation, anomalies as anomaly, areas, breaks, catalog, categorical, charts, classes, composite, control, coverage, drive, figures, fire, landcover, maps, recovery, references, sensors, timeseries, trends
+from . import accuracy, animation, anomalies as anomaly, areas, breaks, catalog, categorical, charts, classes, composite, control, coverage, drive, figures, fire, landcover, maps, recovery, references, sensors, tides, timeseries, trends
 from . import recipe as recipes
 from . import variable as variables
 from .grid import NODATA, Grid, download
@@ -167,6 +167,26 @@ def with_sensor(sig, args, kwargs):
 	return (a.args, a.kwargs) if a else (args, kwargs)
 
 
+def with_tide(sig, args, kwargs):
+	"""ARGS and KWARGS of a call to a function of signature SIG with its tide, if it is asked, as tides.check gives it ('m2') and, where
+	the water filter is on and in its default state, that of the permanent water (quality water 'permanent'), one mask for all
+	the images: the water flagged in each image is the tide itself, and leaves out most of the images of a marsh."""
+	if 'tide' not in sig.parameters:
+		return args, kwargs
+	call = sig.bind_partial(*args, **kwargs)
+	a = call.arguments
+	if a.get('tide') is None:
+		return args, kwargs
+	a['tide'] = tides.check(a['tide'])
+	source, quality = a.get('source') or {}, a.get('quality')
+	if a['tide'] and (quality is None or isinstance(quality, dict)):
+		entry = references._entry(a.get('variable'), a.get('sensor'), source.get('collection'), source.get('ref')) \
+			if a.get('variable') or source.get('ref') else None
+		if entry and sensors.filters(entry, quality)['water'] and str((quality or {}).get('water', True)).lower() in ('true', 'auto', 'none'):
+			a['quality'] = dict(quality or {}, water='permanent')
+	return call.args, call.kwargs
+
+
 def _defaulted(fn):
 	"""FN with the sensor, the metric and the step not given chosen (with_sensor, with_defaults)."""
 	sig = inspect.signature(fn)
@@ -192,7 +212,7 @@ def _cited(fn):
 	@functools.wraps(fn)
 	def wrapped(*args, **kwargs):
 		# the only sensor and the only metric of a variable, when none is given
-		args, kwargs = with_defaults(sig, *with_sensor(sig, args, kwargs))
+		args, kwargs = with_tide(sig, *with_defaults(sig, *with_sensor(sig, args, kwargs)))
 		with coverage.collect() as notes:
 			out = fn(*args, **kwargs)
 		if isinstance(out, dict):
@@ -235,6 +255,11 @@ def _cited(fn):
 			if land and land not in (out.get('warnings') or []):
 				out['warnings'] = list(out.get('warnings') or []) + [land]
 				warnings.warn(land, coverage.LandInRegionWarning, stacklevel=2)
+			tide = tide_warning(fn.__name__, a)
+			if tide and tide not in (out.get('warnings') or []):
+				out['warnings'] = list(out.get('warnings') or []) + [tide]
+				warnings.warn(tide, coverage.TideWarning, stacklevel=2)
+				a['_methods'] = (a['_methods'] or []) + ['tidal_land']
 			out.update(references.cite(fn.__name__, a))
 			# the sections of the manual (the wiki) that explain its variables, to give next to the results
 			from . import wiki
@@ -337,6 +362,66 @@ def _water_share(args):
 			water = water.updateMask(variables.mask(dict(spec, where=args.get('where'), exclude_landcover=args.get('exclude_landcover')),
 			                                        geom, 10))
 		return water.reduceRegion(ee.Reducer.mean(), geom, 10, maxPixels=LAND_PIXELS, bestEffort=True, tileScale=4).get('water').getInfo()
+
+
+def tide_warning(tool, args):
+	"""The warning that part of the region of the call of TOOL with the arguments ARGS is land that the tide covers
+	(coverage.tide_warning), if its result is compared between steps or years (OF_THE_REGION, coverage.CHANGES, and area_by_class of a
+	trend or in steps) and is of Sentinel-2 or Landsat (coverage.tide_counts); None when its tide is asked (tides says then what was
+	done), and when Earth Engine cannot tell. It is one more request (_tidal_share), only for those variables."""
+	if args.get('tide') or args.get('landcover') or args.get('image') or tool not in OF_THE_REGION + coverage.CHANGES and not (
+			tool == 'area_by_class' and (args.get('trend') or args.get('step'))):
+		return None
+	for name, sensor, collection, ref, metric in (
+			(args.get('variable'), args.get('sensor'), args.get('collection'), args.get('ref'), args.get('metric')),
+			(args.get('other_variable'), args.get('other_sensor') or args.get('sensor'), args.get('other_collection'), None,
+			 args.get('other_metric') or args.get('metric'))):
+		entry = references._entry(name, sensor, collection, ref) if name or ref else None
+		if coverage.tide_counts(entry, metric):
+			try:
+				return coverage.tide_warning(_tidal_share(args))
+			except Exception:  # most regions have no tide: without the map, nothing is said
+				return None
+	return None
+
+
+def _tidal_share(args):
+	"""The fraction of the pixels of the region of the arguments ARGS of a call (those of its where) that are tidal land
+	(coverage.TIDAL_LAND), on LAND_PIXELS pixels at most; None without any pixel."""
+	with coverage.collect(), warnings.catch_warnings():  # the warnings of its masks are already given
+		warnings.simplefilter('ignore')
+		geom = areas.region(args['region']).geometry()
+		tidal = ee.Image(coverage.TIDAL_LAND['image']).select(coverage.TIDAL_LAND['band']).unmask(0).gte(coverage.TIDAL_LAND['min']).rename('tidal')
+		if args.get('where') or args.get('exclude_landcover'):
+			spec = {'period': [str(args['start']), str(args.get('end') or dt.date.today())], 'season': args.get('season')}
+			tidal = tidal.updateMask(variables.mask(dict(spec, where=args.get('where'), exclude_landcover=args.get('exclude_landcover')),
+			                                        geom, 30))
+		return tidal.reduceRegion(ee.Reducer.mean(), geom, 30, maxPixels=LAND_PIXELS, bestEffort=True, tileScale=4).get('tidal').getInfo()
+
+
+def _tide_rows(spec, regions, stat, scale, progress, left_out=False):
+	"""The yearly values of SPEC over REGIONS without the tide (tides.years), from its daily values: (rows, as those of the annual series
+	with value_images, partial_steps, scale, the tide of each region). LEFT_OUT: without the value of the years and seasons cut by
+	the period or not over (the trends), which are else marked partial."""
+	wins = composite.windows(spec['period'], spec['season'])
+	steps = [(a.isoformat(), b.isoformat()) for _, a, b in wins]
+	daily, used = timeseries.series(spec, regions, 'daily', 'mean', stat, scale, progress, coverage=True)
+	names = coverage._names_of(daily)
+	rows, found = tides.years([dict(r, region=names[id(r)]) for r in daily], wins)
+	named = []
+	left = {a for a, _ in coverage.partial_sums(spec, steps, 'mean', step='annual', **({'left_out': True} if left_out else {'named': named}))}
+	left |= {a for a, _ in named}
+	if left_out:
+		rows = [dict(r, value=None, value_images=None, partial=1) if r['date'] in left else r for r in rows]
+	else:
+		rows = [dict(r, partial=1) if r['date'] in left else r for r in rows]
+	long = {a for a, _ in coverage.long_steps(steps)} if coverage.sees_days(spec, steps) else set()
+	rows = [r if r['date'] in long else {k: v for k, v in r.items() if k != 'seen'} for r in rows]
+	rows, part = coverage.days_in_part(spec, rows, steps, 'annual', left_out)
+	text = tides.warning(found, rows)
+	if text:
+		coverage._warn(text, coverage.TideWarning)
+	return rows, part, used, found
 
 
 def sea_warning(args):
@@ -1398,6 +1483,16 @@ def _slug(text):
 DOY_OPTIONS = ('interannual', 'other_variable', 'other_sensor', 'other_metric', 'ylim', 'other_ylim', 'other_collection')
 
 
+def check_tide(tide, variable, sensor, step, metric, source, **others):
+	"""TIDE of a call ('m2' or None; tides.check_call), or ValueError when the rest of the call does not allow it, before Earth Engine."""
+	if not tides.check(tide):
+		return None
+	entry = references._entry(variable, sensor, source.get('collection'), source.get('ref')) if variable or source.get('ref') else None
+	if entry and not coverage.tide_counts(entry) and entry['sensor'] in tides.SENSORS:
+		raise ValueError(f"tide: not for {entry['index']}, whose values are not of the land that the tide covers")
+	return tides.check_call(tide, entry and entry['sensor'], step, metric, **others)
+
+
 def check_stat(stat):
 	"""Error before Earth Engine if STAT is not a statistic of the pixels of a region (a metric of composite.reducer:
 	mean, median, mode, min, max, sum, std, cv, count or a percentile pN)."""
@@ -1558,7 +1653,7 @@ def _steps_of(spec, step):
 def time_series(region, variable=None, sensor=None, start=None, end=None, step='monthly', metric='mean', stat='mean',
                 season=None, quality=None, scale=None, csv=None, chart=None, progress=None, doy=False,
                 interannual=None, other_variable=None, other_sensor=None, ylim=None, other_ylim=None, min_coverage=None,
-                ring=None, other_metric=None, other_collection=None, **source):
+                ring=None, other_metric=None, other_collection=None, tide=None, **source):
 	"""Time series of a variable over REGION (one or several features): a value per STEP ('daily', '16-day',
 	'monthly', 'annual') and region, reduced in time with METRIC and over the region with STAT (mean, median, min,
 	max, std or pN). Writes the table to CSV and the chart to CHART (PNG) if given. With DOY, the rows have also the
@@ -1594,8 +1689,14 @@ def time_series(region, variable=None, sensor=None, start=None, end=None, step='
 	(OTHER_YLIM, or None: from the data), and the rows of both variables, each with its 'variable' when there are
 	two. RING (True or the options of monitoreo.control, e.g. {'gap': 150, 'width': 1500}): REGION is the affected area,
 	and the series are those of the affected area, of its control ring (with its pixels matched by strata of elevation and aspect) and of
-	their difference (region 'affected - control'); the answer has also 'ring' (see control_ring), not with doy."""
+	their difference (region 'affected - control'); the answer has also 'ring' (see control_ring), not with doy.
+	TIDE ('m2'; step annual, metric mean, Sentinel-2 or Landsat): the value of each year is the mean of its images after
+	taking out of each one the cycle of 14.77 days that the main lunar tide has in images of the same hour, fitted to the daily
+	values of all the years (see monitoreo.tides), in each region where it is found; the others are warned of. The rows have then
+	value_images (the mean of the same images with their tide) and the n_images used, and the answer has 'tide' ([{region, n,
+	years, r2, r2_out (in images left out of the fit), amplitude, spread, applied, reason}]) and 'tide_note' (in words)."""
 	check_stat(stat)  # before Earth Engine
+	tide = check_tide(tide, variable, sensor, step, metric, source, doy=doy, ring=ring, min_coverage=min_coverage)
 	given = [k for k, v in zip(DOY_OPTIONS, (interannual, other_variable, other_sensor, other_metric, ylim, other_ylim,
 	                                         other_collection))
 	         if v is not None and v != '' and v != [] and v != ()]
@@ -1666,18 +1767,24 @@ def time_series(region, variable=None, sensor=None, start=None, end=None, step='
 	# the coverage of each step, also without a minimum: the points of those with data on less than half of the region,
 	# and of those that the warning names, are hollow (timeseries.hollow)
 	cover = {'min_coverage': min_coverage, 'coverage': True, 'days': True}
-	part = _warn_partial_sums(spec, step, metric)
+	part = _warn_partial_sums(spec, step, metric) if not tide else set()
 	other_part = _warn_partial_sums(other, step, other_metric) if other else set()
-	rows, used_scale = timeseries.series(spec, regions, step, metric, stat, scale,
-	                                     first_progress if progress and other else progress, **cover)
+	tidal = None
+	if tide:
+		rows, partial_steps, used_scale, tidal = _tide_rows(spec, regions, stat, scale, progress)
+	else:
+		rows, used_scale = timeseries.series(spec, regions, step, metric, stat, scale,
+		                                     first_progress if progress and other else progress, **cover)
 	other_rows, other_scale = timeseries.series(
 		other, regions, step, other_metric, stat, scale,
 		(lambda done, total: progress(first_total[0] + done, first_total[0] + total)) if progress else None,
 		**cover) if other else ([], None)
-	rows = coverage.mark_partial(spec, rows, _steps_of(spec, step), part)  # partial: an incomplete total
+	if not tide:
+		rows = coverage.mark_partial(spec, rows, _steps_of(spec, step), part)  # partial: an incomplete total
 	if other:
 		other_rows = coverage.mark_partial(other, other_rows, _steps_of(other, step), other_part)
-	rows, partial_steps = _seen_in_part(spec, rows, step, warned, stat, regions, left_out=False, scale=used_scale)
+	if not tide:
+		rows, partial_steps = _seen_in_part(spec, rows, step, warned, stat, regions, left_out=False, scale=used_scale)
 	if other:
 		other_rows, more = _seen_in_part(other, other_rows, step, warned, stat, regions, left_out=False, scale=other_scale)
 		partial_steps = [dict(p, variable=names[0]) for p in partial_steps] + [dict(p, variable=names[1]) for p in more]
@@ -1693,7 +1800,7 @@ def time_series(region, variable=None, sensor=None, start=None, end=None, step='
 				r['variable'] = name
 		rows = sorted(rows + other_rows, key=lambda r: (r['region'], names.index(r['variable']), r['date']))
 	unit = _unit(spec, stat, interannual if profiled else None)
-	title = _title(spec, step, metric, stat) + (' | by day of the year' if doy else '')
+	title = _title(spec, step, metric, stat) + (' | by day of the year' if doy else '') + tides.title(tidal)
 	out = {'rows': rows, 'csv': None, 'chart': None, 'scale': used_scale, 'unit': unit,
 	       'ylabel': _ylabel(spec, stat, interannual if profiled else None), 'title': title,
 	       'n_steps': len({r['date'] for r in rows}), 'regions': sorted({r['region'] for r in rows}),
@@ -1701,6 +1808,8 @@ def time_series(region, variable=None, sensor=None, start=None, end=None, step='
 	       'bars': not doy and not profiled and composite.is_days(spec.get('metric')), 'step': step, **_own_season(spec)}
 	if partial_steps:
 		out['partial_steps'] = partial_steps
+	if tide:
+		out.update(tide=tidal, tide_note=tides.note(tidal), _methods=['tide'])
 	if doy:
 		out['ylim'] = ylim
 	if ring_info:
@@ -1737,7 +1846,10 @@ def time_series(region, variable=None, sensor=None, start=None, end=None, step='
 		        'step': step, 'metric': metric, 'stat': stat, 'unit': catalog.udunits(unit), 'scale_m': used_scale}
 		if min_coverage is not None:
 			meta['min_coverage'] = min_coverage
-		out['csv'] = timeseries.write_csv(rows, csv, meta, timeseries.COLUMNS + ['coverage'] +
+		if tide:
+			rows_csv, meta = tides.columns(rows, tidal), dict(meta, tide=tide)
+		out['csv'] = timeseries.write_csv(rows_csv if tide else rows, csv, meta, timeseries.COLUMNS + ['coverage'] +
+		                                  (list(tides.COLUMNS) if tide else []) +
 		                                  (['year', 'doy'] if doy else []) +
 		                                  [k for k in ('partial', 'low_coverage') if any(r.get(k) for r in rows)])
 	if chart and rows:
@@ -4730,7 +4842,7 @@ def _zone_pixel(zones, cuts, spec):
 @_cited
 def trend_table(region, variable=None, sensor=None, start=None, end=None, step='annual', metric='mean', stat='mean',
                 season=None, quality=None, scale=None, alpha=0.05, test='mk', csv=None, chart=None, progress=None,
-                min_coverage=None, deseasonalize=False, common_pixels=False, zones=None, **source):
+                min_coverage=None, deseasonalize=False, common_pixels=False, zones=None, tide=None, **source):
 	"""Seasonal trends of a variable over each feature of REGION (see monitoreo.trends): the spatial STAT of the
 	METRIC of each part of the year of STEP ('monthly': 12 months, '16-day': 23 parts of 16 days, 'annual': the
 	year) in each year, and the trend of each part over the years (Mann-Kendall tau, Z and p-value, Sen's slope per
@@ -4773,12 +4885,18 @@ def trend_table(region, variable=None, sensor=None, start=None, end=None, step='
 	significant and the other not is not evidence of it (Gelman & Stern 2006). Each row has the hectares of its zone (zone_ha) and
 	their % of those of the zones of its feature (zone_percent). The zones under 1 % or under 30 pixels of the map of the zones
 	(trends.zone_sizes) have their trend but are left out of the pairs, with a warning and in 'small_zones' ([{region, zone,
-	zone_label, zone_ha, zone_percent, compared}]); 'all_pairs': True in ZONES compares them too."""
+	zone_label, zone_ha, zone_percent, compared}]); 'all_pairs': True in ZONES compares them too.
+	TIDE ('m2'; step annual, metric mean, Sentinel-2 or Landsat): the trends of the yearly values without the tide, as in
+	time_series (the answer has 'tide' and 'tide_note' too, and yearly value_images); not with DESEASONALIZE, COMMON_PIXELS nor
+	MIN_COVERAGE."""
 	check_stat(stat)  # before Earth Engine
 	test = trends.check_test(test)  # before computing
 	trends.check_deseasonalize(deseasonalize, step)
 	coverage.check_least(min_coverage)
 	common_pixels = timeseries.check_common(common_pixels, stat, metric, step)
+	tide = check_tide(tide, variable, sensor, step, metric, source, deseasonalize=deseasonalize, common_pixels=common_pixels,
+	                  min_coverage=min_coverage)
+	tidal = []
 	spec = make_spec(variable, sensor, start, end, metric=metric, season=season, quality=quality, **source)
 	variables.check_step(spec, 'monthly' if deseasonalize else step, metric)  # the melt-out day: one per year, as the GPP
 	variables.check_dates(spec, 'trends')
@@ -4789,6 +4907,12 @@ def trend_table(region, variable=None, sensor=None, start=None, end=None, step='
 	unit_step = 'monthly' if deseasonalize else step
 
 	def values(spec, regions, scale, progress, keep=None):
+		if tide:
+			if keep is not None:
+				regions = regions.filter(ee.Filter.inList('name', list(keep)))
+			rows, partial, used, found = _tide_rows(spec, regions, stat, scale, progress, left_out=True)
+			tidal.extend(found)
+			return [dict(r, part=0) for r in rows], partial, used
 		rows, used = _seasonal_rows(spec, regions, unit_step, metric, stat, scale, progress, spec if common_pixels else None)
 		rows, partial = _seen_in_part(spec, [r for r in rows if keep is None or r['region'] in keep], unit_step, min_coverage,
 		                              stat, regions, scale=used, common=common_pixels,
@@ -4841,10 +4965,12 @@ def trend_table(region, variable=None, sensor=None, start=None, end=None, step='
 		coverage._warn(depend, coverage.AutocorrelationWarning)
 	title = (_title(spec) + f" | trends of the {step}{' (from the months)' if deseasonalize else ''} {metric}, "
 	         f"spatial {stat}{' on common pixels' if common_pixels else ''}{trends.test_note(test)}"
-	         f"{f' by {zone_name(zones)}' if zone_cuts else ''}")
+	         f"{f' by {zone_name(zones)}' if zone_cuts else ''}{tides.title(tidal)}")
 	out = {'rows': rows, 'yearly': yearly, 'csv': None, 'chart': None, 'scale': used, 'unit': unit,
 	       'ylabel': _ylabel(spec, stat), 'title': title, **_own_season(spec),
 	       **({'partial_steps': partial_steps} if partial_steps else {})}
+	if tide:
+		out.update(tide=tidal, tide_note=tides.note(tidal))
 	out.update(trends.combined_rows(yearly, step, alpha=alpha))  # the seasonal and the regional Kendall tests
 	if zone_cuts:  # the difference between the zones, instead of their common trend
 		out['regional'] = []
@@ -4875,13 +5001,14 @@ def trend_table(region, variable=None, sensor=None, start=None, end=None, step='
 	if depend:
 		coverage._warn(depend, coverage.AutocorrelationWarning)
 	tested = any(r['p_change'] is not None for r in rows)
-	out['_methods'] = ['trends_mk-ar1'] + (['trends_change'] if tested else []) + [m for m, k in (('trends_seasonal', 'seasonal'), ('trends_regional', 'regional'),
+	out['_methods'] = (['tide'] if tide else []) + ['trends_mk-ar1'] + (['trends_change'] if tested else []) + [m for m, k in (('trends_seasonal', 'seasonal'), ('trends_regional', 'regional'),
 	                               ('trends_zones', 'zone_differences'), ('trends_zones', 'region_differences')) if out.get(k)]
 	if csv:
 		meta = {'variable': _source_name(variable, source), 'sensor': sensor or '',
 		        'step': step, 'metric': metric, 'stat': stat, 'test': test, 'unit': catalog.udunits(unit),
 		        'slope_unit': catalog.udunits(unit, per_year=True),
-		        'scale_m': used, **({'deseasonalize': 'yes (the year from its monthly anomalies)'} if deseasonalize else {})}
+		        'scale_m': used, **({'deseasonalize': 'yes (the year from its monthly anomalies)'} if deseasonalize else {}),
+		        **({'tide': tide} if tide else {})}
 		out['csv'] = timeseries.write_csv(rows, csv, meta, TREND_ZONE_COLUMNS if zone_cuts else TREND_COLUMNS)
 		if zone_cuts or out.get('region_differences'):
 			base, ext = os.path.splitext(csv)

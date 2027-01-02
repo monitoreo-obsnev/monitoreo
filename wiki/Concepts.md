@@ -163,7 +163,7 @@ are B2 (blue), B3 (green), B4 (red), B5 (red edge, 705 nm), B7 (red edge, 783 nm
   0.1–0.2); dense and healthy vegetation, high ones (above 0.6).
 - **Beware**: it saturates with very dense vegetation (it stops rising even if there are more leaves) and, in sparse
   vegetation, the soil seen between the plants changes it. Sudden drops on a single date are usually unfiltered clouds
-  or snow.
+  or snow. In salt marshes and tidal flats, part of the changes between years can be of the [tides](#tides).
 - **References**: [Tucker (1979)](https://doi.org/10.1016/0034-4257(79)90013-0); for MODIS,
   [Huete et al. (2002)](https://doi.org/10.1016/S0034-4257(02)00096-2).
 
@@ -216,7 +216,7 @@ are B2 (blue), B3 (green), B4 (red), B5 (red edge, 705 nm), B7 (red edge, 783 nm
 - **How to read it**: like the SAVI, from −1 to 1; near 0 or negative in open water, rock and snow; higher with
   more vegetation.
 - **Beware**: the water filter removes the pixels of water, where the aquatic vegetation is: as with the NDWI, the tools
-  leave it off with the WAVI.
+  leave it off with the WAVI. In salt marshes and tidal flats, part of the changes between years can be of the [tides](#tides).
 
 ### MSAVI2: Modified Soil Adjusted Vegetation Index
 
@@ -405,7 +405,7 @@ There are two indices with this name, and MonitorEO uses one or the other depend
   `collection='MODIS/MOD09GA_006_NDWI'` (463 m, from 2000 to February 2023), stays, so that the results computed with
   it do not change. For daily values, see [the daily NDWI and LSWI of MODIS](#daily-ndwi-and-lswi-of-modis).
 - **Beware**: with the open-water NDWI the water filter is off by default, as it would remove exactly what you want to
-  measure. **With Landsat, turn off also that of aerosols** (`{'aerosols': False}`, or `'auto'`): the quality band of Landsat 8 and 9 flags much of the open water as high aerosol, and that of Landsat 5
+  measure. On coasts with tides, each image has another water level: see [tides](#tides). **With Landsat, turn off also that of aerosols** (`{'aerosols': False}`, or `'auto'`): the quality band of Landsat 8 and 9 flags much of the open water as high aerosol, and that of Landsat 5
   and 7 has no such flag, so a series would change in 2013. In the lagoon of Fuente de Piedra (Málaga), it flagged up to 96 %
   of the water pixels of a date; with it, the hectares flooded each spring differed from those of Sentinel-2 by 149 ha on
   average (2018 to 2026), and by 18 ha without it. The QGIS plugin, the Earth Engine app and the field app turn it off
@@ -2715,6 +2715,67 @@ quality={'landsat7': 'fill'}                  # only in the steps that the other
 
 In QGIS they are the **Remove pixels with** check boxes of the **Variable** group; the filter of what the variable
 measures is unchecked and greyed out when you choose it.
+
+## Tides
+
+In salt marshes, tidal flats and mangroves, each image catches the land more or less covered by water. Sentinel-2 and Landsat
+pass over a place at about the same hour, so they do not see all the tides: the main lunar tide (M2, every 12.42 hours) seems
+to go round every **14.77 days**, that of the spring and neap tides. This is *aliasing*, as a wheel that seems to turn
+slowly in a film. The mean of a year then depends on **which tides its few clear images caught**, and a part of the changes
+between years can be of the water and not of the vegetation
+([Eleveld et al., 2014](https://doi.org/10.1016/j.rse.2013.12.019);
+[Bishop-Taylor et al., 2019](https://doi.org/10.1016/j.ecss.2019.03.006)).
+
+**The warning.** The time series, comparisons, anomalies, trends and recovery of Sentinel-2 and Landsat warn when 5 % of the
+region or more is land that the tide can cover: the pixels of 30 m with a probability of 50 % or more in the map of tidal flats, salt
+marshes and mangroves of 2019 of [Murray et al. (2022)](https://doi.org/10.1126/science.abm9583). Both limits are of
+MonitorEO. The map does not say how much the sea rises: it also marks land of the Mediterranean with hardly any tide (20 % of a
+region of the Camargue, 24 % of one of Doñana, where the marsh is behind a dyke). There, ignore the warning.
+
+**The median and the percentile 90 do not correct it.** In seven tidal wetlands of Spain, Portugal and France (WAVI of
+Sentinel-2, July to September, 2017 to 2026), we estimated each year with two separate halves of its images: the two medians
+differed from each other as much as the two means or more, up to 1.8 times.
+
+**Without the tide** (`tide='m2'` in `time_series` and `trend_table`; `--tide m2`; **Without the tide** in the QGIS
+plugin and the Earth Engine app) takes that cycle out of the yearly values. It needs no data of the tide:
+
+1. It computes the value of each image (each day), not that of the year, so it takes longer.
+2. It keeps the images that see at least 80 % of what the best one sees of the region, and the years with 3 or more of them.
+3. It fits to all of them a value per year, a curve of the season, and a sine and a cosine of 14.77 days.
+4. It takes the sine and the cosine out of each image, and the value of the year is the mean of its images.
+
+**It only does so if the cycle is real.** The fit would explain something even with values at random, so it is judged on
+images that it did not see: each image is predicted from a fit without it. The tide is taken out only if it explains 10 % or
+more of the variance of those images within the years (`tide_r2_out`), with 30 images or more, and if the images of each year
+are spread over the cycle; else, a year with only spring tides could not be told from a good year. When it is not taken out,
+the values are the plain means of the images, and a warning says why.
+
+| Region (WAVI of Sentinel-2, July to September, 2017 to 2026) | Variance explained in images left out | Error of a year, of that without the correction |
+|---|---|---|
+| Seven tidal wetlands | 44 to 92 % | 29 to 80 % |
+| Eight places without tide, inland or behind a dyke | 0.3 % or less: not applied | (100 to 106 % if it were applied) |
+
+With values shuffled at random between the dates, it was applied by mistake 0 to 4 % of the times. In Santoña, the trend of the WAVI went from
++0.0031 per year (p = 0.38) to +0.0036 (p = 0.02); in the bay of Mont-Saint-Michel, a trend that was near the limit (p = 0.08)
+went to zero. **It can show a trend or remove one.**
+
+**Beware**:
+
+- It is for `step='annual'`, `metric='mean'` and the variables of Sentinel-2 and Landsat. It cannot be combined with the
+  control ring, the minimum coverage, the common pixels or the years from their months.
+- The cycle is the same in all the years. If the marsh changes much (it is lost, or the plants reach the flats), part of its tide stays.
+- **A rise of the sea or of the ground stays in the values**: it is not the vegetation either.
+- It takes out only the M2 tide. Weather tides, the discharge of rivers and the other tides stay as noise.
+- With the water filter on by default (NDVI, EVI...), the option removes the permanent water instead of the water flagged
+  in each image: what each image flags is the tide itself. In a very wet marsh without plants the signal can be lost.
+- These values are the mean of the images. Without the option, the value is the mean of the pixels, each over its own valid images: the two
+  can differ a little. The CSV has both values of each year, `value` and `value_images` (with the tide).
+- With few images a year the values stay uncertain. Check the change with field data, the daily series (`step='daily'`) or a tide gauge.
+
+Where there is a tide gauge or a model of the tide, other methods choose or filter the images by their water level, as Eleveld et al. (2014) and
+Bishop-Taylor et al. (2019) do; for the salt marshes of MODIS and Landsat there are also the filters of
+[O'Connell et al. (2017)](https://doi.org/10.1016/j.rse.2017.08.008) and
+[Narron et al. (2022)](https://doi.org/10.1016/j.ecolind.2022.109045). MonitorEO does not include them.
 
 ## Topographic correction
 

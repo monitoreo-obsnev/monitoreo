@@ -35,7 +35,8 @@ mo_time_series(
   min_coverage = NULL,
   ring = NULL,
   other_metric = NULL,
-  other_collection = NULL
+  other_collection = NULL,
+  tide = NULL
 )
 }
 \arguments{
@@ -207,6 +208,13 @@ metric).}
 
 \item{other_collection}{with \code{other_variable}: its collection, when several have it (e.g.
 \code{"MODIS/061/MYD09A1"}, the NDWI of MODIS of Aqua); default the one of the catalog without collection.}
+
+\item{tide}{\code{"m2"}, for salt marshes and tidal flats (Sentinel-2 or Landsat, step \code{"annual"}, metric \code{"mean"}):
+the yearly values without the tide. These satellites pass at about the same hour, so the tide of their images goes round every
+14.77 days, and the mean of a year depends on the tides of its clear images. That cycle is fitted to the daily values of
+all the years, with the year and the season, and taken out of each image, only where it also predicts images left out of the fit (a
+warning says where not, and why). The column value_images and the attributes tide (a data.frame: region, n, years, r2, r2_out,
+amplitude, spread, applied) and tide_note say what was done.}
 }
 \value{
 A data.frame (region, date, value, n_pixels, n_images, coverage, the fraction of the pixels of the region with

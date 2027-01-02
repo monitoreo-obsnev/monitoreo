@@ -748,6 +748,8 @@ function call(name) {
 		var args = Array.prototype.slice.call(arguments);
 		if (name === 'Feature' && args[1] && args[1].date) features.push(args[1]);
 		if (name === 'map' && typeof args[0] === 'function') args[0](object());
+		// the share of tidal land of the region, asked beside the analyses (noteTide): none, without taking the rows
+		if (name === 'Dictionary' && args[0] && args[0].tidal) return {evaluate: function (f) { f({tidal: [input.tidal || 0]}); }};
 		if (name === 'evaluate') {
 			var a = answer === 'rows' ? {features: features.map(function (p, i) {
 				return {properties: {region: 'Map view', date: p.date, value: 10 + i % 7 + i / 10, n_pixels: 4, n_images: 1}};

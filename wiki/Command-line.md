@@ -512,6 +512,14 @@ warning says which trends stop being significant. `--test mk-ar1` (also in `area
 With 20 years with data or more, the table also says whether the trend changes within the period, e.g. a rise that stopped years ago:
 `change_year`, and the slope and its p-value until then and since then (`slope_since`, `p_since`), with a warning in words (see [Concepts](Concepts#does-the-trend-change-within-the-period)).
 
+In a salt marsh, `--tide m2` (also in `series`, with `--step annual`) takes the cycle of the tide out of the yearly values of
+Sentinel-2 or Landsat, if the images show it, and says what it did (see [Concepts](Concepts#tides)). Here, the marshes of Santoña:
+
+```bash
+monitoreo trend WAVI --sensor Sentinel-2 --region '{"wdpa_id": 555523129}' --start 2017-07-01 --end 2026-09-30 --season 07-01 09-30 \
+    --where '[{"landcover": "CORINE", "year": 2018, "classes": [421, 423]}]' --tide m2 --csv marsh.csv
+```
+
 Does the trend depend on the elevation, or on the land cover? With `--zones` (as in `monitoreo stats`), a trend per zone and a
 second table with the trend of the yearly difference between each pair, also in `melt_differences.csv` (see
 [Concepts](Concepts#trends-by-zones-does-the-trend-depend-on-the-elevation)):

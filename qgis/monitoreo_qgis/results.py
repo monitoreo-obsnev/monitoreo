@@ -861,6 +861,11 @@ class ResultDialog(QDialog):
 			episodes.setObjectName('episodes')
 			episodes.setMaximumHeight(min(160, rows_height(episodes, episodes.rowCount())))
 			lay.addWidget(episodes)
+		if res.get('tide_note'):  # the tide taken out of the yearly values
+			note = QLabel(res['tide_note'])
+			note.setObjectName('tide_note')
+			note.setWordWrap(True)
+			lay.addWidget(note)
 		for found, said, cols in (('zone_differences', 'zones_note', DIFFERENCE_COLUMNS),
 		                          ('region_differences', 'regions_note', REGION_DIFFERENCE_COLUMNS)):
 			if not trends or res.get(found) is None:

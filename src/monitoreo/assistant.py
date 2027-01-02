@@ -64,7 +64,7 @@ import webbrowser
 import zipfile
 
 from . import __released__, __version__, _gdal_data, about, anomalies, areas, catalog, classes, composite, countries, documents, engine, fire
-from . import logs, manual, placenames, report, coverage, report_es, services, timeseries, trends, warnings_es
+from . import logs, manual, placenames, report, coverage, report_es, services, tides, timeseries, trends, warnings_es
 from .variable import bands_of, check_rgb, pin_where
 from .publish import MONTHS, MONTHS_ES, STEPS_ES, _stat_es as stat_es, significant_text, stretch_text_es
 from .report_es import region_text_es
@@ -928,7 +928,8 @@ def _compact(schema, names=False):
 def _description(text):
 	"""The description of a tool for the model, in one paragraph and without the explanation of the data of Earth
 	Engine by their ID that the MCP server adds to each tool that takes them (its SOURCE_DOC and TERRAIN_DOC: terrain
-	and categorical), of where (WHERE_DOC) and of its land cover masks (LANDCOVER_DOC): the instructions give them once
+	and categorical), nor that they go instead of variable and sensor, of where (WHERE_DOC) and of its land cover masks
+	(LANDCOVER_DOC): the instructions give them once
 	(PROMPT), and with a variable of the catalog the assistant passes no collection (see fix_args)."""
 	from . import mcp_server
 	text = ' '.join(str(text or '').split())
@@ -936,6 +937,7 @@ def _description(text):
 	for doc in ('SOURCE_DOC', 'TERRAIN_DOC', 'WHERE_DOC', 'LANDCOVER_DOC'):
 		said = ' '.join(str(getattr(mcp_server, doc, '')).split())
 		text = text.replace(said, '') if said else text
+	text = re.sub(r' \(?or collection(?: or image)? and band\)?', '', text)
 	return text.replace('  ', ' ').strip()
 
 
@@ -1872,7 +1874,7 @@ def disagree(items):
 			continue
 		alpha, tested = float(item.get('alpha') or args.get('alpha') or ALPHA), bool(trends.regions_note(result))
 		what = json.dumps([args.get(k) for k in ('variable', 'sensor', 'collection', 'image', 'band', 'metric', 'stat', 'test',
-		                                          'deseasonalize')], default=str)
+		                                          'deseasonalize', 'tide')], default=str)
 		where = json.dumps([args.get('region'), args.get('where')], sort_keys=True, default=str)
 		for r in result.get('trends') or result.get('rows') or []:
 			if isinstance(r, dict) and isinstance(r.get('p_value'), (int, float)) and math.isfinite(r['p_value']):
@@ -1913,7 +1915,7 @@ def apart(items):
 		args = item.get('args') or {}
 		if item.get('tool') == 'trend_table' and isinstance(item.get('result'), dict):
 			what = json.dumps([args.get(k) for k in ('variable', 'sensor', 'collection', 'image', 'band', 'metric', 'stat', 'season',
-			                                          'start', 'end', 'deseasonalize', 'test')] + [args.get('step') or 'annual'], default=str)
+			                                          'start', 'end', 'deseasonalize', 'tide', 'test')] + [args.get('step') or 'annual'], default=str)
 			where = json.dumps([args.get(k) or None for k in ('where', 'exclude_landcover')], sort_keys=True, default=str)
 			seen.setdefault(what, []).append((item['id'], {(a, where) for a in _area_keys(args.get('region'))},
 			                                  bool(trends.regions_note(item['result']))))
@@ -4579,6 +4581,9 @@ class Assistant:
 		if note:  # of several areas: whether they differ
 			card['regions_note'] = note
 			card['regions_note_es'] = trends.regions_note(result, alpha, 'es')
+		if isinstance(result, dict) and result.get('tide_note'):  # the tide taken out of the yearly values
+			card['regions_note'] = ' '.join(x for x in (result['tide_note'], card.get('regions_note')) if x)
+			card['regions_note_es'] = ' '.join(x for x in (tides.note(result.get('tide'), 'es'), card.get('regions_note_es')) if x)
 		if table:
 			labels, rows = table
 			card['table'] = {'labels': labels, 'rows': rows[:MAX_ROWS_SHOWN], 'more': max(0, len(rows) - MAX_ROWS_SHOWN),

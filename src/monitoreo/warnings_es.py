@@ -9,6 +9,8 @@ the code and fails if one of them has no rule. The names of variables, datasets,
 import functools
 import re
 
+from . import tides
+
 # also in publish, which imports the services (and Earth Engine)
 MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November',
           'December']
@@ -842,6 +844,14 @@ RULES = [  # (the English text whole, a regular expression; the Spanish one, a t
 	           + ': en tierra sus valores no son de la clorofila del agua, y pueden cambiar qué año es el más alto o el más bajo. Quédate '
 	             'solo con el agua con la condición where NDWI (Sentinel-2) >= 0, [{"variable": "NDWI", "sensor": "Sentinel-2", "min": 0}], '
 	             'una sola máscara para todo el periodo, o da el contorno del agua.'),
+	(r'About (?P<p>\d+) % of the region is land that the tide can cover .+',
+	 lambda m: f"Alrededor del {m['p']} % de la región es tierra que la marea puede cubrir (llanos intermareales, marismas y manglares del mapa "
+	           'de Murray et al. 2022). Sentinel-2 y Landsat pasan siempre a una hora parecida, así que la marea de sus imágenes da una vuelta cada 14,8 '
+	           'días, y cada año o paso tiene las mareas que pillaron sus imágenes despejadas: parte de un cambio puede ser del agua y no de la '
+	           'vegetación. La mediana y el percentil 90 no lo corrigen. En una serie o una tabla de tendencias anual con la métrica mean, la '
+	           'opción tide m2 estima ese ciclo y lo quita; si no, mira la serie diaria. Donde apenas hay marea (casi todo el Mediterráneo, '
+	           'tierras detrás de un dique), no hagas caso de este aviso.'),
+	(r'(?:.+: the tide was not taken out of the yearly values: |Years without a value, with fewer than ).+', lambda m: tides.warning_es(m.string)),
 	(r'(?P<v>.+?) of (?P<s>.+?) has no data over the open sea: .+ Over a sea, use (?P<m>.+)\.',
 	 lambda m: f"{m['v']} de {m['s']} no tiene datos sobre el mar abierto: sus datos son de la tierra (Sentinel-2 y Landsat solo "
 	           f"ven las aguas costeras). Sobre un mar, usa {m['m']}."),

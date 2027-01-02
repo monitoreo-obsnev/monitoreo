@@ -245,7 +245,7 @@ LABELS = {
 	'Control ring': 'Anillo de control', 'Other variable (right axis)': 'Otra variable (eje derecho)',
 	'Discarded pixels (right axis)': 'Píxeles descartados (eje derecho)', 'Folders': 'Carpetas', 'Frames': 'Fotogramas',
 	'Land cover map': 'Mapa de cubierta del suelo', 'Landsat 5 and 7 harmonized': 'Landsat 5 y 7 armonizados',
-	'Line': 'Línea', 'Map view': 'Vista del mapa', 'Minimum coverage': 'Cobertura mínima', 'Common pixels': 'Píxeles comunes',
+	'Line': 'Línea', 'Map view': 'Vista del mapa', 'Minimum coverage': 'Cobertura mínima', 'Common pixels': 'Píxeles comunes', 'Tide': 'Marea',
 	'Offset of the dNBR': 'Corrección del dNBR', 'Perimeter of the burned area': 'Perímetro de la zona quemada',
 	'Pixel size of the computation': 'Tamaño de píxel del cálculo',
 	'RdNBR, median (percentiles 10 to 90)': 'RdNBR, mediana (percentiles 10 a 90)', 'References': 'Referencias',
@@ -493,6 +493,10 @@ RULES = {
 	                      'todos los pasos, sea cual sea la parte de la región que ven'),
 	                     (r'^steps left out where the valid pixels are less than (\S+) of those of the best step of the region$',
 	                      r'sin los pasos cuyos píxeles válidos son menos de \1 de los del mejor paso de la región')],
+	'Tide': [(r'^the cycle of 14\.77 days of the main lunar tide \(M2\), fitted to the daily values with the year and the season, taken out of '
+	          r'the yearly values in (\d+) of the (\d+) regions; from the images that see at least (\S+) of what the best one sees, (\d+) a year at least$',
+	          r'el ciclo de 14,77 días de la marea lunar principal (M2), ajustado a los valores diarios junto con el año y la estación, quitado de '
+	          r'los valores anuales en \1 de las \2 regiones; con las imágenes que ven al menos \3 de lo que ve la mejor, al menos \4 al año')],
 	'Common pixels': [(r'^each pixel minus its own mean of the reference \(of all the years, in the trends\) before averaging the '
 	                   r'region, plus the mean of the region$',
 	                   'cada píxel menos su propia media de la referencia (de todos los años, en las tendencias) antes de '

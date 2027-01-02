@@ -59,6 +59,13 @@ COLUMNS = {
 	                'hollow circle',
 	'observed': 'fraction (0 to 1) of the images of each pixel that the sum of the step adds, those left by the pixel '
 	            'filters: their mean over the feature',
+	'value_images': 'mean{u} of the same images with their tide: value is without it where tide_applied is 1',
+	'tide_applied': '1 where the cycle of 14.77 days of the tide was taken out of the yearly values of the feature; 0 where the '
+	                'images do not show it, or are too few',
+	'tide_r2_out': 'fraction of the variance of the images within the years (without the season) that the cycle of the tide predicts '
+	               'in images left out of the fit (0 or less: none)',
+	'tide_amplitude': 'amplitude of the cycle of the tide in the values{u}',
+	'tide': 'the tide taken out of the yearly values: m2, the main lunar tide, a cycle of 14.77 days in images of the same hour',
 	'min_coverage': 'the smallest coverage of a step with a value (the others have none)',
 	'series': 'which series: affected (the affected area), control (the control area) or difference (affected - control)',
 	'direction': 'the change of the variable after the event: decrease or increase (given, column direction_given, or '

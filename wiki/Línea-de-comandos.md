@@ -513,6 +513,14 @@ qué tendencias dejan de ser significativas. `--test mk-ar1` (también en `areas
 Con 20 años con datos o más, la tabla dice además si la tendencia cambia dentro del periodo, p. ej. una subida que se paró hace años:
 `change_year`, y la pendiente y su valor p hasta entonces y desde entonces (`slope_since`, `p_since`), con un aviso en palabras (ver [Conceptos](Conceptos#cambia-la-tendencia-dentro-del-periodo)).
 
+En una marisma, `--tide m2` (también en `series`, con `--step annual`) quita el ciclo de la marea de los valores anuales de
+Sentinel-2 o Landsat, si las imágenes lo muestran, y dice qué ha hecho (ver [Conceptos](Conceptos#mareas)). Aquí, las marismas de Santoña:
+
+```bash
+monitoreo trend WAVI --sensor Sentinel-2 --region '{"wdpa_id": 555523129}' --start 2017-07-01 --end 2026-09-30 --season 07-01 09-30 \
+    --where '[{"landcover": "CORINE", "year": 2018, "classes": [421, 423]}]' --tide m2 --csv marisma.csv
+```
+
 ¿Depende la tendencia de la altitud, o del uso del suelo? Con `--zones` (como en `monitoreo stats`), una tendencia por zona y una
 segunda tabla con la tendencia de la diferencia de cada año entre cada par, también en `fusion_differences.csv` (ver
 [Conceptos](Conceptos#tendencias-por-zonas-depende-la-tendencia-de-la-altitud)):

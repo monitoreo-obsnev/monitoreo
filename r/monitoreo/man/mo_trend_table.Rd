@@ -31,7 +31,8 @@ mo_trend_table(
   min_coverage = NULL,
   deseasonalize = FALSE,
   common_pixels = FALSE,
-  zones = NULL
+  zones = NULL,
+  tide = NULL
 )
 }
 \arguments{
@@ -199,6 +200,10 @@ it (Gelman & Stern 2006). The table has the area of each zone (zone_ha, and zone
 A zone under 1 \% of that area or under 30 pixels of the map of the zones stays in the table, but out of the pairs:
 its values are of few pixels, and each pair more makes the correction of the others stricter. A warning and the
 attribute small_zones name them; \code{all_pairs = TRUE} in the list compares them too.}
+
+\item{tide}{\code{"m2"}: the trends of the yearly values without the tide, for salt marshes and tidal flats (Sentinel-2 or
+Landsat, step \code{"annual"}, metric \code{"mean"}), as in \code{mo_time_series()}; not with \code{deseasonalize},
+\code{common_pixels} or \code{min_coverage}.}
 }
 \value{
 A data.frame (region, part (the part of the year as a number: the month, the 16-day period or 0 for

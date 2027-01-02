@@ -259,16 +259,16 @@ def catalog_modules(data, limit=LIMIT):
 
 
 def without_comments(text):
-	"""The JavaScript TEXT without its lines that are only a comment (//), a quarter of core.js: they do not fit in a file of
-	the repository of the app (LIMIT) with the rest. The comments after code stay."""
-	return re.sub(r'^[ \t]*//.*\n', '', text, flags=re.M)
+	"""The JavaScript TEXT without its lines that are only a comment (//), a quarter of core.js, nor the tabs its lines start
+	with (22 KB): they do not fit in a file of the repository of the app (LIMIT) with the rest. The comments after code stay."""
+	return re.sub(r'^\t+', '', re.sub(r'^[ \t]*//.*\n', '', text, flags=re.M), flags=re.M)
 
 
 def modules(repo=REPO, limit=LIMIT):
 	"""The files of the git repository REPO of the app in Earth Engine, {name: text}, from the catalog.js, core.js and
 	ui.js there are (without Earth Engine): app, the script published (ui.js, with the MonitorEO of the module core);
 	core, the module of core.js (the catalog filled from the modules of the catalog, then core.js without the lines that are
-	only a comment, which it exports as MonitorEO); and catalog_1, catalog_2..., the modules of the catalog (catalog_modules). Earth Engine refuses any file
+	only a comment nor its indentation, which it exports as MonitorEO); and catalog_1, catalog_2..., the modules of the catalog (catalog_modules). Earth Engine refuses any file
 	over 512 KiB (MAX_FILE), so each is in ASCII (with the \\u escapes of monitoreo_app.js) and of at most LIMIT bytes.
 	Each file requires the modules by their literal paths (REPO:core, REPO:catalog_1), as Earth Engine needs to bundle
 	them when it publishes the app. ValueError if a file does not fit in LIMIT."""

@@ -1247,6 +1247,16 @@
     });
   }
 
+  // The warning that part of the circle of R metres around the point P is land that the tide covers (mo.tideWarning), in the series and
+  // the trend of Sentinel-2 or Landsat: as landWarnings, and nothing if Earth Engine does not answer
+  function tideWarnings(p, c, r, metric) {
+    if (!(r > 0) || !mo.tideCounts(c.e, metric)) return Promise.resolve([]);
+    return evaluate(ee.Dictionary({tidal: ee.List([mo.tidalShare(c.spec, circleOf(p, r).geometry())])})).then(function (v) {
+      var w = mo.tideWarning(v.tidal[0]);
+      return w ? [w] : [];
+    }, function () { return []; });
+  }
+
   // quality landsat7 'fill': the steps of the computation C that take Landsat 7 over REGION (a geometry, or the features of
   // regionOf), of STEPS or its years, which mo.filled asks Earth Engine for; their warning, among those of C
   function filledFirst(c, region, steps, scale, crs) {
@@ -1379,11 +1389,15 @@
         }, progress, null, true, undefined, null, {left: Object.keys(partial.value)});  // with the coverage of each year, and the filter of the lowest one
     }); });
   }
-  // The computation F (value, series or trend) with the warning of the land of its circle (landWarnings), asked beside it
+  // The computation F (value, series or trend) with the warnings of the land of its circle (landWarnings) and, but for a value, of its
+  // tide (tideWarnings), asked beside it
+  var valueOnly = computeValue;
   function withLand(f) {
     return function (p, c, project, progress) {
       var result = f(p, c, project, progress);  // its errors first
-      var land = landWarnings(p, c, radiusFor(c.e, c.params.radius), c.params.metric);
+      var land = Promise.all([landWarnings, f === valueOnly ? function () { return []; } : tideWarnings].map(function (w) {
+        return w(p, c, radiusFor(c.e, c.params.radius), c.params.metric);
+      })).then(function (w) { return w[0].concat(w[1]); });
       return result.then(function (r) {
         return land.then(function (w) {
           r.warnings = r.warnings.concat(w);

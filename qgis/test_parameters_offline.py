@@ -431,6 +431,12 @@ assert call[1]['min_coverage'] == 0 and call[1]['common_pixels'] is True
 dock.min_coverage.setCurrentIndex(0)
 dock.common_pixels.setChecked(False)
 assert not {'min_coverage', 'common_pixels'} & set(dock.call_of('trend_table')[1])
+# without the tide, in the trend table and the series
+dock.tide.setChecked(True)
+call = roundtrip('trend_table', lambda: dock.tide.setChecked(False))
+assert call[1]['tide'] == 'm2'
+dock.tide.setChecked(False)
+assert 'tide' not in dock.call_of('trend_table')[1]
 seen = dock.landsat7.isEnabled()
 for box in (dock.landsat7, dock.landsat7_gap, dock.landsat7_fill):
 	box.setEnabled(True)

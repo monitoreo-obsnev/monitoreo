@@ -195,6 +195,9 @@ and with the ecoregions also a table of the hectares of each biome. See [Concept
   that year; a year needs half of the months with values), in the table and on each pixel of the map, so that a year
   with gaps in winter or summer is not biased (`deseasonalize` in the parameters; see
   [Concepts](Concepts#seasonal-trends-mann-kendall-and-sen)).
+  **Without the tide (yearly mean; Sentinel-2 and Landsat)**, also in **Time series** with an annual step, takes the cycle of the tide
+  out of the yearly values of a salt marsh or a tidal flat, if the images show it (`tide` in the parameters; see
+  [Concepts](Concepts#tides)). It computes each image, so it takes longer, and is not for the trend map nor the table by zones.
   **by the bands of Gradients** gives the **Trend table** of each band or land cover chosen in **Bands of**, in
   **Gradients**, and under it whether they differ: the trend of the yearly difference between each pair (see
   [Concepts](Concepts#trends-by-zones-does-the-trend-depend-on-the-elevation)).

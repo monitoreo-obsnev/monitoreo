@@ -1442,6 +1442,12 @@ mo_sf <- function(x, name = NULL) {
 #'   strata of elevation and aspect, and of their difference (region "affected - control"). It warns when the ring has
 #'   fewer than 30 pixels at the scale of the analysis (and stops without any), when its gap is smaller than the
 #'   pixel, and of the other fires of EFFIS inside it.
+#' @param tide \code{"m2"}, for salt marshes and tidal flats (Sentinel-2 or Landsat, step \code{"annual"}, metric \code{"mean"}):
+#'   the yearly values without the tide. These satellites pass at about the same hour, so the tide of their images goes round every
+#'   14.77 days, and the mean of a year depends on the tides of its clear images. That cycle is fitted to the daily values of
+#'   all the years, with the year and the season, and taken out of each image, only where it also predicts images left out of the fit (a
+#'   warning says where not, and why). The column value_images and the attributes tide (a data.frame: region, n, years, r2, r2_out,
+#'   amplitude, spread, applied) and tide_note say what was done.
 #' @return A data.frame (region, date, value, n_pixels, n_images, coverage, the fraction of the pixels of the region with
 #'   a valid value; partial, 1 in the incomplete steps, if there are any: a sum or the snow cover days with only a part of
 #'   their days, or any metric with a gap of the collection, less than 80 \% of its images; low_coverage, 1 in the steps
@@ -1490,7 +1496,8 @@ mo_time_series <- function(region, variable = NULL, sensor = NULL, start, end, s
                            where = NULL, image = NULL, band = NULL, band_reducer = NULL, band_scale = NULL,
                            band_offset = NULL, unit = NULL, doy = FALSE, chart = NULL, interannual = NULL,
                            other_variable = NULL, other_sensor = NULL, ylim = NULL, other_ylim = NULL,
-                           min_coverage = NULL, ring = NULL, other_metric = NULL, other_collection = NULL) {
+                           min_coverage = NULL, ring = NULL, other_metric = NULL, other_collection = NULL,
+                           tide = NULL) {
   check_data(variable, sensor, collection, image, band, band_scale, band_offset, unit, band_reducer = band_reducer)
   if (!is.null(other_variable) && grepl("/", other_variable, fixed = TRUE)) {
     stop("other_variable ", other_variable, ": the variable of the right axis is a variable of the catalog of ",
@@ -1504,7 +1511,7 @@ mo_time_series <- function(region, variable = NULL, sensor = NULL, start, end, s
                                 other_variable = other_variable, other_sensor = other_sensor,
                                 ylim = axis_range(ylim, "ylim"), other_ylim = axis_range(other_ylim, "other_ylim"),
                                 min_coverage = min_coverage, ring = ring, other_metric = other_metric,
-                                other_collection = other_collection)
+                                other_collection = other_collection, tide = tide)
   profiled <- !is.null(res$variables)  # the seasonal profile (doy with interannual or other_variable)
   df <- if (profiled) rows_df(res$profile) else rows_df(res$rows, series_columns)
   attr(df, "title") <- res$title
@@ -1515,6 +1522,8 @@ mo_time_series <- function(region, variable = NULL, sensor = NULL, start, end, s
   attr(df, "ylim") <- axis_numbers(res$ylim)  # with doy: the range of the y axis, if given (NULL: from the data)
   attr(df, "bars") <- isTRUE(res$bars)  # the snow cover days (metric days): a bar per step in mo_plot()
   attr(df, "ring") <- res$ring  # with ring: the hectares of both areas and the where that matches them
+  if (length(res$tide)) attr(df, "tide") <- rows_df(res$tide)
+  attr(df, "tide_note") <- res$tide_note
   if (profiled) {
     attr(df, "rows") <- rows_df(res$rows, series_columns)
     attr(df, "variables") <- as.character(unlist(res$variables))
@@ -3748,6 +3757,9 @@ mo_download_variables <- function(recipe, area, folder, layer = NULL, only = NUL
 #'   too often; with the few years of the satellites, \code{"hamed-rao"} and \code{"tfpw"} do not mend it. \code{"mk-ar1"}
 #'   needs 8 years. The table of \code{mo_trend_table()} has its p-value (p_ar1) and phi, how much a year depends on the one
 #'   before, whatever the test, with a warning when a significant trend is not so with it; the maps only have the test chosen. On a map, mk-ar1 takes 4 to 8 times as long as mk.
+#' @param tide \code{"m2"}: the trends of the yearly values without the tide, for salt marshes and tidal flats (Sentinel-2 or
+#'   Landsat, step \code{"annual"}, metric \code{"mean"}), as in \code{mo_time_series()}; not with \code{deseasonalize},
+#'   \code{common_pixels} or \code{min_coverage}.
 #' @param zones the trend of each zone of each feature instead, to know whether it depends on the elevation, the land
 #'   cover..., as in \code{mo_region_stats()}: the bands of a variable, e.g.
 #'   \code{list(variable = "ELEVATION", sensor = "Copernicus", breaks = c(2000, 2400))}, the classes of a categorical
@@ -3840,7 +3852,8 @@ mo_trend_table <- function(region, variable = NULL, sensor = NULL, start, end, s
                            stat = "mean", season = NULL, quality = NULL, scale = NULL, alpha = 0.05, test = "mk",
                            csv = NULL, chart = NULL, collection = NULL, where = NULL, image = NULL, band = NULL,
                            band_reducer = NULL, band_scale = NULL, band_offset = NULL, unit = NULL,
-                           min_coverage = NULL, deseasonalize = FALSE, common_pixels = FALSE, zones = NULL) {
+                           min_coverage = NULL, deseasonalize = FALSE, common_pixels = FALSE, zones = NULL,
+                           tide = NULL) {
   check_data(variable, sensor, collection, image, band, band_scale, band_offset, unit, band_reducer = band_reducer)
   zones <- as_zones(zones)
   res <- services()$trend_table(region, variable, sensor, start, end, step, metric, stat, season = season,
@@ -3848,10 +3861,11 @@ mo_trend_table <- function(region, variable = NULL, sensor = NULL, start, end, s
                                 collection = collection, where = where, image = image, band = band,
                                 band_reducer = band_reducer, band_scale = band_scale, band_offset = band_offset,
                                 unit = unit, min_coverage = min_coverage, deseasonalize = deseasonalize,
-                                common_pixels = isTRUE(common_pixels), zones = zones)
+                                common_pixels = isTRUE(common_pixels), zones = zones, tide = tide)
   df <- rows_df(res$rows)
   attr(df, "yearly") <- rows_df(res$yearly, series_columns)
-  for (k in c("zones_note", "regions_note", "differences_csv")) attr(df, k) <- res[[k]]
+  if (length(res$tide)) attr(df, "tide") <- rows_df(res$tide)
+  for (k in c("zones_note", "regions_note", "differences_csv", "tide_note")) attr(df, k) <- res[[k]]
   for (k in c("seasonal", "regional", "zone_differences", "small_zones", "region_differences")) if (length(res[[k]])) attr(df, k) <- rows_df(res[[k]])
   for (k in c("title", "unit", "ylabel", "scale", "csv", "chart")) attr(df, k) <- res[[k]]
   attr(df, "analysis") <- "trend_table"  # for mo_plot()

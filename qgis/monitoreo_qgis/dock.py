@@ -36,7 +36,8 @@ from . import deps
 
 deps.setup_path()
 from monitoreo import (areas, assets, breaks, catalog, categorical, classes, coverage, fire, landcover, maps,  # noqa: E402
-                       municipalities, parameters, perimeters, seas, sensors, services, steps, timeseries, trends)
+                       municipalities, parameters, perimeters, seas, sensors, services, steps, tides,
+                       timeseries, trends)
 from monitoreo import control as ring_control  # noqa: E402
 from monitoreo import variable as variables  # noqa: E402
 from monitoreo.publish import filtered, period_text  # noqa: E402
@@ -165,6 +166,7 @@ NO_VIEW_ZENITH = ('The view zenith angle is for the daily surface reflectance of
 MIN_COVERAGE = [('As each analysis: 80% of the best step', None), ('50% of the region', 0.5), ('80% of the region', 0.8),
                 ('Keep every step', 0)]
 # the analyses that compare steps, which can compare common pixels (common_pixels)
+TIDE = ('time_series', 'trend_table')  # those with the yearly values without the tide (tide)
 COMMON_PIXELS = ('anomalies', 'trend_table', 'compare_series', 'recovery_metrics')
 READ_HINT = ('Write the ID of an image or a collection of images of Earth Engine (e.g. IDAHO_EPSCOR/TERRACLIMATE) and '
              'press Read: its bands, units, licence and how to cite it')
@@ -214,7 +216,7 @@ DATA = ('variable', 'sensor', 'collection', 'ref', 'image', 'band', 'band_reduce
 # (the pixel filters after the right axis of the chart by day of the year: the view zenith angle is enabled by the
 # variable of either axis, so it is applied or reported with those of the parameters, not with those of the panel)
 FIELDS = ('variable', 'region', 'line', 'where', 'period', 'compare', 'season', 'step', 'ts_metric', 'stat',
-          'min_coverage', 'common_pixels', 'doy', 'doy_interannual', 'doy_other', 'ring', 'anomaly_reference', 'anomaly_threshold',
+          'min_coverage', 'common_pixels', 'tide', 'doy', 'doy_interannual', 'doy_other', 'ring', 'anomaly_reference', 'anomaly_threshold',
           'recovery_event', 'recovery_step', 'recovery_years', 'recovery_equilibrium', 'recovery_direction',
           'recovery_affected',
           'recovery_control', 'change_metric', 'change_direction', 'change_sort', 'change_min', 'change_duration',
@@ -1369,6 +1371,9 @@ def panel_fields(analysis, params):
 	if analysis in COMMON_PIXELS:
 		used.add('common_pixels')
 		field('common_pixels', bool(variables.truthy(p.get('common_pixels'))), 'common_pixels' in p)
+	if analysis in TIDE:
+		used.add('tide')
+		field('tide', p.get('tide'), 'tide' in p)
 	metrics = METRICS + (SUM_METRICS if has_sum(row) else [])
 	if analysis in ('time_series', 'compare_series', 'time_series_to_drive'):
 		take('step', choices=STEPS)
@@ -2389,6 +2394,11 @@ class MonitorEODock(QDockWidget):
 			   'before averaging the region'))
 		self.common_pixels.setChecked(False)
 		f.addRow('', info(self.common_pixels, HELP['common_pixels']))
+		self.tide = short_check(
+			tr('Without the tide (yearly mean)'),
+			tr('Without the tide: salt marshes and tidal flats, Sentinel-2 or Landsat, the mean of each year'))
+		self.tide.setChecked(False)
+		f.addRow('', info(self.tide, HELP['tide']))
 		# the control ring around the region (services.time_series and recovery_metrics with ring): its series, that of
 		# the region and their difference, with the pixels of the ring matched by strata of elevation and aspect
 		self.ring_on = short_check(tr('with a gap of'), tr('and its control ring: gap'))
@@ -2950,7 +2960,7 @@ class MonitorEODock(QDockWidget):
 		for d in (self.start, self.end, self.other_start, self.other_end):
 			d.dateChanged.connect(refresh)
 		checks = [self.compare_on, self.season_on, self.cloud_score, self.snow_ndsi, self.topographic, self.harmonize,
-		          self.landsat7, self.landsat7_gap, self.landsat7_fill, self.view_zenith, self.common_pixels, self.doy,
+		          self.landsat7, self.landsat7_gap, self.landsat7_fill, self.view_zenith, self.common_pixels, self.tide, self.doy,
 		          self.trend_alpha, self.trend_fdr, self.map_z, self.map_detrend, self.map_fdr, self.landcover_box] + list(self.filters.values()) + \
 			[c['on'] for c in self.where]
 		for c in checks:
@@ -3928,6 +3938,10 @@ class MonitorEODock(QDockWidget):
 		self.common_pixels.setChecked(bool(value))
 		return []
 
+	def put_tide(self, value, given, name):
+		self.tide.setChecked(bool(tides.check(value)))
+		return []
+
 	def put_doy(self, value, given, name):
 		if value and not self.doy.isEnabled():  # the annual step: one value per year has no days of the year
 			return [missing(name, value, self.doy.toolTip())] if given else []
@@ -4691,6 +4705,10 @@ class MonitorEODock(QDockWidget):
 		return dict({} if least is None else {'min_coverage': least},
 		            **({'common_pixels': True} if common and self.common_pixels.isChecked() else {}))
 
+	def tide_args(self):
+		"""{'tide': 'm2'} with Without the tide checked (the time series and the trend table), else {}."""
+		return {'tide': tides.TIDES[0]} if self.tide.isChecked() else {}
+
 	def snow_ndsi_enabled(self, v=None):
 		"""The check box of the snow by its NDSI, enabled for the variables of the catalog of Sentinel-2 and Landsat with
 		the snow filter checked, not for those with fixed filters nor those that measure water (sensors.snow_ndsi_of)."""
@@ -5288,6 +5306,9 @@ class MonitorEODock(QDockWidget):
 			raise ValueError('The control ring is for the time series of the region, not the comparison of two periods: '
 			                 'uncheck Compare with or Control ring')
 		if other:
+			if self.tide.isChecked():
+				raise ValueError('Without the tide is for the time series of the whole period, not the comparison of two periods: '
+				                 'uncheck one of them')
 			if step not in trends.STEPS:
 				raise ValueError('To compare periods, choose the step Monthly, 16 days or Annual')
 			return 'compare_series', dict(region=region, **var, other_start=other[0], other_end=other[1], step=step,
@@ -5311,7 +5332,7 @@ class MonitorEODock(QDockWidget):
 			# harmonize is only there as false (unchecked): kept, as services._other_spec passes it on to the right axis
 			var = dict(var, quality=quality)
 		return 'time_series', dict(region=region, **var, step=step, metric=metric, stat=stat, doy=doy, **profile,
-		                           **self.coverage_args(), **self.ring_args())
+		                           **self.coverage_args(), **self.ring_args(), **self.tide_args())
 
 	def control_args(self, region):
 		"""{'affected', 'control'}: the names of two features of the layer of REGION (Region → Layer, by its field of
@@ -5697,7 +5718,7 @@ class MonitorEODock(QDockWidget):
 		region, var = self.region(), self.variable_args()
 		return 'trend_table', dict(region=region, **var, step=self.trend_step.currentData(),
 		                           metric=self.trend_metric.currentData(), test=self.trend_test.currentData(),
-		                           stat=self.stat.currentData(), **self.coverage_args(common=True), **self.deseasonalize_args(),
+		                           stat=self.stat.currentData(), **self.coverage_args(common=True), **self.deseasonalize_args(), **self.tide_args(),
 		                           **({'zones': self.zones_args()} if self.trend_zones.isChecked() else {}))
 
 	def deseasonalize_args(self):
