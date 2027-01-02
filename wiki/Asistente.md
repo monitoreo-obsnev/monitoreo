@@ -354,7 +354,7 @@ Escribe en la caja de abajo (Enter para enviar, Shift+Enter para otra línea) o 
 - *"Severidad del incendio de agosto de 2023 en el Parque Nacional del Teide con el RdNBR de Sentinel-2 y las clases de
   Miller y Thode"* (un año después del incendio, en la misma época; ver
   [Conceptos](Conceptos#rdnbr-dnbr-relativo-miller-y-thode-2007))
-- *"Severidad del incendio de agosto de 2023 en el Teide y su perímetro; después, el NDVI de los dos años siguientes
+- *"Severidad del incendio de agosto de 2023 en el Teide y su perímetro; después, el NBR de los dos años siguientes
   dentro de lo quemado"* (el perímetro queda como área de estudio `burned_area_<n>`, en **Study areas**, y su
   GeoPackage en la tarjeta del resultado; ver [Conceptos](Conceptos#perímetro-de-la-superficie-quemada))
 - *"Replica el análisis del informe de seguimiento 2023 en el área de estudio parcelas"* (con el informe subido con
@@ -406,6 +406,14 @@ ella responde sobre lo que pasa ahora.
 
 **¿Y con la mediana?** La tendencia anual se calcula con la media de las imágenes de cada año y también con la mediana. Si el resultado cambia, la línea
 clave lo dice: *«... y cambia de signo con la mediana de cada año (-0,000542 por año, p = 0,86)»*, y el asistente recibe el aviso (ver [Conceptos](Conceptos#depende-la-tendencia-de-la-métrica-de-cada-año)).
+
+**¿Se ha recuperado?** Debajo de una recuperación tras un incendio u otra perturbación, la línea clave da la caída, el tiempo de recuperación y la
+parte recuperada de la diferencia entre la zona afectada y su control: *«Resultado 1: NBR, diferencia entre la zona afectada y su
+control: impacto -0,25 (-28,7 MAD); no ha vuelto a su intervalo de referencia en 13,9 años; 93,9 % del impacto recuperado en 2026
+(entre el 55,5 y el 93,9 % en los 3 últimos años)»*. La parte recuperada es la de un solo año, y puede variar mucho de un año a otro: por eso,
+en una serie anual, la línea da también el rango de los tres últimos años si difieren en 10 puntos o más. Un 90 % no es una recuperación mientras la serie siga fuera de su intervalo. Si la referencia
+tiene menos de 3 años con datos, o no varía, la línea dice que no se puede saber. Ver
+[Conceptos](Conceptos#recuperación-tras-una-perturbación).
 
 **¿Depende la tendencia de la altitud, o del uso del suelo?** Pregúntalo con esas palabras: el asistente calcula la tendencia de
 cada franja y la de la diferencia de cada año entre ellas, y la página escribe debajo de la respuesta si son distintas. Que
@@ -989,12 +997,19 @@ tanto. En su ventana, cerrarla cierra el asistente (si está calculando, antes p
 
 ### Recuperación tras una perturbación
 
-Pregunta por la severidad y la recuperación tras un incendio, una helada o un alud: «¿Cuánto tardó en recuperarse el
-NDVI tras el incendio de Lanjarón de septiembre de 2005? Compáralo con un anillo de control alrededor». El asistente
+Pregunta por la severidad y la recuperación tras un incendio, una helada o un alud: «¿Se ha recuperado el
+pinar que ardió en Lanjarón en septiembre de 2005? Compáralo con un anillo de control alrededor». El asistente
 calcula la serie del área afectada, la de su control y su diferencia, con las métricas de Marcos et al. (2023): la
 caída, el impacto y los tiempos hasta la inflexión, la recuperación y el nuevo equilibrio (`recovery_metrics`); y, si lo
 pides, el mapa de la recuperación en cada píxel (`recovery_map`) o el anillo de control como fichero (`control_ring`).
 Si la región es un incendio de EFFIS, deja fuera del anillo los demás incendios de EFFIS y dice cuáles.
+
+Para un **bosque o un matorral** quemado o talado, el asistente usa el **NBR** de Landsat, un valor por año en los meses secos, y después
+ofrece el NDVI como segunda vista. El NDVI sube con cualquier cubierta verde, también con hierba, y suele volver antes que el dosel. Si
+pides el NDVI, lo calcula, y avisa de que por sí solo no dice si el bosque se ha recuperado. En un pastizal o un cultivo, o tras una
+helada, el NDVI es el índice adecuado. El porqué, con sus referencias, está en
+[Conceptos](Conceptos#recuperación-tras-una-perturbación).
+
 Antes de elegir un periodo, «¿cuántas imágenes de Landsat hay cada verano de los años noventa en el parque?» le hace
 contar las imágenes y las observaciones válidas (`image_count`). Ver
 [Conceptos](Conceptos#recuperación-tras-una-perturbación).
