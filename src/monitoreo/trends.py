@@ -1372,6 +1372,80 @@ def change_warning(rows, alpha=0.05, unit=None, season=None):
 	        + (f'. About {max(1, round(tested * alpha))} of the {tested} trends tested may seem to change by chance' if tested * alpha >= 0.5 else ''))
 
 
+METRIC_COLUMNS = ('other_metric', 'slope_other', 'p_other')  # of a row whose trend was also computed with the other metric
+OTHER_METRIC = {'mean': 'median', 'median': 'mean', 'p50': 'mean'}  # the two usual summaries of the images of a year
+
+
+def other_metric(metric):
+	"""The metric with which the trend of the yearly METRIC is compared (OTHER_METRIC), or None: a maximum or a total has none."""
+	return OTHER_METRIC.get(str(metric).strip().lower())
+
+
+def metric_columns(rows, others, metric):
+	"""The trends ROWS (trend_rows) with METRIC_COLUMNS: the METRIC of OTHERS, the trends of the same regions and parts with it,
+	and their slope and p-value."""
+	by = {(r['region'], r['part']): r for r in others}
+	return [dict(r, other_metric=metric, slope_other=o.get('slope'), p_other=o.get('p_value'))
+	        for r in rows for o in [by.get((r['region'], r['part']), {})]]
+
+
+def metric_differs(row, alpha=0.05):
+	"""Whether the trend ROW depends on the metric of each year (METRIC_COLUMNS), at ALPHA: 'sign' (the slopes have opposite signs and
+	one of them at least is significant), 'significance' (only one is significant, without a change of sign) or None."""
+	p, other = row.get('p_value'), row.get('p_other')
+	if p is None or other is None or row.get('slope') is None or row.get('slope_other') is None:
+		return None
+	yes = (p < alpha) + (other < alpha)
+	if yes and row['slope'] * row['slope_other'] < 0:
+		return 'sign'
+	return 'significance' if yes == 1 else None
+
+
+def p_near(p, alpha=0.05):
+	"""P in words, with the digits that tell it from ALPHA: p = 0.032, p < 0.001, and p = 0.0496, not 0.05."""
+	if p < 0.001 <= alpha:
+		return 'p < 0.001'
+	for digits in range(2, 8):
+		text = f'{p:.{digits}g}'
+		if p == alpha or (float(text) != alpha and (float(text) < alpha) == (p < alpha)):
+			break
+	return f'p = {text}'
+
+
+def metric_warning(rows, metric, alpha=0.05, unit=None):
+	"""The warning of the trends ROWS (trend_rows with metric_columns) of the yearly METRIC that depend on it (metric_differs), or
+	None. A change of sign and a mere crossing of ALPHA are not the same: in simulations (10 and 30 years, 4 and 15 images a year, some
+	with low outliers), with the same trend in both metrics, only one of them was significant in up to a quarter of the series, above all
+	with trends that the test barely sees, and the slopes of the significant ones had opposite signs in 0.2 % or less."""
+	unit = (unit or '').strip('[]').replace('unitless', '')
+	per = f"{f' {unit}' if unit else ''} per year"
+	several = len({r['region'] for r in rows}) > 1
+	mine = 'median' if other_metric(metric) == 'mean' else 'mean'
+	out = []
+
+	def said(found):
+		each = []
+		for r in found[:3]:
+			name = ' '.join(([str(r['region'])] if several else []) + ([r['label']] if r['part'] else []))
+			each.append(f"{f'{name}: ' if name else ''}{mine} {_signed(r['slope'])}{per} ({p_near(r['p_value'], alpha)}), "
+			            f"{r['other_metric']} {_signed(r['slope_other'])}{per} ({p_near(r['p_other'], alpha)})")
+		return '; '.join(each) + (f'; and {len(found) - 3} more' if len(found) > 3 else '')
+	of = f' (in %d of {len(rows)} trends)' if len(rows) > 1 else ''
+	sign = [r for r in rows if metric_differs(r, alpha) == 'sign']
+	if sign:
+		out.append(f'the sign of the slope depends on how the images of each year are summarized{of and of % len(sign)}: {said(sign)}. A slope '
+		           f'with p >= {alpha:g} is not a trend the other way, but the significant one rests on that choice: some images of each year '
+		           '(clouds, haze, the tide, a flood) or their dates may make it. Do not take it as a change of the region before looking at '
+		           'the values of each year and each day')
+	near = [r for r in rows if metric_differs(r, alpha) == 'significance']
+	if near:
+		out.append(f'the trend is significant (p < {alpha:g}) with only one of the two summaries of the images of each year, without a change of '
+		           f'sign{of and of % len(near)}: {said(near)}. This is weak evidence, not a contradiction: two summaries of the same trend often '
+		           'differ so by chance, above all if it is weak (up to a quarter of the series of our simulations). Give both, and do not '
+		           'choose the metric by its p-value')
+	return '. '.join([out[0], out[1][0].upper() + out[1][1:]] if len(out) > 1 else out) or None
+
+
 def ar1_warning(rows, alpha=0.05, test='mk'):
 	"""The warning of the trends ROWS (trend_rows) significant with TEST at ALPHA that are not with mk-ar1, and of those
 	significant with both whose phi is above AR1_HIGH; or None."""

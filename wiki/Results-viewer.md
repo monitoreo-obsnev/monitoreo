@@ -122,7 +122,7 @@ the PNOA orthophoto.
   [Concepts](Concepts#seasonal-profile-of-one-or-two-variables)). Its table and its CSV are the profile: a row per
   region, variable and step of the year, with the years with a value (`n_years`).
 - **The card of a trend** of the year: its slope, its p-value and, if it is significant, whether it also is when each year
-  depends on the one before (the p-value of MK-AR1; see [Concepts](Concepts#autocorrelated-yearly-values-mk-ar1-hamed-rao-and-tfpw)).
+  depends on the one before (the table also has the trend with the [other metric](Concepts#does-the-trend-depend-on-the-metric-of-each-year) of each year; the p-value of MK-AR1; see [Concepts](Concepts#autocorrelated-yearly-values-mk-ar1-hamed-rao-and-tfpw)).
 - **One chart per table**: the time series (with the Sen lines of their trends, also those of each part of the period where a trend changes within it, which a note says in words, and, if they are long, an overview to
   choose the years), the trends of each month (the significant ones in color), the trends of a single part of the year
   (in figures), the comparison of two periods with its difference (with an annual step, the value of each year

@@ -169,6 +169,11 @@ class TrendChangeWarning(DataDatesWarning):
 	DataDatesWarning, so that the tools show it with the warnings of the periods."""
 
 
+class MetricWarning(DataDatesWarning):
+	"""A trend depends on the metric of each year, the mean or the median (see trends.metric_warning), or that could not be
+	checked: a DataDatesWarning, so that the tools show it with the warnings of the periods."""
+
+
 class FewPixelsWarning(DataDatesWarning):
 	"""A region covers few pixels of coarse data, as those of the climate (see timeseries.few_pixels): a
 	DataDatesWarning, so that the tools show it with the warnings of the periods."""
@@ -500,15 +505,40 @@ class Notes:
 		return '; '.join(texts) or None
 
 
+class Quiet(Notes):
+	"""Notes of a computation made only to check another one, whose warnings are already given: it gives none."""
+
+	def warn(self, message):
+		return False
+
+
 _notes = contextvars.ContextVar('monitoreo_coverage_notes', default=None)
 _label = contextvars.ContextVar('monitoreo_coverage_label', default='')  # the start of the warnings (see labelled)
+
+
+def apart():
+	"""New Notes for a computation inside another one; Quiet inside a Quiet one."""
+	return Quiet() if isinstance(_notes.get(), Quiet) else Notes()
+
+
+@contextlib.contextmanager
+def silent():
+	"""While it lasts, no warning is shown: its caller has given them, or gives them later. Nothing to do inside Quiet, whose
+	computation runs in another thread: warnings.catch_warnings changes the filters of the whole process, and two threads that
+	enter it at once may leave them all ignored for good."""
+	if isinstance(_notes.get(), Quiet):
+		yield
+		return
+	with warnings.catch_warnings():
+		warnings.simplefilter('ignore')
+		yield
 
 
 @contextlib.contextmanager
 def collect():
 	"""Note, while it lasts, the warnings of the periods (check) and the data of the values (used) of a call of the
 	services: yields its Notes. A call inside another notes them for both."""
-	notes = Notes()
+	notes = apart()
 	token = _notes.set(notes)
 	try:
 		yield notes
@@ -1632,16 +1662,15 @@ def _losses(spec, name, region, steps, scale=None):
 	from . import timeseries
 	days = sum((dt.date.fromisoformat(b) - dt.date.fromisoformat(a)).days for a, b in steps or [])
 	if region is not None and 0 < days <= LOSS_DAYS and removable(spec):
-		apart = _notes.set(Notes())  # the images again: their own warnings are already given
+		before = _notes.set(apart())  # the images again: their own warnings are already given
 		try:
-			with warnings.catch_warnings():
-				warnings.simplefilter('ignore')
+			with silent():
 				lost = timeseries.filter_losses(spec, region, steps, scale).get(name, {})
 			return lost if 'now' in lost and 'none' in lost else None
 		except Exception:  # e.g. too many pixels for one request
 			return None
 		finally:
-			_notes.reset(apart)
+			_notes.reset(before)
 	return None
 
 

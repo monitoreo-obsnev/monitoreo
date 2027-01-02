@@ -325,7 +325,7 @@
 			trendZonesNone: 'Ningún píxel de la región está en esas franjas: elige otras en Gradientes.',
 			regionDifferences: 'Diferencia entre las regiones (tendencia de la diferencia de cada año)', regionPair: 'Regiones (la primera menos la segunda)',
 			zoneDifferences: 'Diferencia entre las zonas (tendencia de la diferencia de cada año)', zonePair: 'Zonas (la primera menos la segunda)',
-			pAdjusted: 'p corregida (Holm)', zonesProgress: 'Zona %s de %s: ',
+			pAdjusted: 'p corregida (Holm)', zonesProgress: 'Zona %s de %s: ', checkingMetric: 'Comprobando si la tendencia depende de la métrica de cada año…',
 			deseasonalizeNote: 'El valor de cada año es la media de los meses de la climatología más la anomalía media de ' +
 				'sus meses: cada mes pesa lo mismo (no pesan más los meses con más imágenes despejadas, como el verano de ' +
 				'la LST). Un año necesita la mitad de los meses con valor.',
@@ -859,7 +859,7 @@
 			trendZonesNone: 'No pixel of the region is in those bands: choose others in Gradients.',
 			regionDifferences: 'Difference between the regions (trend of the yearly difference)', regionPair: 'Regions (the first minus the second)',
 			zoneDifferences: 'Difference between the zones (trend of the yearly difference)', zonePair: 'Zones (the first minus the second)',
-			pAdjusted: 'corrected p (Holm)', zonesProgress: 'Zone %s of %s: ',
+			pAdjusted: 'corrected p (Holm)', zonesProgress: 'Zone %s of %s: ', checkingMetric: 'Checking whether the trend depends on the metric of each year…',
 			deseasonalizeNote: 'The value of each year is the mean of the months of the climatology plus the mean ' +
 				'anomaly of its months: every month weighs the same (the months with more clear images, as the summer of ' +
 				'the LST, do not weigh more). A year needs half of the months with a value.',
@@ -4990,12 +4990,18 @@
 	// (REFERENCE: only in a comparison, the spec whose years give the mean of each pixel on common pixels; in a trend, S itself.
 	// The filter of the lowest step of a comparison is asked for with both periods at once, compareSeries)
 	// (ZONE: {regions, progress}, the features of a zone of the trend table, in place of those of the region, and its text)
-	function seasonalSeries(s, step, metric, id, done, reference, zone) {
+	// BESIDE: {series: mo.besideSeries(), metric}, to ask for the values of another metric at the same time.
+	function seasonalSeries(s, step, metric, id, done, reference, zone, beside) {
 		if (step === 'daily') throw new Error(t('dailyCompare'));
 		var sbins = mo.seasonalBins(s, step), left = mo.partialStarts(s, sbins, metric, step);  // incomplete totals, left out
 		var steps = sbins.map(function (b) { return [b[2], b[3]]; });
 		var common = mo.checkCommon(state.commonPixels, state.stat, step) ?
 			mo.commonParts(mo.withMetric(s, metric), mo.withMetric(reference || s, metric), step) : null;
+		if (beside) {
+			var red = mo.withMetric(s, beside.metric);
+			beside.series.add(red, zone ? zone.regions : state.region, zone ? 2 : state.info.n, beside.metric, state.stat,
+				mo.autoScale(mo.entryOf(s), state.info.area), state.info.crs, state.info.area, steps, sbins, common ? mo.commonParts(red, red, step) : null);
+		}
 		fetchSeries(s, metric, steps, id, function (rows, scale) {
 			mo.withNotes(runNotes, function () { rows = mo.withParts(rows, sbins, left, s); });
 			done(rows, scale, steps);
@@ -5006,7 +5012,7 @@
 	// seasonalSeries of S in each zone of Gradients of each feature (services.trend_table with zones): done(the rows with
 	// feature, zone, zone_label, zone_from and zone_to, the region named with both, scale). VALUES(spec, rows, steps): the
 	// rows of a zone that count
-	function zonedSeries(s, step, metric, id, values, done) {
+	function zonedSeries(s, step, metric, id, values, done, beside) {
 		var of, cover, scale = mo.autoScale(mo.entryOf(s), state.info.area);
 		if (state.zoneCover) {
 			cover = mo.landcoverMapOf({landcover: state.zoneCover, year: state.zoneYear});
@@ -5063,7 +5069,7 @@
 							});
 							out = out.concat(rows);
 							next(i + 1);
-						}, null, {regions: regions, progress: fmt(t('zonesProgress'), i + 1, legend.length)});
+						}, null, {regions: regions, progress: fmt(t('zonesProgress'), i + 1, legend.length)}, beside);
 					}
 				})(fc, error);
 			});
@@ -5317,13 +5323,26 @@
 			yearly = seenRows(mo.withMetric(spec, state.trendMetric), yearly, steps, unitStep, true);
 			return yearly;
 		}
-		if (zoned) zonedSeries(s, unitStep, state.trendMetric, id, values, shown);
+		// the trend with the other usual metric too, to know whether it depends on that choice (services._checked_metric)
+		var other = mo.checkedMetric(s, state.trendMetric, step), beside = other && {series: mo.besideSeries(), metric: other};
+		function shown(yearly, scale, small) {
+			if (!beside) return drawn(yearly, scale, small, null);
+			message(t('checkingMetric'));
+			beside.series.done(function (found, error) {
+				guardedAsync(id, function () {
+					if (!found) mo.withNotes(runNotes, function () { mo.noteWarning(mo.otherMetricFailed(other, error, state.lang)); });
+					drawn(yearly, scale, small, found);
+				})(true);
+			});
+		}
+		if (zoned) zonedSeries(s, unitStep, state.trendMetric, id, values, shown, beside);
 		else {
 			seasonalSeries(s, unitStep, state.trendMetric, id, function (yearly, scale, steps) {
 				shown(values(s, yearly, steps), scale);
-			});
+			}, null, null, beside);
 		}
-		function shown(yearly, scale, small) {
+		function drawn(yearly, scale, small, found) {
+			var units = yearly;  // (deseasonalize: the months)
 			var of = {}, differences = zoned ? mo.zoneDifferences(yearly.filter(function (r) { return r.compared; }), step, first, state.lang, null, null, test, des) :
 				mo.regionDifferences(yearly, step, first, state.lang, null, null, test, des);  // a place and its control
 			yearly.forEach(function (r) { of[r.region] = r; });
@@ -5335,6 +5354,7 @@
 				['feature', 'zone', 'zone_label', 'zone_from', 'zone_to', 'zone_ha', 'zone_percent'].forEach(function (k) { r[k] = of[r.region][k]; });
 			}
 			var rows = mo.trendRows(yearly, step, first, state.lang, null, null, test);
+			if (found) mo.otherMetricRows(rows, found, units, other, step, first, test, des);
 			var features = zoned ? yearly.map(function (r) { return r.feature; }).filter(function (f, i, all) {
 				return all.indexOf(f) === i;
 			}).sort() : [];
@@ -5346,14 +5366,14 @@
 			}
 			var unit = unitText(e, state.trendMetric, null, state.stat);
 			mo.withNotes(runNotes, function () {
-				[mo.testWarning(test, state.lang), mo.ar1Warning(rows, null, test, state.lang),
+				[mo.testWarning(test, state.lang), found ? mo.metricWarning(rows, state.trendMetric, null, unit, state.lang) : null, mo.ar1Warning(rows, null, test, state.lang),
 					mo.changeWarning(rows, null, unit, s.season, state.lang), zoned ? mo.zonesAr1Warning(differences, null, state.lang) : null,
 					zoned ? mo.smallZonesWarning(small.filter(function (r) { return !r.compared; }), state.lang) : null,
 					zoned ? mo.smallZonesWarning(small.filter(function (r) { return r.compared; }), state.lang) : null].forEach(function (w) { if (w) mo.noteWarning(w); });
 			});
 			var changes = rows.some(function (r) { return mo.changeLine(r, r.change_year) !== null; });
 			var cols = [t('part'), 'n', 'τ', 'Z', 'p', t('significantShort'), 'p (MK-AR1)', 'φ', unit ? 'Sen (' + unit + '/' +
-				(state.lang === 'es' ? 'año' : 'year') + ')' : 'Sen'].concat(extra ? [extra[0]] : [])
+				(state.lang === 'es' ? 'año' : 'year') + ')' : 'Sen'].concat(extra ? [extra[0]] : []).concat(found ? ['Sen (' + metricName(other).toLowerCase() + ')', 'p (' + metricName(other).toLowerCase() + ')'] : [])
 				.concat(changes ? [t('changesAbout'), t('senUntil'), t('pUntil'), t('senSince'), t('pSince'), t('orStep')] : []);
 			var regions = regionsOf(rows);
 			var named = zoned || regions.length > 1;
@@ -5361,7 +5381,7 @@
 			if (named) cols.unshift(t(zoned && features.length < 2 ? 'zoneBand' : 'region'));
 			var table = [cols].concat(rows.map(function (r) {
 				var c = [r.label, r.n, num(r.tau, 3), num(r.z, 3), num(r.p_value, 3), r.significant ? t('yes') : t('no'),
-					num(r.p_ar1, 3), num(r.phi, 2), num(r.slope, 3)].concat(extra ? [num(r[extra[1]], 3)] : [])
+					num(r.p_ar1, 3), num(r.phi, 2), num(r.slope, 3)].concat(extra ? [num(r[extra[1]], 3)] : []).concat(found ? [num(r.slope_other, 3), num(r.p_other, 3)] : [])
 					.concat(!changes ? [] : mo.changeLine(r, r.change_year) === null ? ['', '', '', '', '', ''] :
 						[mo.yearName(r.change_year, s.season), num(r.slope_until, 3), num(r.p_until, 3), num(r.slope_since, 3), num(r.p_since, 3),
 							r.step_year === null ? '' : mo.yearName(r.step_year, s.season)]);
@@ -5402,7 +5422,7 @@
 			widgets.push(csvWidget(rows, (zoned ? ['region', 'feature', 'zone', 'zone_label', 'zone_from', 'zone_to', 'zone_ha', 'zone_percent'] : ['region'])
 				.concat(['key', 'label', 'n', 'tau', 'z', 'p_value', 'significant', 'slope', 'intercept', 'first_year', 'last_year',
 					'n_ratio', 'r1', 'p_ar1', 'phi', 'p_change', 'change_year', 'slope_until', 'p_until', 'value_until', 'slope_since',
-					'p_since', 'value_since', 'step_year']), name, e));
+					'p_since', 'value_since', 'step_year']).concat(found ? ['other_metric', 'slope_other', 'p_other'] : []), name, e));
 			show(widgets);
 			showPart(parts[0]);
 		}

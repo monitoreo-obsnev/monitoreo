@@ -181,7 +181,8 @@ and with the ecoregions also a table of the hectares of each biome. See [Concept
   slope, τ, Z, p-value, initial value or years with data), with the **Colour range** of **Map**: the slope and Z,
   symmetric around 0; τ (−1 to 1) and the p-value (0 to 0.1), with fixed colours. The table also gives p (MK-AR1),
   the p-value corrected if each year depends on the one before, and φ, how much it does, with a warning if a trend stops being
-  significant; and, with 20 years with data or more, whether the trend changes within the period (**changes about**, and the slope **until then** and
+  significant; with the annual step, the trend with the other metric of each year, the median if you chose the mean or the reverse, with a warning if
+  [the result changes](Concepts#does-the-trend-depend-on-the-metric-of-each-year); and, with 20 years with data or more, whether the trend changes within the period (**changes about**, and the slope **until then** and
   **since then**, drawn in the chart; see [Concepts](Concepts#does-the-trend-change-within-the-period)). **Test**: Mann-Kendall, or corrected for the autocorrelation of the yearly values, MK-AR1 (the one we recommend),
   Hamed-Rao or TFPW (see
   [Concepts](Concepts#autocorrelated-yearly-values-mk-ar1-hamed-rao-and-tfpw)). **Only pixels with a significant trend

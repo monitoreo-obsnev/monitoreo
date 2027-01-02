@@ -124,7 +124,7 @@ sobre la ortofoto (`basemap: pnoa`) es su primer mapa sobre la ortofoto del PNOA
   región cuando hay varias (ver [Conceptos](Conceptos#perfil-estacional-de-una-o-dos-variables)). Su tabla y su CSV son
   el perfil: una fila por región, variable y paso del año, con los años con valor (`n_years`).
 - **La ficha de una tendencia** anual: su pendiente, su valor p y, si es significativa, si lo sigue siendo cuando cada año
-  depende del anterior (el valor p de MK-AR1; ver
+  depende del anterior (la tabla trae también la tendencia con la [otra métrica](Conceptos#depende-la-tendencia-de-la-métrica-de-cada-año) de cada año; el valor p de MK-AR1; ver
   [Conceptos](Conceptos#valores-anuales-autocorrelacionados-mk-ar1-hamed-rao-y-tfpw)).
 - **Un gráfico por cada tabla**: las series temporales (con las rectas de Sen de sus tendencias, también las de cada parte del periodo cuando una tendencia cambia dentro de él, que una nota dice con palabras, y, si son largas, una
   vista general para elegir los años), las tendencias de cada mes (en color las significativas), las tendencias de

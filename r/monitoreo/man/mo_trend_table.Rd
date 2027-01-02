@@ -31,7 +31,8 @@ mo_trend_table(
   min_coverage = NULL,
   deseasonalize = FALSE,
   common_pixels = FALSE,
-  zones = NULL
+  zones = NULL,
+  check_metric = NULL
 )
 }
 \arguments{
@@ -199,6 +200,11 @@ it (Gelman & Stern 2006). The table has the area of each zone (zone_ha, and zone
 A zone under 1 \% of that area or under 30 pixels of the map of the zones stays in the table, but out of the pairs:
 its values are of few pixels, and each pair more makes the correction of the others stricter. A warning and the
 attribute small_zones name them; \code{all_pairs = TRUE} in the list compares them too.}
+
+\item{check_metric}{with \code{step = "annual"} and the metric mean or median, compute the trend with the other of the two
+  too, to know whether it depends on that choice (columns other_metric, slope_other and p_other, and a warning if the sign or the
+  significance changes). \code{NULL} (default): for the satellite variables of the catalog, not for the climate data nor the data
+  given by their ID, which may be totals; \code{TRUE}: for those too; \code{FALSE}: never (half of the computation).}
 }
 \value{
 A data.frame (region, part (the part of the year as a number: the month, the 16-day period or 0 for
@@ -207,7 +213,7 @@ A data.frame (region, part (the part of the year as a number: the month, the 16-
   20 years with data or more, whether the slope changes within the period, e.g. a rise that stopped years ago: p_change (the p-value of that change,
   Beaulieu et al. 2024) and, below \code{alpha}, change_year (about when, the last year before it), slope_until, p_until, slope_since and p_since (Sen's slope
   and its p-value up to that year and after it) and value_until and value_since (those lines in change_year), and step_year (the first year after an abrupt step that fits at least as well), with a
-  warning that says it in words) with the attributes yearly (the yearly values, which \code{mo_plot()} draws with the line of each trend), chart and the attributes title, unit, ylabel (title of
+  warning that says it in words, and other_metric, slope_other and p_other (see \code{check_metric})) with the attributes yearly (the yearly values, which \code{mo_plot()} draws with the line of each trend), chart and the attributes title, unit, ylabel (title of
   the y axis of the chart), scale, csv, references and credits (see \code{mo_references()}), and seasonal and
   regional: data.frames of the seasonal Kendall test of each region over the parts of a monthly or 16-day step
   (Hirsch et al. 1982; z_corrected and p_corrected with the covariance of the parts, Hirsch & Slack 1984) and of the

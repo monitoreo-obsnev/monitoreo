@@ -203,6 +203,9 @@ STATS = {'mean': 'mean', 'median': 'median', 'min': 'minimum', 'max': 'maximum',
 TREND_CHANGE = [('change_year', 'Changes about'), ('slope_until', "Sen's slope until then{uy}"), ('p_until', 'p-value until then'),
                 ('slope_since', "Sen's slope since then{uy}"), ('p_since', 'p-value since then'), ('step_year', 'Or a step in')]
 
+# the trend with the other metric of each year (trends.metric_columns): only in the tables that have it
+TREND_METRIC = [('other_metric', 'Other metric'), ('slope_other', "Sen's slope with it{uy}"), ('p_other', 'p-value with it')]
+
 TABLES = {
 	'time_series': (('rows',), [('region', 'Region'), ('date', 'Date'), ('value', 'Value{u}'),
 	                            ('n_images', 'Images'), ('n_pixels', 'Valid pixels')]),
@@ -229,12 +232,12 @@ TABLES = {
 	'trend_table': (('trends', 'rows'), [('region', 'Region'), ('label', 'Part of the year'), ('n', 'Years'),
 	                                     ('slope', "Sen's slope{uy}"), ('tau', "Kendall's τ"),
 	                                     ('p_value', 'p-value'), ('significant', 'Significant'),
-	                                     ('p_ar1', 'p-value (MK-AR1)'), ('phi', 'φ'), *TREND_CHANGE]),
+	                                     ('p_ar1', 'p-value (MK-AR1)'), ('phi', 'φ'), *TREND_METRIC, *TREND_CHANGE]),
 	# trend_table with zones: the trend of each zone, and of the difference between each pair of them
 	'trend_table_zones': (('trends', 'rows'), [('region', 'Region'), ('zone_label', 'Zone'), ('zone_ha', 'Area (ha)'),
 	                                           ('label', 'Part of the year'), ('n', 'Years'), ('slope', "Sen's slope{uy}"), ('tau', "Kendall's τ"),
 	                                           ('p_value', 'p-value'), ('significant', 'Significant'),
-	                                           ('p_ar1', 'p-value (MK-AR1)'), ('phi', 'φ'), *TREND_CHANGE]),
+	                                           ('p_ar1', 'p-value (MK-AR1)'), ('phi', 'φ'), *TREND_METRIC, *TREND_CHANGE]),
 	'region_differences': (('region_differences',), [('region', 'Region'), ('other_region', 'Other region'),
 	                                                 ('label', 'Part of the year'), ('n', 'Years'),
 	                                                 ('slope', "Sen's slope of the difference{uy}"), ('p_value', 'p-value'),
@@ -1292,6 +1295,8 @@ def item_table(tool, result, args=None):
 	if len({str(r.get('region')) for r in rows}) <= 1 and tool != 'region_differences':
 		cols = [c for c in cols if c[0] != 'region']
 	cols = [c for c in cols if any(c[0] in r for r in rows)]
+	if all(r.get('p_other') is None for r in rows):
+		cols = [c for c in cols if c not in TREND_METRIC]
 	if all(r.get('change_year') is None for r in rows):
 		cols = [c for c in cols if c not in TREND_CHANGE]
 	elif composite.crosses_year(result.get('season') or (args or {}).get('season')):  # «2000-01»
