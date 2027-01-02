@@ -6775,6 +6775,92 @@ var MonitorEO = (function () {
 		return ee.Image(first).multiply(PAIR).add(ee.Image(other)).toInt().rename('class');
 	}
 
+	// landcover.METHOD_CHANGES: the maps whose difference mixes changes on the ground with changes of their method
+	var METHOD_CHANGES = ['CORINE'], STEP_BITS = 1000000, METHOD_WARNED = 3;
+
+	// classes.maps_between: the years of M from YEAR to OTHER for the maps of METHOD_CHANGES, or [] for another map
+	function mapsBetween(m, year, other) {
+		if (METHOD_CHANGES.indexOf(m.key) < 0) return [];
+		return landcoverYears(m).filter(function (y) { return y >= Math.min(year, other) && y <= Math.max(year, other); });
+	}
+
+	// classes.with_steps: IMG (pairs) with the pairs of consecutive images of MAPS whose class differs on each pixel
+	function withSteps(img, maps) {
+		var bits = ee.Image(0);
+		for (var i = 0; i + 1 < maps.length; i++) {
+			bits = bits.add(ee.Image(maps[i]).neq(ee.Image(maps[i + 1])).unmask(0, false).multiply(Math.pow(2, i)));
+		}
+		return ee.Image(img).add(bits.multiply(STEP_BITS)).toInt().rename('class');
+	}
+
+	// classes.split_steps: takes those pairs of maps out of the groups of the evaluated FEATURES, and gives the hectares that
+	// differ between each two consecutive maps of YEARS: [{region, year, other_year, ha, percent}]
+	function splitSteps(features, years) {
+		var out = [], seen = {};
+		features.forEach(function (f) {
+			var name = String(f.properties.name), by = {}, steps = years.slice(1).map(function () { return 0; }), total = 0;
+			seen[name] = (seen[name] || 0) + 1;
+			(f.properties.groups || []).forEach(function (g) {
+				var code = Math.round(g['class']), pair = code % STEP_BITS, bits = Math.floor(code / STEP_BITS);
+				by[pair] = (by[pair] || 0) + g.sum;
+				total += g.sum;
+				steps.forEach(function (_, i) { if (Math.floor(bits / Math.pow(2, i)) % 2) steps[i] += g.sum; });
+			});
+			f.properties.groups = Object.keys(by).map(function (k) { return {'class': Number(k), sum: by[k]}; });
+			steps.forEach(function (ha, i) {
+				out.push({region: seen[name] > 1 ? name + ' (' + seen[name] + ')' : name, year: years[i], other_year: years[i + 1],
+					ha: ha, percent: total ? 100 * ha / total : null});
+			});
+		});
+		return out;
+	}
+
+	// classes.method_warning (and, in Spanish, warnings_es): the changes ROWS (transitionRows) of M mix changes on the ground with
+	// changes of method, with the pair of consecutive maps of BYPAIR (splitSteps) with most change; null if nothing changed
+	function methodWarning(m, year, other, byPair, rows, lang) {
+		var es = lang === 'es', changed = {}, regions = [];
+		rows.forEach(function (r) {
+			if (!(r.region in changed)) { changed[r.region] = 0; regions.push(r.region); }
+			if (r.from_class !== r.to_class) changed[r.region] += r.ha;
+		});
+		function figure(text) { return es ? text.replace('.', ',') : text; }
+		function ha(v) {
+			if (v && v < 0.01) return figure('<0.01');
+			return v >= 10 || !v ? v.toFixed(0).replace(/\B(?=(\d{3})+$)/g, es ? '\u00a0' : ',') : figure(String(Number(v.toPrecision(2))));
+		}
+		function share(v) { return (es ? 'el ' : '') + (v >= 10 ? v.toFixed(0) : v < 0.01 ? figure('<0.01') : figure(String(Number(v.toPrecision(2))))) + ' %' +
+			(es ? ' de la superficie' : ' of the area'); }
+		var tops = regions.map(function (g) {
+			var mine = byPair.filter(function (r) { return r.region === g; }), top = null;
+			mine.forEach(function (r) { if (r.ha > 0 && (!top || r.ha > top.ha)) top = r; });
+			return {region: g, top: top, rest: mine.filter(function (r) { return r !== top; })};
+		}).filter(function (x) { return x.top; });
+		if (METHOD_CHANGES.indexOf(m.key) < 0 || !tops.length) return null;
+		tops = tops.map(function (x, i) { return [x, i]; }).sort(function (a, b) { return b[0].top.ha - a[0].top.ha || a[1] - b[1]; })
+			.map(function (x) { return x[0]; });
+		var said = tops.slice(0, METHOD_WARNED).map(function (x) {
+			var rest = x.rest.map(function (r) { return r.year + '-' + r.other_year + ', ' + ha(r.ha) + ' ha'; }).join('; ');
+			var pair = x.top.year + '-' + x.top.other_year, most = ha(x.top.ha) + ' ha, ' + share(x.top.percent);
+			return x.region + ': ' + ha(changed[x.region]) + (es ? ' ha son distintas entre ' + year + ' y ' + other :
+				' ha differ between ' + year + ' and ' + other) + (!rest ? ', ' + share(x.top.percent) :
+				es ? '; los mapas seguidos que más difieren son los de ' + pair + ', con ' + most + ' (los demás: ' + rest + ')' :
+				'; the consecutive maps that differ most are ' + pair + ', with ' + most + ' (the others: ' + rest + ')');
+		}).join('. ');
+		var more = tops.length - METHOD_WARNED, spain = Math.min(year, other) <= 2000 && Math.max(year, other) >= 2006;
+		return es ? 'La diferencia entre dos mapas de ' + m.name + ' mezcla cambios del terreno con cambios de método y correcciones de ' +
+			'los mapas. ' + said + '.' + (more > 0 ? ' ' + more + (more > 1 ? ' regiones' : ' región') + ' más en la tabla de los pares de ' +
+			'mapas (by_pair).' : '') + (spain ? ' En España, el mapa de 2006 se rehízo con otro método (a partir del SIOSE, un mapa más ' +
+			'detallado) y el de 2000 no; los de Earth Engine parecen llevar el rehecho, así que buena parte del cambio entre los dos puede ser del método.' : '') +
+			' No la leas como una tasa de cambio: Copernicus recomienda para eso sus capas CLC-Change, que MonitorEO no tiene. ' +
+			'Compruébala con una serie de satélite (p. ej. el NDVI) u ortofotos.' :
+			'The difference between two maps of ' + m.name + ' mixes changes on the ground with changes of method and corrections of the ' +
+			'maps. ' + said + '.' + (more > 0 ? ' ' + more + ' more region' + (more > 1 ? 's' : '') + ' in the table of the pairs of maps ' +
+			'(by_pair).' : '') + (spain ? ' In Spain, the map of 2006 was remade with another method (from SIOSE, a more detailed map) and ' +
+			'that of 2000 was not; those of Earth Engine seem to have the remade one, so much of the change between them may be of the method.' : '') +
+			' Do not read it as a rate of change: Copernicus advises its CLC-Change layers for that, which MonitorEO does not have. ' +
+			'Check it with a satellite series (e.g. the NDVI) or orthophotos.';
+	}
+
 	function transitionRows(features, m, year, otherYear) {
 		var out = [], seen = {};
 		features.forEach(function (f) {
@@ -12232,7 +12318,8 @@ var MonitorEO = (function () {
 		classHectares: classHectares, areaRows: areaRows, withNoData: withNoData,
 		AREA_STEPS: AREA_STEPS, unusedAreaStep: unusedAreaStep, breakColours: breakColours, classImages: classImages, classSteps: classSteps, cutSteps: cutSteps,
 		cutAreas: cutAreas, stepAreaRows: stepAreaRows, markAreas: markAreas, areaSeries: areaSeries, areaSummary: areaSummary, emptySteps: emptySteps,
-		splitNoData: splitNoData, lowCoverage: lowCoverage, pairs: pairs, transitionRows: transitionRows,
+		splitNoData: splitNoData, lowCoverage: lowCoverage, pairs: pairs, transitionRows: transitionRows, mapsBetween: mapsBetween,
+		withSteps: withSteps, splitSteps: splitSteps, methodWarning: methodWarning,
 		broadTransitions: broadTransitions, ZONE_STATS: ZONE_STATS, zoneStats: zoneStats, zoneRows: zoneRows, nativeGrid: nativeGrid,
 		isCoarse: isCoarse, finePixel: finePixel, reductionPixel: reductionPixel, dataPixels: dataPixels, withDataPixels: withDataPixels, fewPixels: fewPixels,
 		dustWarning: dustWarning, hollow: hollow, partial: partial, LOW_COVERAGE: LOW_COVERAGE, duplicatedSpans: duplicatedSpans,

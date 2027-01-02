@@ -601,6 +601,11 @@
    "wilson2023",
    "liu2026"
   ],
+  "landcover_changes": [
+   "martinezfernandez2019",
+   "garciaalvarez2023",
+   "garciaalvarez2022"
+  ],
   "landsat_hour": [
    "gok2024",
    "zhang2016",
@@ -770,6 +775,18 @@
   "julien2021": {
    "citation": "Julien, Y., & Sobrino, J. A. (2021). NOAA-AVHRR orbital drift correction: Validating methods using MSG-SEVIRI data as a benchmark dataset. Remote Sensing, 13(5), 925.",
    "doi": "10.3390/rs13050925"
+  },
+  "martinezfernandez2019": {
+   "citation": "Martínez-Fernández, J., Ruiz-Benito, P., Bonet, A., & Gómez, C. (2019). Methodological variations in the production of CORINE land cover and consequences for long-term land cover change studies. The case of Spain. International Journal of Remote Sensing, 40(23), 8914–8932.",
+   "doi": "10.1080/01431161.2019.1624864"
+  },
+  "garciaalvarez2023": {
+   "citation": "García-Álvarez, D., & Camacho Olmedo, M. T. (2023). Analysing the inconsistencies of CORINE status layers (CLC) and layers of changes (CHA) (1990-2018) for a Spanish case study. Annals of GIS, 29(3), 369–386.",
+   "doi": "10.1080/19475683.2023.2166583"
+  },
+  "garciaalvarez2022": {
+   "citation": "García-Álvarez, D., & Camacho Olmedo, M. T. (2022). Analyzing the uncertainty of the CORINE Land Cover time series (1990-2018) for Spain. EarthArXiv (preprint).",
+   "doi": "10.31223/x5qd1f"
   },
   "devasthale2012": {
    "citation": "Devasthale, A., Karlsson, K.-G., Quaas, J., & Grassl, H. (2012). Correcting orbital drift signal in the time series of AVHRR derived convective cloud fraction using rotated empirical orthogonal function. Atmospheric Measurement Techniques, 5(2), 267–273.",

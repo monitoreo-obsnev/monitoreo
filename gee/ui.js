@@ -199,6 +199,7 @@
 			areaNote: 'Píxeles de %s m. El % es de la superficie con una clase (no cuentan los píxeles sin datos).',
 			byChanceHa: 'Hectáreas esperadas por azar',
 			areaTrendNote: 'Con las opciones de Tendencias (partes del año y métrica de cada año); significativa si p < 0,05 o, si se marca, con una tasa de falsos descubrimientos.',
+			areaPairs: 'Superficie distinta entre cada dos mapas seguidos:', areaMaps: 'Mapas',
 			areaChange: 'Sus cambios hasta', areaChanges: 'Cambios de las clases de %s de %s a %s',
 			areaCaution: 'El mapa puede tomar las superficies oscuras sin vegetación (p. ej. lava reciente) por agua, árboles ' +
 				'o zonas construidas: comprueba los cambios con el NDVI o el color verdadero de las mismas fechas.',
@@ -739,6 +740,7 @@
 			areaNote: 'Pixels of %s m. The % is of the area with a class (the pixels without data are not counted).',
 			byChanceHa: 'Hectares expected by chance',
 			areaTrendNote: 'With the options of Trends (parts of the year and metric of each year); significant if p < 0.05 or, if ticked, at a false discovery rate.',
+			areaPairs: 'Area that differs between each two consecutive maps:', areaMaps: 'Maps',
 			areaChange: 'Its changes to', areaChanges: 'Changes of the classes of %s from %s to %s',
 			areaCaution: 'The map can take bare dark surfaces (e.g. recent lava) for water, trees or built-up areas: check ' +
 				'the changes with the NDVI or the true colour of the same dates.',
@@ -3816,11 +3818,16 @@
 		var year = state.areaYear || mo.landcoverDefaultYear(m), other = state.areaOther || mo.landcoverDefaultYear(m);
 		if (year === other) return message(fmt(t('areaChanges'), m.name, year, other) + ': ' + t('badYears'), true);
 		var img = mo.pairs(mo.landcoverSource(m, year, geom), mo.landcoverSource(m, other, geom));
+		var between = mo.mapsBetween(m, year, other);  // of CORINE: in which pairs of consecutive maps each pixel differs
+		if (between.length) img = mo.withSteps(img, between.map(function (y) { return mo.landcoverSource(m, y, geom); }));
 		var scale = mo.areaScale(Number(m.m), state.info.area);
 		var name = fmt(t('areaChanges'), m.name, year, other);
 		var id = start();
 		mo.classHectares(img, regions, scale, state.info.crs).evaluate(guardedAsync(id, function (fc) {
+			var byPair = between.length ? mo.splitSteps(fc.features, between) : [];
 			var rows = mo.transitionRows(fc.features, m, year, other);
+			var mixed = between.length ? mo.methodWarning(m, year, other, byPair, rows, state.lang) : null;
+			if (mixed) mo.withNotes(runNotes, function () { mo.noteWarning(mixed); });
 			var broad = mo.broadTransitions(rows, state.lang);
 			var regionNames = regionsOf(rows);
 			var notes = regionNames.map(function (g) {
@@ -3841,7 +3848,12 @@
 					hAxis: {title: t('hectares')}, vAxis: {title: fmt(t('areaIn'), year)},
 					legend: {position: 'top', maxLines: 3}}));
 			});
-			show([ui.Label(name, {fontWeight: 'bold'})].concat(notes).concat(charts).concat([
+			var pairTable = between.length < 3 ? [] : [ui.Label(t('areaPairs')), ui.Chart([[t('areaMaps'), t('hectares'),
+				t('areaPercent')]].concat(byPair.map(function (r) {
+				return [(regionNames.length > 1 ? r.region + ': ' : '') + r.year + '-' + r.other_year, num(r.ha, 4),
+					r.percent === null ? '' : num(r.percent, 3)];
+			})), 'Table')];
+			show([ui.Label(name, {fontWeight: 'bold'})].concat(notes).concat(pairTable).concat(charts).concat([
 				ui.Chart([[t('areaFrom'), t('areaTo'), t('hectares'), t('areaPercent')]].concat(broad.map(function (r) {
 					return [(regionNames.length > 1 ? r.region + ': ' : '') + r.from_label, r.to_label, num(r.ha, 4),
 						r.percent === null ? '' : num(r.percent, 3)];

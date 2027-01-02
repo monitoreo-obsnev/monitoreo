@@ -26736,6 +26736,92 @@ var MonitorEO = (function () {
 		return ee.Image(first).multiply(PAIR).add(ee.Image(other)).toInt().rename('class');
 	}
 
+	// landcover.METHOD_CHANGES: the maps whose difference mixes changes on the ground with changes of their method
+	var METHOD_CHANGES = ['CORINE'], STEP_BITS = 1000000, METHOD_WARNED = 3;
+
+	// classes.maps_between: the years of M from YEAR to OTHER for the maps of METHOD_CHANGES, or [] for another map
+	function mapsBetween(m, year, other) {
+		if (METHOD_CHANGES.indexOf(m.key) < 0) return [];
+		return landcoverYears(m).filter(function (y) { return y >= Math.min(year, other) && y <= Math.max(year, other); });
+	}
+
+	// classes.with_steps: IMG (pairs) with the pairs of consecutive images of MAPS whose class differs on each pixel
+	function withSteps(img, maps) {
+		var bits = ee.Image(0);
+		for (var i = 0; i + 1 < maps.length; i++) {
+			bits = bits.add(ee.Image(maps[i]).neq(ee.Image(maps[i + 1])).unmask(0, false).multiply(Math.pow(2, i)));
+		}
+		return ee.Image(img).add(bits.multiply(STEP_BITS)).toInt().rename('class');
+	}
+
+	// classes.split_steps: takes those pairs of maps out of the groups of the evaluated FEATURES, and gives the hectares that
+	// differ between each two consecutive maps of YEARS: [{region, year, other_year, ha, percent}]
+	function splitSteps(features, years) {
+		var out = [], seen = {};
+		features.forEach(function (f) {
+			var name = String(f.properties.name), by = {}, steps = years.slice(1).map(function () { return 0; }), total = 0;
+			seen[name] = (seen[name] || 0) + 1;
+			(f.properties.groups || []).forEach(function (g) {
+				var code = Math.round(g['class']), pair = code % STEP_BITS, bits = Math.floor(code / STEP_BITS);
+				by[pair] = (by[pair] || 0) + g.sum;
+				total += g.sum;
+				steps.forEach(function (_, i) { if (Math.floor(bits / Math.pow(2, i)) % 2) steps[i] += g.sum; });
+			});
+			f.properties.groups = Object.keys(by).map(function (k) { return {'class': Number(k), sum: by[k]}; });
+			steps.forEach(function (ha, i) {
+				out.push({region: seen[name] > 1 ? name + ' (' + seen[name] + ')' : name, year: years[i], other_year: years[i + 1],
+					ha: ha, percent: total ? 100 * ha / total : null});
+			});
+		});
+		return out;
+	}
+
+	// classes.method_warning (and, in Spanish, warnings_es): the changes ROWS (transitionRows) of M mix changes on the ground with
+	// changes of method, with the pair of consecutive maps of BYPAIR (splitSteps) with most change; null if nothing changed
+	function methodWarning(m, year, other, byPair, rows, lang) {
+		var es = lang === 'es', changed = {}, regions = [];
+		rows.forEach(function (r) {
+			if (!(r.region in changed)) { changed[r.region] = 0; regions.push(r.region); }
+			if (r.from_class !== r.to_class) changed[r.region] += r.ha;
+		});
+		function figure(text) { return es ? text.replace('.', ',') : text; }
+		function ha(v) {
+			if (v && v < 0.01) return figure('<0.01');
+			return v >= 10 || !v ? v.toFixed(0).replace(/\B(?=(\d{3})+$)/g, es ? '\u00a0' : ',') : figure(String(Number(v.toPrecision(2))));
+		}
+		function share(v) { return (es ? 'el ' : '') + (v >= 10 ? v.toFixed(0) : v < 0.01 ? figure('<0.01') : figure(String(Number(v.toPrecision(2))))) + ' %' +
+			(es ? ' de la superficie' : ' of the area'); }
+		var tops = regions.map(function (g) {
+			var mine = byPair.filter(function (r) { return r.region === g; }), top = null;
+			mine.forEach(function (r) { if (r.ha > 0 && (!top || r.ha > top.ha)) top = r; });
+			return {region: g, top: top, rest: mine.filter(function (r) { return r !== top; })};
+		}).filter(function (x) { return x.top; });
+		if (METHOD_CHANGES.indexOf(m.key) < 0 || !tops.length) return null;
+		tops = tops.map(function (x, i) { return [x, i]; }).sort(function (a, b) { return b[0].top.ha - a[0].top.ha || a[1] - b[1]; })
+			.map(function (x) { return x[0]; });
+		var said = tops.slice(0, METHOD_WARNED).map(function (x) {
+			var rest = x.rest.map(function (r) { return r.year + '-' + r.other_year + ', ' + ha(r.ha) + ' ha'; }).join('; ');
+			var pair = x.top.year + '-' + x.top.other_year, most = ha(x.top.ha) + ' ha, ' + share(x.top.percent);
+			return x.region + ': ' + ha(changed[x.region]) + (es ? ' ha son distintas entre ' + year + ' y ' + other :
+				' ha differ between ' + year + ' and ' + other) + (!rest ? ', ' + share(x.top.percent) :
+				es ? '; los mapas seguidos que m\u00e1s difieren son los de ' + pair + ', con ' + most + ' (los dem\u00e1s: ' + rest + ')' :
+				'; the consecutive maps that differ most are ' + pair + ', with ' + most + ' (the others: ' + rest + ')');
+		}).join('. ');
+		var more = tops.length - METHOD_WARNED, spain = Math.min(year, other) <= 2000 && Math.max(year, other) >= 2006;
+		return es ? 'La diferencia entre dos mapas de ' + m.name + ' mezcla cambios del terreno con cambios de m\u00e9todo y correcciones de ' +
+			'los mapas. ' + said + '.' + (more > 0 ? ' ' + more + (more > 1 ? ' regiones' : ' regi\u00f3n') + ' m\u00e1s en la tabla de los pares de ' +
+			'mapas (by_pair).' : '') + (spain ? ' En Espa\u00f1a, el mapa de 2006 se reh\u00edzo con otro m\u00e9todo (a partir del SIOSE, un mapa m\u00e1s ' +
+			'detallado) y el de 2000 no; los de Earth Engine parecen llevar el rehecho, as\u00ed que buena parte del cambio entre los dos puede ser del m\u00e9todo.' : '') +
+			' No la leas como una tasa de cambio: Copernicus recomienda para eso sus capas CLC-Change, que MonitorEO no tiene. ' +
+			'Compru\u00e9bala con una serie de sat\u00e9lite (p. ej. el NDVI) u ortofotos.' :
+			'The difference between two maps of ' + m.name + ' mixes changes on the ground with changes of method and corrections of the ' +
+			'maps. ' + said + '.' + (more > 0 ? ' ' + more + ' more region' + (more > 1 ? 's' : '') + ' in the table of the pairs of maps ' +
+			'(by_pair).' : '') + (spain ? ' In Spain, the map of 2006 was remade with another method (from SIOSE, a more detailed map) and ' +
+			'that of 2000 was not; those of Earth Engine seem to have the remade one, so much of the change between them may be of the method.' : '') +
+			' Do not read it as a rate of change: Copernicus advises its CLC-Change layers for that, which MonitorEO does not have. ' +
+			'Check it with a satellite series (e.g. the NDVI) or orthophotos.';
+	}
+
 	function transitionRows(features, m, year, otherYear) {
 		var out = [], seen = {};
 		features.forEach(function (f) {
@@ -32193,7 +32279,8 @@ var MonitorEO = (function () {
 		classHectares: classHectares, areaRows: areaRows, withNoData: withNoData,
 		AREA_STEPS: AREA_STEPS, unusedAreaStep: unusedAreaStep, breakColours: breakColours, classImages: classImages, classSteps: classSteps, cutSteps: cutSteps,
 		cutAreas: cutAreas, stepAreaRows: stepAreaRows, markAreas: markAreas, areaSeries: areaSeries, areaSummary: areaSummary, emptySteps: emptySteps,
-		splitNoData: splitNoData, lowCoverage: lowCoverage, pairs: pairs, transitionRows: transitionRows,
+		splitNoData: splitNoData, lowCoverage: lowCoverage, pairs: pairs, transitionRows: transitionRows, mapsBetween: mapsBetween,
+		withSteps: withSteps, splitSteps: splitSteps, methodWarning: methodWarning,
 		broadTransitions: broadTransitions, ZONE_STATS: ZONE_STATS, zoneStats: zoneStats, zoneRows: zoneRows, nativeGrid: nativeGrid,
 		isCoarse: isCoarse, finePixel: finePixel, reductionPixel: reductionPixel, dataPixels: dataPixels, withDataPixels: withDataPixels, fewPixels: fewPixels,
 		dustWarning: dustWarning, hollow: hollow, partial: partial, LOW_COVERAGE: LOW_COVERAGE, duplicatedSpans: duplicatedSpans,
@@ -32477,6 +32564,7 @@ var MonitorEO = (function () {
 			areaNote: 'P\u00edxeles de %s m. El % es de la superficie con una clase (no cuentan los p\u00edxeles sin datos).',
 			byChanceHa: 'Hect\u00e1reas esperadas por azar',
 			areaTrendNote: 'Con las opciones de Tendencias (partes del a\u00f1o y m\u00e9trica de cada a\u00f1o); significativa si p < 0,05 o, si se marca, con una tasa de falsos descubrimientos.',
+			areaPairs: 'Superficie distinta entre cada dos mapas seguidos:', areaMaps: 'Mapas',
 			areaChange: 'Sus cambios hasta', areaChanges: 'Cambios de las clases de %s de %s a %s',
 			areaCaution: 'El mapa puede tomar las superficies oscuras sin vegetaci\u00f3n (p. ej. lava reciente) por agua, \u00e1rboles ' +
 				'o zonas construidas: comprueba los cambios con el NDVI o el color verdadero de las mismas fechas.',
@@ -33017,6 +33105,7 @@ var MonitorEO = (function () {
 			areaNote: 'Pixels of %s m. The % is of the area with a class (the pixels without data are not counted).',
 			byChanceHa: 'Hectares expected by chance',
 			areaTrendNote: 'With the options of Trends (parts of the year and metric of each year); significant if p < 0.05 or, if ticked, at a false discovery rate.',
+			areaPairs: 'Area that differs between each two consecutive maps:', areaMaps: 'Maps',
 			areaChange: 'Its changes to', areaChanges: 'Changes of the classes of %s from %s to %s',
 			areaCaution: 'The map can take bare dark surfaces (e.g. recent lava) for water, trees or built-up areas: check ' +
 				'the changes with the NDVI or the true colour of the same dates.',
@@ -36094,11 +36183,16 @@ var MonitorEO = (function () {
 		var year = state.areaYear || mo.landcoverDefaultYear(m), other = state.areaOther || mo.landcoverDefaultYear(m);
 		if (year === other) return message(fmt(t('areaChanges'), m.name, year, other) + ': ' + t('badYears'), true);
 		var img = mo.pairs(mo.landcoverSource(m, year, geom), mo.landcoverSource(m, other, geom));
+		var between = mo.mapsBetween(m, year, other);  // of CORINE: in which pairs of consecutive maps each pixel differs
+		if (between.length) img = mo.withSteps(img, between.map(function (y) { return mo.landcoverSource(m, y, geom); }));
 		var scale = mo.areaScale(Number(m.m), state.info.area);
 		var name = fmt(t('areaChanges'), m.name, year, other);
 		var id = start();
 		mo.classHectares(img, regions, scale, state.info.crs).evaluate(guardedAsync(id, function (fc) {
+			var byPair = between.length ? mo.splitSteps(fc.features, between) : [];
 			var rows = mo.transitionRows(fc.features, m, year, other);
+			var mixed = between.length ? mo.methodWarning(m, year, other, byPair, rows, state.lang) : null;
+			if (mixed) mo.withNotes(runNotes, function () { mo.noteWarning(mixed); });
 			var broad = mo.broadTransitions(rows, state.lang);
 			var regionNames = regionsOf(rows);
 			var notes = regionNames.map(function (g) {
@@ -36119,7 +36213,12 @@ var MonitorEO = (function () {
 					hAxis: {title: t('hectares')}, vAxis: {title: fmt(t('areaIn'), year)},
 					legend: {position: 'top', maxLines: 3}}));
 			});
-			show([ui.Label(name, {fontWeight: 'bold'})].concat(notes).concat(charts).concat([
+			var pairTable = between.length < 3 ? [] : [ui.Label(t('areaPairs')), ui.Chart([[t('areaMaps'), t('hectares'),
+				t('areaPercent')]].concat(byPair.map(function (r) {
+				return [(regionNames.length > 1 ? r.region + ': ' : '') + r.year + '-' + r.other_year, num(r.ha, 4),
+					r.percent === null ? '' : num(r.percent, 3)];
+			})), 'Table')];
+			show([ui.Label(name, {fontWeight: 'bold'})].concat(notes).concat(pairTable).concat(charts).concat([
 				ui.Chart([[t('areaFrom'), t('areaTo'), t('hectares'), t('areaPercent')]].concat(broad.map(function (r) {
 					return [(regionNames.length > 1 ? r.region + ': ' : '') + r.from_label, r.to_label, num(r.ha, 4),
 						r.percent === null ? '' : num(r.percent, 3)];
