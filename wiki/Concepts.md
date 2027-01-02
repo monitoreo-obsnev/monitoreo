@@ -1819,7 +1819,7 @@ With any of them, `within` keeps only its part inside another region
   its code of the INE, 5 digits (`'18134'`, Monachil), and found by name without Earth Engine, in any case and with
   or without accents: `find_admin_units('monachil', level=3)`, `mo_admin_units("monachil", level = 3)`,
   `monitoreo units monachil --level 3`, level 3 in QGIS and the app, or the assistant. A search at level 1 or 2 that
-  finds nothing says when a municipality of Spain has the name (*use level 3 (Isla Mayor, 41902)*). Names repeat (Castejón,
+  finds nothing says when a municipality of Spain has the name (*use level 3 (Isla Mayor, 41902)*) and that a whole island (La Gomera) is the region `island_at`. Names repeat (Castejón,
   Torrent...): each one comes with its province. The shared lands (mancomunidades, facerías) are not municipalities,
   so they are not there. Every result of a municipality credits the IGN, and every municipality of the table carries
   the properties `source`, `citation`, `license`, `license_url` and `modifications`, which stay with the geometries
@@ -2200,7 +2200,7 @@ the value of a few years says less of a typical year. A step without a value in 
 on the right of the chart and ends on its left. Polygons of the same name (a protected area with several
 designations) stay apart: the second one is `Sierra Nevada (2)`, as in the results viewer.
 
-**Two variables, two y axes.** `other_variable` (and `other_sensor`, by default the sensor of the first one, and
+**Two variables, two y axes.** `other_variable` (and `other_sensor`, by default that of `other_collection` or the only one it has, else that of the first one, and
 `other_collection`, when several collections have it: e.g. `MODIS/061/MYD09A1`, the NDWI of MODIS of Aqua) adds a
 second variable of the catalog on the **right axis**: e.g. the NDSI and the NDVI, to see when the snow goes and the
 vegetation greens. It is computed exactly as the first one: the same region, period, season, step, metric, statistic,

@@ -50,7 +50,7 @@ take \code{image}, \code{NULL} for any data of Earth Engine given by its ID inst
 slope and the aspect, \code{"ELEVATION"}, \code{"SLOPE"} and \code{"ASPECT"}, of the Copernicus DEM GLO-30) or
 \code{"MERIT Hydro"} (the topographic wetness index, \code{"TWI"}), \code{"ETH"} (the canopy height,
 \code{"CANOPY_HEIGHT"}), \code{"Hansen"} (the tree cover, \code{"TREE_COVER"}), or those of the climate (e.g.
-\code{"TerraClimate"}, \code{"SPEIbase"} for the SPEI; see \code{mo_variables()}); \code{NULL} for the only one
+\code{"TerraClimate"}, \code{"SPEIbase"} for the SPEI; see \code{mo_variables()}); \code{NULL} for that of \code{collection} or the only one
 of a variable that has one (the SPEI, the NDCI...), and with \code{collection} or \code{image} instead of
 \code{variable}.}
 

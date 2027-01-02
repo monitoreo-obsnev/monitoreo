@@ -153,15 +153,18 @@ def with_defaults(sig, args, kwargs, defaults=None):
 
 def with_sensor(sig, args, kwargs):
 	"""ARGS and KWARGS of a call to a function of signature SIG with the sensor not given of its variable, and of that of the
-	right axis (other_variable), when the catalog has only one (catalog.only_sensor: SPEI12 is of SPEIbase), so that the
-	files, the titles and the references name it."""
+	right axis (other_variable), when the catalog has only one (catalog.only_sensor: SPEI12 is of SPEIbase) or the
+	collection given is of one (CF of MODIS/061/MYD09GA is of Modis), so that the files, the titles and the references
+	name it."""
 	a = None
-	for name, sensor in (('variable', 'sensor'), ('other_variable', 'other_sensor')):
+	for name, sensor, collection in (('variable', 'sensor', 'collection'), ('other_variable', 'other_sensor', 'other_collection')):
 		if name not in sig.parameters or sensor not in sig.parameters:
 			continue
 		a = a or sig.bind_partial(*args, **kwargs)
 		if a.arguments.get(name) and not a.arguments.get(sensor):
-			only = catalog.only_sensor(a.arguments[name])
+			# collection: an argument of its own (the MCP server) or one of **source (the services)
+			given = a.arguments.get(collection) or (a.arguments.get('source') or {}).get(collection)
+			only = catalog.only_sensor(a.arguments[name], given)
 			if only:
 				a.arguments[sensor] = only
 	return (a.args, a.kwargs) if a else (args, kwargs)
@@ -1255,14 +1258,25 @@ def find_admin_units(text, level=1, country=None, limit=20):
 	return areas.find_admin_units(text, level, country, limit)
 
 
-def level_hint(rows, text, level=1, country=None):
+def level_hint(rows, text, level=1, country=None, island=None):
 	"""What to add to a search of find_admin_units (TEXT, LEVEL, COUNTRY) whose answer, ROWS, has no unit with TEXT in its
-	name (none, or only the closest names): that there is a municipality of Spain with it, at level 3, with its code; None
+	name (none, or only the closest names): that there is a municipality of Spain with it, at level 3, with its code, and
+	that a whole island (La Gomera) is another region: {"island_at": [lon, lat]}, or ISLAND, how a tool writes it. None
 	if there is none, or if ROWS have TEXT. Without Earth Engine (see monitoreo.municipalities.level_hint)."""
 	if rows and not rows[0].get('closest'):
 		return None
 	from . import municipalities
-	return municipalities.level_hint(text, level, country)
+	return municipalities.level_hint(text, level, country, island or municipalities.ISLAND)
+
+
+def island_hint(rows, text, island=None):
+	"""What to add to a search of find_admin_units whose answer, ROWS, has no unit with TEXT in its name, at any level: that
+	a whole island (Lanzarote, which no municipality names) is the region {"island_at": [lon, lat]}, or ISLAND, how a tool
+	writes it. None if ROWS have TEXT, or if it is a code. level_hint says it too, with the municipality."""
+	if (rows and not rows[0].get('closest')) or str(text).strip().isdigit():
+		return None
+	from . import municipalities
+	return municipalities.island_hint(island or municipalities.ISLAND)
 
 
 def find_burnt_areas(region=None, country=None, start=None, end=None, min_area_ha=None, limit=50):

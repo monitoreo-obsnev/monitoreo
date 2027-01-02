@@ -1849,7 +1849,7 @@ Con cualquiera de ellas, `within` deja solo su parte dentro de otra región
   mayúsculas o minúsculas y con o sin tildes: `find_admin_units('monachil', level=3)`,
   `mo_admin_units("monachil", level = 3)`, `monitoreo units monachil --level 3`, el nivel 3 en QGIS y la app, o el
   asistente. Una búsqueda en el nivel 1 o 2 que no encuentra nada avisa si algún municipio de España tiene ese nombre
-  (*use level 3 (Isla Mayor, 41902)*). Los nombres se repiten (Castejón, Torrent...): cada uno va con su provincia. Las mancomunidades y
+  (*use level 3 (Isla Mayor, 41902)*) y que una isla entera (La Gomera) es la región `island_at`. Los nombres se repiten (Castejón, Torrent...): cada uno va con su provincia. Las mancomunidades y
   facerías no son municipios, así que no están. Todo resultado de un municipio cita al IGN, y cada municipio de la
   tabla tiene las propiedades `source`, `citation`, `license`, `license_url` y `modifications`, que acompañan a las
   geometrías exportadas desde Earth Engine (el asset también las tiene, con una `description`).
@@ -2237,7 +2237,7 @@ el año nuevo (la nieve de octubre a mayo) empieza a la derecha del gráfico y t
 mismo nombre (un espacio protegido con varias figuras) quedan aparte: el segundo es `Sierra Nevada (2)`, como en el
 visor de resultados.
 
-**Dos variables, dos ejes y.** `other_variable` (y `other_sensor`, por defecto el sensor de la primera, y
+**Dos variables, dos ejes y.** `other_variable` (y `other_sensor`, por defecto el de `other_collection` o el único que tenga; si no, el de la primera, y
 `other_collection`, cuando varias colecciones la tienen: p. ej. `MODIS/061/MYD09A1`, el NDWI de MODIS de Aqua) añade una
 segunda variable del catálogo en el **eje derecho**: p. ej. el NDSI y el NDVI, para ver cuándo se va la nieve y
 reverdece la vegetación. Se calcula exactamente como la primera: la misma región, periodo, temporada, paso, métrica,
