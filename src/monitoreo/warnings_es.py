@@ -1100,9 +1100,15 @@ RULES = [  # (the English text whole, a regular expression; the Spanish one, a t
 	(r'(?P<a>\S+(?: \S+)?) without min_magnitude: the change of a pixel may be a small one, .+',
 	 r'\g<a> sin min_magnitude: el cambio de un píxel puede ser uno pequeño, de su ruido, en lugar del que importa; da el '
 	 'menor cambio que quieres conservar (positivo, en la unidad de la variable)'),
-	(r'the year of the change of (?P<n>\d+) pixels \((?P<p>\d+) %\) is not known: .+ \(most: (?P<y>.+?)\); .+',
-	 r'no se sabe el año del cambio de \g<n> píxeles (\g<p> %): no tienen ningún valor en algunos años antes de que se vea (la '
-	 r'mayoría: \g<y>); su cambio empezó en uno de esos años (de la banda year a la banda year_latest)'),
+	(r'the year of the change of (?P<n>\d+) pixels \((?P<p>\d+) %\) is not known: .+ \(most: (?P<y>.+?)\); .+?(?P<u>, or before .+)?',
+	 lambda m: m.expand(r'no se sabe el año del cambio de \g<n> píxeles (\g<p> %): no tienen ningún valor en algunos años antes de que se vea (la '
+	 r'mayoría: \g<y>); su cambio empezó en uno de esos años (de la banda year a la banda year_latest)') + (', o antes donde no se vio su inicio' if m['u'] else '')),
+	(r'the start of the change was not seen on (?P<p>\d+) % of the area with a change \(most dated in (?P<y>.+?)\): .+ come from a '
+	 r'(?P<w>low|high) first year: .+?(?:, or change_years \[(?P<a>\d+), (?P<b>\d+)\], .+)?',
+	 lambda m: f"no se vio el inicio del cambio en el {m['p']} % de la superficie con cambio (la mayoría, con fecha de {m['y']}): "
+	           'empieza en el primer año con datos, donde LandTrendr siempre pone un vértice. Puede ser más antiguo, o venir de un '
+	           f"primer año {'bajo' if m['w'] == 'low' else 'alto'}: no leas ese año como la fecha del cambio. Da un inicio "
+	           'anterior, si hay imágenes' + (f", o change_years [{m['a']}, {m['b']}], los cambios cuyo inicio se vio" if m['a'] else '')),
 	(r'the classes (?P<k>.+) have fewer than (?P<n>\S+) points \(Olofsson et al\. 2014, section 5\.1\.2\): .+', _sample),
 	# monitoreo.services.quota_warning
 	(r'The shared account of MonitorEO has spent the noncommercial compute quota .+ use your own Google Cloud project registered '

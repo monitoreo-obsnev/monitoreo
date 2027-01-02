@@ -196,6 +196,8 @@ TEXTS = {  # the fixed texts of the report
 	'Table of {} rows: in the annex (table {}).': 'Tabla de {} filas: en el anexo (tabla {}).',
 	report.NO_CHANGE: 'Ningún píxel tiene un cambio así',
 	report.FIRST_YEAR: 'primer año del cambio de cada píxel (banda year); sin color, sin cambio',
+	report.FIRST_YEAR_OPEN: 'primer año del cambio de cada píxel (banda year); sin color, sin cambio; ≤: ese año o antes, no se vio '
+	                        'el inicio del cambio',
 	'share of the loss recovered on each pixel (band recovered_pct)':
 		'parte de la pérdida recuperada en cada píxel (banda recovered_pct)',
 }
@@ -241,6 +243,7 @@ LABELS = {
 	'Chart': 'Gráfica', 'Classes': 'Clases', 'Zones': 'Zonas de análisis', 'Compared with': 'Comparado con',
 	'Change of each pixel': 'Cambio de cada píxel', 'LandTrendr': 'LandTrendr', 'With a change': 'Con un cambio',
 	'Abrupt (3 years at most)': 'Bruscos (3 años como mucho)', 'Gradual (more than 3 years)': 'Graduales (más de 3 años)',
+	'Start not seen': 'Inicio no visto', 'Start not seen (ha)': 'Inicio no visto (ha)',
 	'Year not known': 'Año no conocido', 'First year of the change': 'Primer año del cambio',
 	'Abrupt, 3 years at most (ha)': 'Brusco, 3 años como mucho (ha)', 'Gradual, more than 3 years (ha)': 'Gradual, más de 3 años (ha)',
 	'Control ring': 'Anillo de control', 'Other variable (right axis)': 'Otra variable (eje derecho)',
@@ -411,6 +414,9 @@ RULES = {
 	'With a change': [(r' of the pixels with a model$', ' de los píxeles con modelo'), (r'(\d) pixels', r'\1 píxeles')],
 	'Abrupt (3 years at most)': [(r', most from ', '; la mayoría, de '), (r'(\d) pixels', r'\1 píxeles')],
 	'Gradual (more than 3 years)': [(r', most from ', '; la mayoría, de '), (r'(\d) pixels', r'\1 píxeles')],
+	'Start not seen': [(r', from the first year with data of their pixels \(≤: that year or before\); they may have lasted longer$',
+	                    ', desde el primer año con datos de sus píxeles (≤: ese año o antes); pueden haber durado más'),
+	                   (r'(\d) pixels', r'\1 píxeles')],
 	'Year not known': [(r' changed in a gap of the images: a year such as (\S+) is any of them \(bands year and year_latest\)$',
 	                    r' cambiaron en un hueco de las imágenes: un año como \1 es cualquiera de ellos (bandas «year» y «year_latest»)'),
 	                   (r'(\d) pixels', r'\1 píxeles')],

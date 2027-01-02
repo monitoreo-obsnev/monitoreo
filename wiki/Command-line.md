@@ -719,7 +719,10 @@ monitoreo breaks-map LSWI --sensor Landsat --region '{"file": "wood.gpkg"}' --st
 
 It prints the hectares, the years with most of them (such as `2011-2013` where the images have a gap) and the abrupt
 changes apart from the gradual ones. `--sort fastest` or `newest` takes another change of the pixels with several,
-`--change-years 2012 2020` only those that start in those years, and `--direction increase` the gains.
+`--change-years 2012 2020` only those that start in those years, and `--direction increase` the gains. A year such as
+`≤ 1986` has only changes that leave from the first year with data: nobody saw their start, and a warning says so when
+they are more than 20 % of the area with a change (see
+[Concepts](Concepts#the-greatest-change-of-each-pixel-landtrendr)).
 
 ## Other Earth Engine data, by its ID
 

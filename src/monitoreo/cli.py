@@ -2207,7 +2207,7 @@ def _compute(args, services):
 			sys.exit(f'ERROR: {e}')
 		s = res['summary']
 		years = ', '.join(f'{y}: {breaks.amount(s, n)}' for y, n in breaks.main_years(s))
-		print(f"{s['pixels']:,} pixels with a {res['direction']}" + (f" ({s['ha']:,.0f} ha)" if s.get('ha') else '') + (
+		print(f"{s['pixels']:,} pixels with {'an' if res['direction'] == 'increase' else 'a'} {res['direction']}" + (f" ({s['ha']:,.0f} ha)" if s.get('ha') else '') + (
 			f"; the years with most (its first year): {years}; median magnitude {s['magnitude_median']:.3g}; "
 			f"{100 * s['abrupt_share']:.0f} % last one year" if s['pixels'] else '')
 		      + (f"; {s['no_vertex']:,} pixels ({100 * s['no_vertex_share']:.0f} %) without a vertex in their model"

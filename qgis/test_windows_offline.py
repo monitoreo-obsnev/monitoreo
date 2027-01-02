@@ -193,6 +193,15 @@ said = dialog.findChild(QLabel).text()
 for text in ('those of the data, of 30 m, are too many', 'with a change: 36 ha', 'abrupt (3 years at most): 27 ha',
              'gradual (more than 3 years)', 'without a vertex', 'any of them'):
 	assert text in said, (text, said)
+assert table.columnCount() == 5 and 'start not seen' not in said, said
+# the changes that start at the first year with data of their pixels: their own column, and «≤ 1994» in what it says
+found = breaks.summary({k: np.array(v, dtype=float) for k, v in bands.items()}, {'modelled': 5, 'no_vertex': 1}, 9.0,
+                       from_first=np.array([1, 0, 0, 0, np.nan]))
+dialog = results.ResultDialog(dict(res, rows=found['starts'], summary=found))
+table = dialog.findChild(QTableWidget, 'rows')
+assert table.horizontalHeaderItem(5).text() == 'Start not seen (ha)' and table.item(0, 5).text() == '9', found['starts']
+said = dialog.findChild(QLabel).text()
+assert 'most from ≤ 1994 (' in said and 'start not seen: ' in said, said
 # the dates of the charts drawn with Qt: a year for each step of an annual series, only those that fit
 years = [dt.date(2001 + i, 10, 1) for i in range(26)]
 assert results.date_ticks(years)[:2] == [(dt.date(2001, 10, 1), '2001'), (dt.date(2002, 10, 1), '2002')]

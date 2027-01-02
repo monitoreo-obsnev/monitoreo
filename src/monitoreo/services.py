@@ -2700,6 +2700,7 @@ def recovery_map(region, variable=None, sensor=None, start=None, end=None, event
 	                 f"{metric} of each year, reference of {reference_years} years"}
 
 
+INTERNAL_BANDS = ['shortest', 'from_first', 'kept']  # of breaks.image, for the summary of breaks_map: not in its GeoTIFF
 BREAKS_MAP_PIXELS = RECOVERY_MAP_PIXELS  # pixels of the grid of breaks_map at most: bigger pixels beyond
 
 
@@ -2724,11 +2725,13 @@ def breaks_map(region, variable=None, sensor=None, start=None, end=None, metric=
 	its straight line is not a break). MAX_SEGMENTS: the most segments of a model (6); RECOVERY_THRESHOLD (0.25: a
 	recovery of 4 years at least) and PVAL_THRESHOLD (0.05), those of LandTrendr (see monitoreo.breaks): a BreaksWarning
 	when the period has fewer than breaks.SHORT_SERIES years, or more than breaks.NO_VERTEX_SHARE of the pixels with a
-	model have no vertex. Every pixel has a greatest change, also one without a disturbance (its noise): choose
+	model have no vertex, or more than breaks.FROM_FIRST_SHARE of those with a change have it from their first year with data
+	(its start was not seen: it may be older). Every pixel has a greatest change, also one without a disturbance (its noise): choose
 	MIN_MAGNITUDE from an undisturbed area; a warning says so when SORT or MAX_DURATION choose among the small changes
 	without it. A SEASON across the new year is refused. Returns {'file', 'bands', 'years', 'grid', 'resolution',
 	'native_resolution', 'summary' (breaks.summary: the pixels and hectares with a change, by the year it starts, the
-	abrupt ones apart from the gradual ones; the pixels with a model, and those without a vertex), 'landtrendr' (its
+	abrupt ones apart from the gradual ones; from_first, those whose start was not seen; the pixels with a model, and those
+	without a vertex), 'landtrendr' (its
 	parameters), 'sort', 'max_duration', 'change_years', 'name', 'unit', 'title'}."""
 	areas.need_gdal()  # before Earth Engine
 	import numpy as np
@@ -2774,12 +2777,12 @@ def breaks_map(region, variable=None, sensor=None, start=None, end=None, metric=
 	path = path or _slug(_file_stem(variable, sensor, metric, start, end, source) + f'_breaks_{direction}') + '.tif'
 	part = f'{path}.part.tif'
 	try:
-		download(img.clipToCollection(regions), grid, part, tile=tile, workers=workers, bands=breaks.BANDS + ['shortest', 'kept'])
+		download(img.clipToCollection(regions), grid, part, tile=tile, workers=workers, bands=breaks.BANDS + INTERNAL_BANDS)
 		stack, gt, proj = _read_stack(part)
 	finally:
 		if os.path.exists(part):
 			os.remove(part)
-	raw = {b: stack[i] for i, b in enumerate(breaks.BANDS + ['shortest', 'kept'])}
+	raw = {b: stack[i] for i, b in enumerate(breaks.BANDS + INTERNAL_BANDS)}
 	got, counts = breaks.split(raw)
 	lt_params = breaks.params(max_segments, recovery_threshold, pval_threshold)
 	no_vertex_share = counts['no_vertex'] / counts['modelled'] if counts['modelled'] else None
@@ -2797,13 +2800,19 @@ def breaks_map(region, variable=None, sensor=None, start=None, end=None, metric=
 	                                     landtrendr=lt_params, method='LandTrendr, Kennedy et al. 2010, 2018'),
 	                                default=str)}
 	_write_bands(path, got, gt, proj, meta)
-	summary = breaks.summary(got, counts, areas.pixel_ha(grid), raw['shortest'])
+	summary = breaks.summary(got, counts, areas.pixel_ha(grid), raw['shortest'], raw['from_first'])
+	unseen = breaks.first_text(summary, direction, min(years[-1], int(change_years[1])) if change_years else years[-1])
+	if unseen:
+		coverage._warn(unseen, coverage.BreaksWarning)
 	if summary['in_a_gap'] and summary['in_a_gap'] >= 0.01 * summary['pixels']:  # a few pixels: only in the summary
 		gaps = [(r['years'], r['pixels']) for r in summary['starts'] if '-' in r['years']]
 		top = ', '.join(y for y, _ in sorted(gaps, key=lambda x: -x[1])[:3])
 		coverage._warn(f"the year of the change of {summary['in_a_gap']} pixels ({100 * summary['in_a_gap'] / summary['pixels']:.0f} "
 		               f'%) is not known: they have no value in some years before it is seen (most: {top}); their change '
-		               'started in one of those years (from the band year to the band year_latest)', coverage.BreaksWarning)
+		               'started in one of those years (from the band year to the band year_latest)'
+		               + (', or before where its start was not seen' if any('-' in r['years'] and r.get('from_first')
+		                                                                   for r in summary['starts']) else ''),
+		               coverage.BreaksWarning)
 	return {'file': path, 'bands': list(breaks.BANDS), 'years': years, 'grid': grid.describe(), 'resolution': res,
 	        'native_resolution': native, 'summary': summary, 'direction': direction, 'min_magnitude': min_magnitude,
 	        'sort': sort, 'max_duration': max_duration, 'change_years': change_years,

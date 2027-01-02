@@ -94,6 +94,7 @@ MO.map = (() => {
 			const label = (v, i) => {
 				const s = number(band, v);
 				// the years go from the first to the last one, but in the reports with their percentiles 1 and 99
+				if (L.open_start && i === 0) return `≤ ${s}`;  // the start of those changes was not seen
 				if (YEAR_BANDS.includes(band.name) && band.stats && (i === 0 ? band.stats.min >= v : band.stats.max <= v)) return s;
 				if (band.name === 'tau' || i === 1 && ticks.length === 3) return s;
 				return i === 0 ? `≤ ${s}` : `≥ ${s}`;

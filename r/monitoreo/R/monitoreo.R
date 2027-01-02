@@ -1656,8 +1656,9 @@ mo_recovery_map <- function(region, variable = NULL, sensor = NULL, start, end, 
 #'   has no vertex, a straight line over the whole period, has only rmse and n_segments 1), years, summary (pixels, ha,
 #'   years: the pixels per first year, starts: the same with the years in a gap as 2011-2013 and the abrupt changes, of 3
 #'   years at most, apart from the gradual ones, magnitude_median, abrupt_share: those of one year, modelled, no_vertex,
-#'   no_vertex_share),
-#'   landtrendr (its parameters), warnings (a short series, many pixels without a vertex), readme, references and
+#'   no_vertex_share, from_first and from_first_share: the changes that start at the first year with data of their pixels,
+#'   whose start was not seen, so they may be older than their year),
+#'   landtrendr (its parameters), warnings (a short series, many pixels without a vertex or whose start was not seen), readme, references and
 #'   credits.
 #' @references Kennedy, R. E., Yang, Z., & Cohen, W. B. (2010). Detecting trends in forest disturbance and recovery
 #'   using yearly Landsat time series: 1. LandTrendr - Temporal segmentation algorithms. Remote Sensing of Environment,

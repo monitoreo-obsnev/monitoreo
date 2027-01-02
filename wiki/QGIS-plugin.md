@@ -624,6 +624,9 @@ years that it lasts (see [Concepts](Concepts#the-greatest-change-of-each-pixel-l
 4. **Change map** adds the GeoTIFF, coloured by the first year of the change, with the other bands in it, and opens a
    window with the hectares of each year, the abrupt changes (3 years at most) apart from the gradual ones, and the
    warnings. A year such as **2011-2013** means that the images have a gap: the change started in one of those years.
+   **≤ 1986** means that the change left from the first year with data: nobody saw its start, and its hectares are in the
+   column **Start not seen (ha)** ([Concepts](Concepts#the-greatest-change-of-each-pixel-landtrendr)). To keep the changes
+   whose start was seen, give the years of the warning in **Started from … to**.
 
 A change is not a disturbance, and its hectares are those of the map, without its errors: check some of them with the
 images (**True colour**) or in the field.

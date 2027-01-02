@@ -802,7 +802,9 @@ r['summary']['starts']      # [{'years': '2016', 'ha': ..., 'abrupt_ha': ..., 'g
 ```
 
 `sort='fastest'` (el más rápido) o `'newest'` (el último) toma otro cambio de los píxeles con varios, y
-`change_years=(2012, 2020)` solo los que empiezan en esos años.
+`change_years=(2012, 2020)` solo los que empiezan en esos años. Un inicio con `from_first_ha` tiene cambios que salen del
+primer año con datos, cuyo inicio no se vio: `r['summary']['from_first_share']` es su parte de la superficie, y por encima
+de 0,2 un `BreaksWarning` da los `change_years` que los dejan fuera.
 
 ## 10. Leer los GeoTIFF
 

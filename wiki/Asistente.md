@@ -1049,7 +1049,8 @@ Baza, veranos de 1985 a 2025». El asistente hace el mapa con LandTrendr (`break
 cambio y sin color donde no hay ninguno, y dice los años con más hectáreas, los cambios bruscos (3 años como mucho: un
 incendio, una corta) aparte de los graduales. Pide «solo los cambios bruscos», «el último cambio» o «los de 2012 a 2020»
 para otro cambio de cada píxel. Elige un cambio mínimo y te dice cuál: sin él, el mapa muestra también el ruido. Un año
-como 2011-2013 quiere decir que no hay imágenes entre ellos. Ver
+como 2011-2013 quiere decir que no hay imágenes entre ellos, y «≤ 1986», que el cambio sale del primer año con datos: su
+inicio no se vio, y puede ser más antiguo. Ver
 [Conceptos](Conceptos#el-mayor-cambio-de-cada-píxel-landtrendr). Un modelo de tu ordenador (Ollama) no puede hacerlo, y te dice la
 herramienta que lo hace.
 

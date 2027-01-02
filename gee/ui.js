@@ -369,6 +369,8 @@
 			changeWith: 'Con cambio: %s ha, el %s % del área con modelo. Sin vértice (una recta, sin cambio): %s ha.',
 			changeWhen_abrupt_ha: 'Bruscos (3 años como mucho): %s ha, sobre todo de %s.',
 			changeWhen_gradual_ha: 'Graduales (más de 3 años): %s ha, sobre todo de %s.',
+			changeUnseen: 'Inicio no visto: %s ha (%s %), desde el primer año con datos de sus píxeles (≤: ese año o antes); pueden haber durado más.',
+			changeFromFirst: 'Inicio no visto (ha)', changeOpen: '; %s: ese año o antes, no se vio el inicio',
 			changeNone: 'Ningún píxel tiene un cambio así',
 			changeNote: 'Un cambio no es una perturbación: puede ser ruido o el clima. Un año como 2011-2013: las imágenes tienen ' +
 				'un hueco y empezó en cualquiera de ellos. Consultar píxel da la magnitud, la duración y las demás bandas.',
@@ -911,6 +913,8 @@
 			changeWith: 'With a change: %s ha, %s % of the area with a model. Without a vertex (a straight line, no change): %s ha.',
 			changeWhen_abrupt_ha: 'Abrupt (3 years at most): %s ha, most from %s.',
 			changeWhen_gradual_ha: 'Gradual (more than 3 years): %s ha, most from %s.',
+			changeUnseen: 'Start not seen: %s ha (%s %), from the first year with data of their pixels (≤: that year or before); they may have lasted longer.',
+			changeFromFirst: 'Start not seen (ha)', changeOpen: '; %s: that year or before, the start was not seen',
 			changeNone: 'No pixel has such a change',
 			changeNote: 'A change is not a disturbance: it can be noise or the weather. A year such as 2011-2013: the images have a ' +
 				'gap, and it started in any of them. Query pixel gives the magnitude, the duration and the other bands.',
@@ -1553,15 +1557,15 @@
 		return run;
 	}
 
-	function colourBar(vis, title, note, log) {
+	function colourBar(vis, title, note, log, low) {
 		legend.clear();
-		addColourBar(vis, title, null, null, note, log);
+		addColourBar(vis, title, null, null, note, log, low);
 	}
 
 	// The colour bar of VIS with its TITLE at the end of the legend, or of PANEL (MARGIN: that of the title; below the
 	// classes of the RdNBR, that of its continuous layer), and under it NOTE (how its range was computed: stretchText);
-	// with LOG (mo.isLog), on a logarithmic axis, with the value in its middle
-	function addColourBar(vis, title, margin, panel, note, log) {
+	// with LOG (mo.isLog), on a logarithmic axis, with the value in its middle; LOW: the text of its lowest value, if another
+	function addColourBar(vis, title, margin, panel, note, log, low) {
 		panel = panel || legend;
 		panel.add(ui.Label(title, {fontWeight: 'bold', fontSize: '12px', margin: margin || '0 0 4px 0'}));
 		panel.add(ui.Thumbnail({image: ee.Image.pixelLonLat().select(0), params: {bbox: [0, 0, 1, 0.1],
@@ -1571,7 +1575,7 @@
 			panel.add(row(ui.Label(num(vis.min), {fontSize: '11px', margin: '0', width: '75px'}),
 				ui.Label(num(Math.sqrt(vis.min * vis.max)), {fontSize: '11px', margin: '0', width: '50px', textAlign: 'center'}),
 				ui.Label(num(vis.max), {fontSize: '11px', margin: '0', width: '75px', textAlign: 'right'})));
-		} else panel.add(row(ui.Label(num(vis.min), {fontSize: '11px', margin: '0'}),
+		} else panel.add(row(ui.Label(low || num(vis.min), {fontSize: '11px', margin: '0'}),
 			ui.Label(num(vis.max), {fontSize: '11px', margin: '0 0 0 150px'})));
 		if (note) panel.add(ui.Label(note, {fontSize: '11px', color: '#555', margin: '2px 0 0 0', maxWidth: '220px'}));
 		panel.style().set('shown', true);
@@ -5842,7 +5846,7 @@
 	// the gradual changes started, and the hectares of each year
 	function showChanges(img, found, o, years, e, scale) {
 		mo.withNotes(runNotes, function () {
-			mo.changeWarnings(o, years.length, found, state.lang).forEach(function (text) { mo.noteWarning(text); });
+			mo.changeWarnings(o, years.length, found, state.lang, years[years.length - 1]).forEach(function (text) { mo.noteWarning(text); });
 		});
 		if (!found.modelled_ha) return noData();
 		var what = [t('changeSort_' + o.sort), t('changeDir_' + o.direction).split(' (')[0]].join(', ');
@@ -5856,26 +5860,32 @@
 		var bands = mo.changeBands(img);
 		var vis = {bands: ['year'], min: found.first, max: Math.max(found.last, found.first + 1), palette: mo.YEARS};
 		map.addLayer(bands, vis, name);
-		colourBar(vis, name, t('changeLegend'));
+		var opens = mo.openStart(found);  // «≤ 1986»: the start of those changes was not seen
+		colourBar(vis, name, t('changeLegend') + (opens ? fmt(t('changeOpen'), '≤ ' + found.first) : ''), false,
+			opens ? '≤ ' + found.first : null);
 		function hectares(x) { return x >= 10 ? bigNum(x) : num(x, 2); }
 		var said = [fmt(t('changeWith'), hectares(found.ha), Math.round(100 * found.ha / found.modelled_ha),
 			hectares(found.no_vertex_ha))];
 		['abrupt_ha', 'gradual_ha'].forEach(function (kind) {
 			if (!found[kind]) return;
 			said.push(fmt(t('changeWhen_' + kind), hectares(found[kind]), mo.mainYears(found, kind, 3).map(function (r) {
-				return r.years + ' (' + hectares(r[kind]) + ' ha)';
+				return mo.changeYearsText(r) + ' (' + hectares(r[kind]) + ' ha)';
 			}).join(', ')));
 		});
-		var table = [[t('changeYear'), t('hectares'), t('changeAbrupt'), t('changeGradual')]].concat(
-			found.starts.map(function (r) {
-				return [r.years].concat([r.ha, r.abrupt_ha, r.gradual_ha].map(function (x) { return num(x, 4); }));
+		var unseen = found.from_first_ha > 0;  // its column only if there are any
+		if (unseen) {
+			said.push(fmt(t('changeUnseen'), hectares(found.from_first_ha), Math.round(100 * found.from_first_share)));
+		}
+		var table = [[t('changeYear'), t('hectares'), t('changeAbrupt'), t('changeGradual')].concat(
+			unseen ? [t('changeFromFirst')] : [])].concat(found.starts.map(function (r) {
+				return [r.years].concat([r.ha, r.abrupt_ha, r.gradual_ha].concat(unseen ? [r.from_first_ha] : []).map(function (x) { return num(x, 4); }));
 			}));
 		show([ui.Label(name, {fontWeight: 'bold'})].concat(said.map(function (x) { return ui.Label(x); }), [
 			ui.Chart(table, 'Table'), ui.Label(t('changeNote'), SMALL), ui.Label(fmt(t('scaleNote'), num(scale)), SMALL),
 			ui.Label(t('references'), {fontSize: '12px', fontWeight: 'bold'})].concat(LANDTRENDR_REFERENCES.map(function (r) {
 				return ui.Label(r[0] + ' https://doi.org/' + r[1], SMALL, 'https://doi.org/' + r[1]);
 			}), [
-			csvWidget(found.starts, ['years', 'ha', 'abrupt_ha', 'gradual_ha'], name, e),
+			csvWidget(found.starts, ['years', 'ha', 'abrupt_ha', 'gradual_ha'].concat(unseen ? ['from_first_ha'] : []), name, e),
 			downloadWidget(bands, e, mo.CHANGE_BANDS, name)])));
 	}
 

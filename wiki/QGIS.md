@@ -640,6 +640,9 @@ une los valores de cada año con rectas, y el mapa da el primer año del cambio,
 4. **Change map** añade el GeoTIFF, coloreado por el primer año del cambio y con las demás bandas dentro, y abre una
    ventana con las hectáreas de cada año, los cambios bruscos (3 años como mucho) aparte de los graduales, y los avisos.
    Un año como **2011-2013** quiere decir que las imágenes tienen un hueco: el cambio empezó en uno de esos años.
+   **≤ 1986** quiere decir que el cambio salió del primer año con datos: nadie vio su inicio, y sus hectáreas están en la
+   columna **Start not seen (ha)** ([Conceptos](Conceptos#el-mayor-cambio-de-cada-píxel-landtrendr)). Para quedarte con
+   los cambios cuyo inicio se vio, da los años del aviso en **Started from … to**.
 
 Un cambio no es una perturbación, y sus hectáreas son las del mapa, sin sus errores: comprueba algunos con las imágenes
 (**True colour**) o en el campo.

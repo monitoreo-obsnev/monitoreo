@@ -603,7 +603,9 @@ r$summary$starts      # the hectares by the year the change starts, the abrupt o
 ```
 
 `sort = "fastest"` or `"newest"` takes another change of the pixels with several, and `change_years = c(2012, 2020)` only
-those that start in those years.
+those that start in those years. `from_first_ha` is the part of a start whose changes leave from the first year with data,
+so nobody saw when they started; above 20 % of the area (`r$summary$from_first_share`) a warning gives the `change_years`
+that leave them out.
 
 ## 8. Exports and recipes
 

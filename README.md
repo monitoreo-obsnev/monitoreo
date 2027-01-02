@@ -104,6 +104,9 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
+### Unreleased
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Results viewer**: The change map (LandTrendr) says which changes start at the first year with data of their pixels. LandTrendr always puts a vertex there, so nobody saw when they started: they may be older, or come from a low first year. The legend writes that year as «≤ 1986» when it has only such changes, the table has their hectares (**Start not seen (ha)**, `from_first`), and above 20 % of the area with a change a warning gives the years to keep instead (`change_years`, **Started between the years**). In the pastures of Somiedo, most of the area whose NDVI rose was dated in 1986, the second year of the series.
+
 ### [v0.3.167](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.167) · 2027-01-02 · package 0.3.177
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin** (fix): The search of burnt areas by place also finds those of 2000 to 2015, which EFFIS only serves by country: they are asked by country, and those whose perimeter touches the region are kept. It gave an empty list without a warning: for Garajonay in 2012 it now finds the fire of 2,306 ha (ID 8639). A warning says which years could not be searched, those before 2000 or those for which EFFIS did not answer. The control ring looks for the other fires from 2000 too.
 - **QGIS plugin**: The list **Burnt area (EFFIS)** takes the ID of a fire, or several (`203085, 50364`), without a search, and the map goes to it. The message of a search without results says the years searched.
