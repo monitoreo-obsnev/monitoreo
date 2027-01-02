@@ -1254,11 +1254,12 @@ def mark_partial(spec, rows, steps, left=(), left_out=False, today=None):
 	their n_images) and those whose pixel filters leave less than WHOLE_SUM of the images of the sum (observed, see
 	timeseries.table), which a warning names; with LEFT_OUT (the anomalies, the recovery, the trends and the comparisons),
 	without their value. The other rows as they are."""
-	images = {}  # those of the step with a value, or without any image: the same ones in every region
+	images, without = {}, {}  # {first day: images}, those of the region with the most: of the steps with a value, and of the others
 	for r in rows:
-		if r.get('n_images') is not None and (r.get('value') is not None or not r['n_images']):
-			day = str(r['date'])[:10]
-			images[day] = max(images.get(day, 0), r['n_images'])
+		if r.get('n_images') is not None:
+			day, those = str(r['date'])[:10], images if r.get('value') is not None else without
+			those[day] = max(those.get(day, 0), r['n_images'])
+	images.update({day: 0 for day, n in without.items() if not n and day not in images})  # without any image in any region
 	gaps = thin(spec, [s for s in steps if s[0] in images and s[0] not in left], images, today)
 	thin_warning(spec, gaps, left_out)
 	left = set(left) | {a for a, _ in gaps}

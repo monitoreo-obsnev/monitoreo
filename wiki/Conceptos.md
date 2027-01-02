@@ -2109,8 +2109,10 @@ Métricas y estadísticos, para **cualquier variable continua** del catálogo (t
 `ECOREGION` y `BIOME`): `mean` (media), `median`
 (mediana), `min`, `max`, `std` (desviación típica), `cv` (coeficiente de variación, en %) y percentiles `pN` (`p5`,
 `p25`, `p75`, `p95`, `p2.5`...); como métrica, también `sum`, `count` y `mode`. Cada fila de la serie lleva además
-`n_images`, las imágenes de ese paso (en la suma de la ET y el LE, las que tienen en él alguno de sus 8 días), y `n_pixels`, los píxeles válidos que entraron en el valor: un valor con pocos
-píxeles (casi todo nublado) es poco fiable. `n_pixels` [no es una superficie](#n_pixels-no-es-una-superficie). La frecuencia de nieve (SCF) y la de nubes (CF) solo tienen la media de sus
+`n_images`, las imágenes de ese paso sobre su región (en la suma de la ET y el LE, las que tienen en él alguno de sus 8 días), y `n_pixels`, los píxeles válidos que entraron en el valor: un valor con pocos
+píxeles (casi todo nublado) es poco fiable. Con varias regiones en la misma llamada, como un lugar y su control, `n_images` cuenta las de cada región por separado,
+las mismas que si se calcula sola. Hasta la versión 0.3.176 del paquete, cada región tenía las imágenes de todas juntas: 73 en vez de 36 y 37 en las marismas de Santoña y de Urdaibai en
+el verano de 2017 (WAVI de Sentinel-2). `n_images` cuenta escenas, no días: una región en dos teselas de Sentinel-2 tiene dos imágenes en cada pase. `n_pixels` [no es una superficie](#n_pixels-no-es-una-superficie). La frecuencia de nieve (SCF) y la de nubes (CF) solo tienen la media de sus
 imágenes como métrica, los días de nieve (SCD) la métrica `days` y el día de deshielo (SMOD) la métrica `melt`, pero cualquier estadístico sobre la región y entre años; las capas fijas (elevación, pendiente,
 TWI, WorldClim) no tienen imágenes ni métrica, solo los estadísticos de su mapa en la región (`region_stats`). Las capas
 categóricas (`ECOREGION`, `BIOME`) tienen códigos de clases: su estadístico sobre la región es la clase mayoritaria
@@ -3147,8 +3149,7 @@ Qué mirar antes de comparar dos pasos:
   demasiado bajas, o tiene datos en pocos de sus días, y pueden ser las de otra época del año; se dibuja hueco y queda fuera de las cifras clave.
 - **Pasos incompletos** (`partial`: 1): el periodo corta el año o el mes, o aún no ha terminado; también quedan fuera.
 - Un paso sin ningún dato no tiene hectáreas, no 0. Una línea bajo la tabla dice por qué: no hay imágenes en él, o ninguno de
-  sus píxeles es válido (nubes, filtros de píxeles o máscara); con varias regiones no distingue estas dos causas, porque las imágenes se
-  cuentan sobre todas juntas. Con Landsat dice también si Landsat 7 puede rellenarlo: p. ej. el verano de 2012, entre
+  sus píxeles es válido (nubes, filtros de píxeles o máscara); con varias regiones, lo dice de cada una. Con Landsat dice también si Landsat 7 puede rellenarlo: p. ej. el verano de 2012, entre
   Landsat 5 y Landsat 8 (`--landsat7-fill`, o `{'landsat7': 'fill'}`).
 
 Los colores de las clases son los del mapa de la variable en el centro de cada clase; la primera y la última, que son

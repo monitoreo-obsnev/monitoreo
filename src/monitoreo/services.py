@@ -4094,7 +4094,7 @@ def _areas_by_step(region, variable, sensor, start, end, metric, season, quality
 	coarse = timeseries.is_coarse(spec, res)
 	by_step = classes.hectares_steps(images, [c for c, _, _ in legend], regions, timeseries.fine_pixel(
 		res, areas.max_area(regions)) if coarse else res, crs, progress)
-	rows = classes.step_rows(steps, by_step, legend, variables.step_counts(spec, geom, steps))
+	rows = classes.step_rows(steps, by_step, legend, variables.region_counts(spec, regions, steps))
 	# as the steps of a time series: a row per region and step, with its hectares with data as the value
 	n = len(legend)
 	names = [name for name, _ in by_step[0]] if by_step else []  # those of the region, also repeated: 'name' has them numbered

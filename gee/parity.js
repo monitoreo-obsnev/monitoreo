@@ -223,10 +223,8 @@ var CASES = {
 			var legend = mo.breakClasses(c.breaks, c.unit || '', 'en').map(function (k) { return [k[0], k[1], {value_from: k[2], value_to: k[3]}]; });
 			var images = mo.classImages(s, geom, steps, c.breaks, mo.whereMask(s, geom, scale));
 			var left = mo.partialSums(s, steps, c.metric, false, null, c.step);
-			mo.stepCounts(s, geom, steps).evaluate(function (counts, err) {
+			mo.regionCounts(s, regions, steps, function (n, err) {
 				if (err) return done(err);
-				var n = {};
-				steps.forEach(function (st, i) { n[st[0]] = counts[i]; });
 				mo.classSteps(images, legend.map(function (k) { return k[0]; }), regions, mo.reductionPixel(e, scale, d.info.area),
 					mo.regionCrs(d.info), function (fault, byStep) {
 						if (fault) return done(fault);

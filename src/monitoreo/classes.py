@@ -318,7 +318,7 @@ def cut_text(steps, step, season=None):
 def step_rows(steps, by_step, classes, images=None):
 	"""Rows of the classes of the breaks in each step: [{region, date, class, label, value_from, value_to, ha, percent,
 	coverage, no_data_ha, n_images}], by region, date and class. STEPS: [(first day, day after the last)]; BY_STEP: the
-	hectares of each one (hectares_steps); IMAGES: {first day: the images over the region}. The features of the same name are
+	hectares of each one (hectares_steps); IMAGES: [{first day: the images over it}] of each feature (variable.region_counts). The features of the same name are
 	numbered. No_data_ha: the hectares of the region without data in the step, which may be of any class; ha None in a step
 	without any data."""
 	out = []
@@ -326,7 +326,8 @@ def step_rows(steps, by_step, classes, images=None):
 		ha = numbered(ha)
 		valid, cover = split_no_data(ha)
 		for i, r in enumerate(rows(valid, classes, {'date': day}, cover)):
-			out.append(dict(r, no_data_ha=ha[i // len(classes)][1].get(NO_DATA, 0.0), n_images=(images or {}).get(day)))
+			k = i // len(classes)  # of its feature
+			out.append(dict(r, no_data_ha=ha[k][1].get(NO_DATA, 0.0), n_images=images[k].get(day) if images else None))
 	order = {name: i for i, (name, _) in enumerate(numbered(by_step[0]) if by_step else [])}
 	return sorted(out, key=lambda r: (order[r['region']], r['date']))  # (stable: the classes in their order)
 
@@ -368,8 +369,7 @@ MAX_NAMED = 6  # the steps that a line of empty_text names
 def empty_text(items, n_regions=1, season=None, fill='quality landsat7 "fill"'):
 	"""Why the steps ITEMS (empty_steps) have no hectares, for the lines under the table: [«2012: no images in the season;
 	--landsat7-fill may fill it»], a line for the steps of the same cause and region (without its name if they are N_REGIONS, all
-	of them). FILL: how the tool names the option of Landsat 7. The images are counted over all the regions together, so with
-	several it does not say that one of them has images."""
+	of them). FILL: how the tool names the option of Landsat 7."""
 	where = {}
 	for i in items:
 		where.setdefault((i['date'], i['name'], not i['n_images'], i['fill']), []).append(i['region'])
@@ -381,7 +381,6 @@ def empty_text(items, n_regions=1, season=None, fill='quality landsat7 "fill"'):
 	for (regions, none, may), names in groups.items():
 		more = len(names) - MAX_NAMED
 		why = f"no images{' in the season' if season else ''}{scene}" if none else \
-			'no image over the region, or no valid pixel in it (clouds, the pixel filters or the mask)' if n_regions > 1 else \
 			'no valid pixel in its images (clouds, the pixel filters or the mask)' if len(names) == 1 else \
 			'no valid pixel in their images (clouds, the pixel filters or the mask)'
 		out.append((f'{regions}, ' if regions else '') + ', '.join(names[:MAX_NAMED]) + (f' and {more} more' if more > 0 else '')

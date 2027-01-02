@@ -2075,8 +2075,10 @@ Metrics and statistics, for **any continuous variable** of the catalog (all but 
 and `BIOME`): `mean`, `median`, `min`,
 `max`, `std` (standard deviation), `cv` (coefficient of variation, in %) and percentiles `pN` (`p5`, `p25`, `p75`,
 `p95`, `p2.5`...); as a metric, also `sum`, `count` and `mode`. Each row of the time series also carries `n_images`, the
-images of that step (of the sum of ET and LE, those with some of their 8 days in it), and `n_pixels`, the valid pixels that went into the value: a value with few pixels (almost all
-cloudy) is unreliable. `n_pixels` is [not an area](#n_pixels-is-not-an-area). The snow cover frequency (SCF) and the cloud frequency (CF) only have the mean of their images
+images of that step over its region (of the sum of ET and LE, those with some of their 8 days in it), and `n_pixels`, the valid pixels that went into the value: a value with few pixels (almost all
+cloudy) is unreliable. With several regions in one call, such as a place and its control, `n_images` counts those of each region apart, the same as when it is
+computed alone. Until version 0.3.176 of the package, each region had the images of all of them together: 73 instead of 36 and 37 in the marshes of Santoña and Urdaibai in
+the summer of 2017 (WAVI of Sentinel-2). `n_images` counts scenes, not days: a region on two tiles of Sentinel-2 has two images in each pass. `n_pixels` is [not an area](#n_pixels-is-not-an-area). The snow cover frequency (SCF) and the cloud frequency (CF) only have the mean of their images
 as the metric, the snow cover days (SCD) the metric `days` and the snow melt-out day (SMOD) the metric `melt`, but any statistic over the region and between years; the fixed layers (elevation, slope, TWI,
 WorldClim) have no images nor metric, only the statistics of their map over the region (`region_stats`). The
 categorical layers (`ECOREGION`, `BIOME`) have class codes: their statistic over the region is the majority class
@@ -3096,8 +3098,7 @@ What to look at before comparing two steps:
   too low, or has data on few of its days, and they may be those of another time of the year; it is drawn hollow and left out of the key figures.
 - **Incomplete steps** (`partial`: 1): the period cuts the year or the month, or it is not over yet; also left out.
 - A step without any data has no hectares, not 0. A line under the table says why: there are no images in it, or none of their
-  pixels is valid (clouds, the pixel filters or the mask); with several regions it cannot tell these two causes apart, since the
-  images are counted over all of them together. With Landsat it also says when Landsat 7 may fill it: e.g. the summer of 2012, between Landsat 5
+  pixels is valid (clouds, the pixel filters or the mask); with several regions, it says it of each one. With Landsat it also says when Landsat 7 may fill it: e.g. the summer of 2012, between Landsat 5
   and Landsat 8 (`--landsat7-fill`, or `{'landsat7': 'fill'}`).
 
 The colours of the classes are those of the map of the variable at the middle of each class; the first and the last
