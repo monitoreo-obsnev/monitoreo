@@ -1317,9 +1317,10 @@ def fix_args(name, args, tools):
 		out['temporal'] = TEMPORAL_ALIASES[out['temporal']]
 	if '/' in str(out.get('variable', '')) and (out.get('collection') or out.get('image')):
 		out = {k: v for k, v in out.items() if k not in ('variable', 'sensor')}  # an ID as variable: no variable has '/'
-	for name_, sensor in (('variable', 'sensor'), ('other_variable', 'other_sensor')):  # its only one, which the titles name
-		if out.get(name_) and not out.get(sensor) and sensor in props and catalog.only_sensor(out[name_]):
-			out[sensor] = catalog.only_sensor(out[name_])
+	for name_, sensor, of in (('variable', 'sensor', 'collection'), ('other_variable', 'other_sensor', 'other_collection')):
+		# its only one, or that of its collection, which the titles name
+		if out.get(name_) and not out.get(sensor) and sensor in props and catalog.only_sensor(out[name_], out.get(of)):
+			out[sensor] = catalog.only_sensor(out[name_], out.get(of))
 	if out.get('variable'):  # with its own band and unit, and the collection only if it is one of its entries in the
 		# catalog (e.g. NDWI of MODIS/061/MOD09A1, BURNDATE of ESA/CCI/FireCCI/5_1: without it, the first entry)
 		keep = False
@@ -1573,7 +1574,7 @@ def units_text(units):
 	         for u in units for lv, code in [unit_code(u)]]
 	if not units:
 		return ('No administrative unit with that name: try the other level, the name in its own language, or the '
-		        'whole country (ISO3).')
+		        'whole country (ISO3). A whole island is the region {"island_at": [lon, lat]}, a point in it.')
 	source = 'municipalities of Spain, IGN' if all(unit_code(u)[0] == 3 for u in units) else 'FAO GAUL 2025'
 	if units[0].get('closest'):  # no name contains the text: the closest names, suggestions
 		what = 'municipality of Spain' if source.startswith('mun') else 'administrative unit'
@@ -3918,7 +3919,8 @@ class Assistant:
 				note = units_note(text)
 				found = None if note else self._remember_units(text)  # with a note, the model searches again, at level 3
 				if note:
-					text = f'No administrative unit of that level contains that name. {note}: call find_admin_units again.'
+					or_island = ', or use that region if it is the whole island' if 'island_at' in note else ''
+					text = f'No administrative unit of that level contains that name. {note}. Call find_admin_units again with that level{or_island}.'
 				if found is not None:
 					yield {'type': 'units', 'query': args.get('text', ''), 'units': found}
 					text = units_text(found)

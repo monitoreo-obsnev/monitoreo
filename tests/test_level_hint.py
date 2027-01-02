@@ -38,7 +38,26 @@ def test_the_hint():
 	many = hint('Isla', 1)  # no municipality has that very name
 	n = sum('isla' in municipalities._plain(r[1]) for r in municipalities.load()['rows'])
 	assert many.startswith(f'There are {n} municipalities of Spain with that text in their names: use level 3 (')
-	assert many.endswith('...)') and len(re.findall(r', \d{5}', many)) == 3
+	assert '...). For a whole' in many and len(re.findall(r', \d{5}', many)) == 3
+
+
+WHOLE = '. For a whole island, use the region {"island_at": [lon, lat]} (a point in it)'
+
+
+def test_a_whole_island_is_another_region():
+	hint = municipalities.level_hint
+	assert hint('La Gomera', 1) == ('There is a municipality of Spain with that text in its name: use level 3 (San Sebastián de '
+	                                'la Gomera, 38036)' + WHOLE)
+	assert hint('Eivissa', 1).endswith('(Eivissa, 07026)' + WHOLE)  # a municipality with the name of its island
+	for name in ('Monachil', 'Isla Mayor', '38036'):  # the very name of one out of the islands, a code
+		assert 'island' not in hint(name, 1)
+	assert services.level_hint([], 'La Gomera', island='mo_island(lon, lat)').endswith('use the region mo_island(lon, lat)')
+
+
+def test_an_island_without_a_municipality_of_its_name(nothing, capsys):
+	cli.main(['units', 'Lanzarote'])
+	assert f"'Lanzarote' in its name, nor a similar one: try another spelling{WHOLE}\n" in capsys.readouterr().err
+	assert 'island_at' in assistant.units_text([])
 
 
 def test_only_when_no_unit_has_the_name():
@@ -90,6 +109,37 @@ def test_the_assistant(nothing, monkeypatch):
 	assert ISLA in a.messages[-1]['content'] and 'find_admin_units again' in a.messages[-1]['content']
 
 
+def test_the_assistant_offers_the_whole_island(nothing):
+	from test_assistant import FakeAssistant
+
+	class Units(FakeAssistant):
+		async def call(self, name, args):
+			return None, [mcp_server.find_admin_units(**args)], []
+
+	a = Units({**assistant.DEFAULTS, 'project': 'p'})
+	schema = {'type': 'object', 'properties': {'text': {'type': 'string'}}}
+	a.tools = assistant.model_tools([{'name': 'find_admin_units', 'description': 'Units.', 'inputSchema': schema}])
+	a.messages.append({'role': 'user', 'content': 'NDVI de La Gomera'})
+
+	async def run():
+		return [e async for e in a.run_tool({'name': 'find_admin_units', 'arguments': {'text': 'La Gomera'}})]
+
+	asyncio.run(run())
+	assert '"island_at": [lon, lat]' in a.messages[-1]['content']
+	assert a.messages[-1]['content'].endswith('or use that region if it is the whole island.')
+
+
+def test_the_qgis_plugin_and_an_island(plugin, nothing):  # noqa: F811
+	dock = plugin.dock
+	assert dock.ISLAND_REGION.strip('«»') in [label for label, _ in dock.REGIONS]
+	for text in ('La Gomera', 'Lanzarote'):
+		panel = _panel(dock, text, level=1)
+		dock.MonitorEODock.search_admin(panel)
+		_, work, done = panel.tasks[0]
+		done(work())
+		assert panel.messages[0][1].endswith('For a whole island, use the region «Island at the center of the map»')
+
+
 def test_the_qgis_plugin(plugin, nothing):  # noqa: F811
 	dock = plugin.dock
 	panel = _panel(dock, 'Isla Mayor', level=1)
@@ -116,6 +166,11 @@ held.shift()({features: []});
 isla.order = '1isla mayor 41902';  // the name begins with the text
 held.shift()({features: [{properties: isla}, {properties: other}]});
 out.contains = said();
+search(1, 'La Gomera');
+held.shift()({features: []});
+held.shift()({features: [{properties: {code: '38036', name: 'San Sebastián de la Gomera', province: 'Santa Cruz de Tenerife',
+	level: 3, order: '2san sebastian de la gomera 38036'}}]});
+out.island = said();
 search(1, 'zzzz');
 held.shift()({features: []});
 held.shift()({features: []});
@@ -152,7 +207,9 @@ def test_the_earth_engine_app():
 	assert run.returncode == 0, run.stderr
 	out = json.loads(run.stdout)
 	assert out['same'].endswith('a municipality of Spain has it: use level 3 (Isla Mayor, 41902).')
-	assert out['contains'].endswith('use level 3 (Isla Mayor (Sevilla), 41902; Isla Mayor de X (Y), 99999).')
+	whole = ' ' + _ui_texts('en')['wholeIsland']
+	assert out['contains'].endswith('use level 3 (Isla Mayor (Sevilla), 41902; Isla Mayor de X (Y), 99999).' + whole)
+	assert out['island'].endswith('use level 3 (San Sebastián de la Gomera, 38036).' + whole)
 	none = _ui_texts('en')['noUnit']
 	assert out['none'] == out['error'] == out['level3'] == out['code'] == none
 	assert out['changed'] is None and out['held'] == 0

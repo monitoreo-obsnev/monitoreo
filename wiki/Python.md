@@ -90,7 +90,8 @@ está el tuyo, dalo igualmente. `register` es dónde registrar uno
 
 ## 2. Elegir la variable
 
-Una variable con un solo sensor (`SPEI12`, de SPEIbase) no necesita `sensor`; el título del resultado lo dice.
+Una variable con un solo sensor (`SPEI12`, de SPEIbase) no necesita `sensor`, ni una con su colección
+(`variable='CF', collection='MODIS/061/MYD09GA'`, de Modis); el título del resultado lo dice.
 
 ```python
 mo.list_variables(sensor='Sentinel-2', text='NDVI')
@@ -1046,7 +1047,7 @@ res = parameters.run(p, csv='ndvi_landsat.csv')   # calcularlo (res['not_applied
 | `community_themes(lang)`, `community_datasets(theme, text, kind, limit)` | Temas y conjuntos de datos del catálogo de la comunidad de GEE (sin Earth Engine) | listas |
 | `find_protected_areas(text, designation=None)` | Áreas protegidas de WDPA por nombre, con o sin tildes (`designation='ramsar'`: solo sitios Ramsar), primero las reservas estrictas y los parques nacionales (UICN Ia, Ib, II); `REP_AREA` de los polígonos donde WDPA da 0 (`AREA_FROM`: `GIS_AREA`); `VERTICES` del contorno, y `COARSE_OUTLINE: True` si son muy pocos para su tamaño ([Regiones](Conceptos#regiones)) | lista |
 | `find_admin_units(text, level=1, country=None)` | Unidades administrativas de FAO GAUL 2025 por nombre, con o sin tildes, con su código; nivel 3, los municipios de España (IGN, sin Earth Engine). En ambas, si ningún nombre tiene el texto, los más parecidos, con `closest: True` | lista |
-| `level_hint(rows, text, level=1, country=None)` | Tras una búsqueda de `find_admin_units` en el nivel 1 o 2 sin ese nombre (`rows`, su respuesta): la frase que dice que lo tiene un municipio de España, en el nivel 3, con su código (sin Earth Engine) | texto o `None` |
+| `level_hint(rows, text, level=1, country=None, island=None)` | Tras una búsqueda de `find_admin_units` en el nivel 1 o 2 sin ese nombre (`rows`, su respuesta): la frase que dice que lo tiene un municipio de España, en el nivel 3, con su código, y que una isla entera es la región `{'island_at': [lon, lat]}` (sin Earth Engine) | texto o `None` |
 | `find_seas(text, limit=20)` | [Océanos y mares](Conceptos#océanos-y-mares) (las áreas marinas de la OHI, Marine Regions) por su nombre en inglés, con su MRGID (sin Earth Engine) | lista (`MRGID`, `NAME`, `AREA_KM2`, `BOUNDS`) |
 | `areas.basins_in(bbox, level)`, `areas.save_region(region, path)` | Las cuencas de [HydroBASINS](Conceptos#regiones) de un nivel (1 a 12) en un rectángulo, para elegirlas en un mapa (`HYBAS_ID`, `NEXT_DOWN`, `UP_AREA` en km², ...); guardar cualquier región en un GeoPackage, GeoJSON o shapefile (EPSG:4326, con `name`, `id` 1, 2, ... y `hybas_id` de las cuencas): calculan en Earth Engine | GeoJSON; ruta |
 | `find_burnt_areas(region=None, country=None, start=None, end=None, min_area_ha=None, limit=50)` | Áreas quemadas de EFFIS que tocan una región (desde 2016) o en un país (`'ES'`, `'PT'`; desde 2000), de mayor a menor ([perímetros oficiales](Conceptos#perímetros-oficiales)) | lista (`effis_id`, `firedate`, `finaldate`, `area_ha`, `country`, `province`, `commune`, `lastupdate`, `region`) |

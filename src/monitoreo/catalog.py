@@ -943,20 +943,24 @@ def other_names(index):
 	return [name for name, i in OTHER_NAMES.items() if name_key(i) == name_key(index)]
 
 
-def sensors_text(index, listed):
-	"""The sensors of the variable INDEX, for the error of a call without its sensor: 'ERA5-Land, TerraClimate, CHIRPS';
-	of a variable that is not in the catalog, the closest ones, or what gives the list of variables (LISTED)."""
+def sensors_text(index, listed, collection=None):
+	"""The sensors of the variable INDEX, for the error of a call without its sensor: 'ERA5-Land, TerraClimate, CHIRPS',
+	and that COLLECTION, if given, is not one of its collections (else it says the sensor: only_sensor); of a variable
+	that is not in the catalog, the closest ones, or what gives the list of variables (LISTED)."""
 	index = _named(index) or index
 	found = dict.fromkeys(e['sensor'] for e in variables() if name_key(e['index']) == name_key(index))
 	near = [] if found else closest(index)
-	return ', '.join(found) or (f"it is not in the catalog; the closest ones: {'; '.join(near)}" if near else
+	no = f' (the catalog has no {index} of the collection {collection})' if collection and found else ''
+	return ', '.join(found) + no or (f"it is not in the catalog; the closest ones: {'; '.join(near)}" if near else
 	                            f'it is not in the catalog ({listed} gives its variables)')
 
 
-def only_sensor(index):
-	"""The sensor of the variable INDEX of the catalog when it has only one (SPEI12: SPEIbase), the one that a call
-	without it means; None if it has several, or is not in the catalog."""
-	found = {e['sensor'] for e in variables() if name_key(e['index']) == name_key(index)} if index else ()
+def only_sensor(index, collection=None):
+	"""The sensor of the variable INDEX of the catalog when it has only one (SPEI12: SPEIbase), or when COLLECTION, one of
+	its collections, has only one (CF of MODIS/061/MYD09GA: Modis): the one that a call without it means. None if it has
+	several, or is not in the catalog."""
+	entries = [e for e in variables() if name_key(e['index']) == name_key(index)] if index else []
+	found = {e['sensor'] for e in entries if e['col'] == collection} or {e['sensor'] for e in entries}
 	return next(iter(found)) if len(found) == 1 else None
 
 

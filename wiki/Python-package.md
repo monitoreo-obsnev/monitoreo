@@ -90,7 +90,8 @@ without computing: if yours is missing, give it anyway. `register` is where to r
 
 ## 2. Choose the variable
 
-A variable with a single sensor (`SPEI12`, of SPEIbase) does not need `sensor`; the title of the result names it.
+A variable with a single sensor (`SPEI12`, of SPEIbase) does not need `sensor`, nor does one with its collection
+(`variable='CF', collection='MODIS/061/MYD09GA'`, of Modis); the title of the result names it.
 
 ```python
 mo.list_variables(sensor='Sentinel-2', text='NDVI')
@@ -1037,7 +1038,7 @@ res = parameters.run(p, csv='ndvi_landsat.csv')   # compute it (res['not_applied
 | `community_themes(lang)`, `community_datasets(theme, text, kind, limit)` | Themes and datasets of the GEE Community Catalog (without Earth Engine) | lists |
 | `find_protected_areas(text, designation=None)` | Protected areas of WDPA by name, with or without accents (`designation='ramsar'`: only Ramsar sites), the strict reserves and national parks (IUCN Ia, Ib, II) first; `REP_AREA` from the polygons where WDPA reports 0 (`AREA_FROM`: `GIS_AREA`); `VERTICES` of the outline, and `COARSE_OUTLINE: True` when they are very few for its size ([Regions](Concepts#regions)) | list |
 | `find_admin_units(text, level=1, country=None)` | Administrative units of FAO GAUL 2025 by name, with or without accents, with their code; level 3, the municipalities of Spain (IGN, without Earth Engine). In both, when no name has the text, the closest ones, with `closest: True` | list |
-| `level_hint(rows, text, level=1, country=None)` | After a search of `find_admin_units` at level 1 or 2 without the name (`rows`, its answer): the sentence that says that a municipality of Spain has it, at level 3, with its code (without Earth Engine) | text or `None` |
+| `level_hint(rows, text, level=1, country=None, island=None)` | After a search of `find_admin_units` at level 1 or 2 without the name (`rows`, its answer): the sentence that says that a municipality of Spain has it, at level 3, with its code, and that a whole island is the region `{'island_at': [lon, lat]}` (without Earth Engine) | text or `None` |
 | `find_seas(text, limit=20)` | [Oceans and seas](Concepts#oceans-and-seas) (the sea areas of the IHO, Marine Regions) by their English name, with their MRGID (without Earth Engine) | list (`MRGID`, `NAME`, `AREA_KM2`, `BOUNDS`) |
 | `areas.basins_in(bbox, level)`, `areas.save_region(region, path)` | The watersheds of [HydroBASINS](Concepts#regions) of a level (1 to 12) in a box, to choose them on a map (`HYBAS_ID`, `NEXT_DOWN`, `UP_AREA` in km², ...); write any region to a GeoPackage, GeoJSON or shapefile (EPSG:4326, with `name`, `id` 1, 2, ... and the `hybas_id` of the watersheds): they compute in Earth Engine | GeoJSON; path |
 | `find_burnt_areas(region=None, country=None, start=None, end=None, min_area_ha=None, limit=50)` | Burnt areas of EFFIS that touch a region (from 2016) or in a country (`'ES'`, `'PT'`; from 2000), the largest first ([official perimeters](Concepts#official-perimeters)) | list (`effis_id`, `firedate`, `finaldate`, `area_ha`, `country`, `province`, `commune`, `lastupdate`, `region`) |

@@ -32,7 +32,8 @@ son reales y usan el Parque Nacional de Sierra Nevada (ID de WDPA 389011).
    ```
 
    Si el entorno es de **micromamba**, que no tiene la orden `conda`, dale también a R su programa; sin él, reticulate dice
-   *"Unable to find conda binary"* y usa otro Python:
+   *"Unable to find conda binary"* y usa otro Python. Si ese otro también tiene monitoreo, `mo_init()` avisa de cuál calcula y con
+   qué versión:
 
    ```r
    Sys.setenv(RETICULATE_CONDA = "/Users/ana/.local/bin/micromamba")   # en una terminal, echo $MAMBA_EXE lo da

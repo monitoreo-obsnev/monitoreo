@@ -487,8 +487,8 @@ def _source(variable, sensor, collection=None, image=None, band=None, band_scale
 		if '/' in str(variable):
 			raise ValueError(f'{variable} is not a variable of the catalog (list_variables): give an ID of Earth Engine '
 			                 'as collection or image (describe_asset says which), with band, instead of variable')
-		if not sensor:
-			raise ValueError(f'give the sensor of {variable}: ' + catalog.sensors_text(variable, 'list_variables'))
+		if not (sensor or catalog.only_sensor(variable, collection)):  # services.with_sensor takes it
+			raise ValueError(f'give the sensor of {variable}: ' + catalog.sensors_text(variable, 'list_variables', collection))
 		if custom:
 			raise ValueError(f"{', '.join(custom)}: only for the data of Earth Engine given by its ID (collection or "
 			                 f'image instead of variable and sensor); {variable} is a variable of the catalog, with its '

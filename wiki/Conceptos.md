@@ -1829,7 +1829,7 @@ Con cualquiera de ellas, `within` deja solo su parte dentro de otra región
   mayúsculas o minúsculas y con o sin tildes: `find_admin_units('monachil', level=3)`,
   `mo_admin_units("monachil", level = 3)`, `monitoreo units monachil --level 3`, el nivel 3 en QGIS y la app, o el
   asistente. Una búsqueda en el nivel 1 o 2 que no encuentra nada avisa si algún municipio de España tiene ese nombre
-  (*use level 3 (Isla Mayor, 41902)*). Los nombres se repiten (Castejón, Torrent...): cada uno va con su provincia. Las mancomunidades y
+  (*use level 3 (Isla Mayor, 41902)*) y, si puede ser el de una isla (La Gomera), que la isla entera es la región `island_at`. Los nombres se repiten (Castejón, Torrent...): cada uno va con su provincia. Las mancomunidades y
   facerías no son municipios, así que no están. Todo resultado de un municipio cita al IGN, y cada municipio de la
   tabla tiene las propiedades `source`, `citation`, `license`, `license_url` y `modifications`, que acompañan a las
   geometrías exportadas desde Earth Engine (el asset también las tiene, con una `description`).
